@@ -36,7 +36,11 @@ Import 'Element' and its associated symbols from
 "ExchangeAlgebra.Algebra.Element".
 -}
 module ExchangeAlgebra.Algebra.Element
-    ( Element(..), ElementKey(..), elementKeyIsWildcard, HasElementKeys(..), (.#)
+    ( Element(..)
+    , ElementKey(..)
+    , elementKeyIsWildcard
+    , HasElementKeys(toElementKeys)
+    , (.#)
     , Name, Subject, CountUnit(..), Wild(..), matchesQuery, Hashable(..), Generic
     ) where
 

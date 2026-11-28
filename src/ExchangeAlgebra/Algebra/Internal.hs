@@ -52,7 +52,7 @@ module ExchangeAlgebra.Algebra.Internal
     , Element(..)
     , ElementKey(..)
     , elementKeyIsWildcard
-    , HasElementKeys(..)
+    , HasElementKeys(toElementKeys)
     , (.#)
     , Name
     , Subject
@@ -63,7 +63,22 @@ module ExchangeAlgebra.Algebra.Internal
     , Nearly(..)
     , isNearlyNum
     , Redundant(..)
-    , HatVal(..)
+    , HatVal( zeroValue
+            , isZeroValue
+            , valueError
+            , postingUpperBound
+            , showValue
+            , Accum
+            , emptyAccum
+            , addAccum
+            , mergeAccum
+            , negateAccum
+            , signAccum
+            , roundAccum
+            , splitAccum
+            , exactAccum
+            , roundRational
+            )
     , Pair( HatOne
           , NotOne
           , PairSeq

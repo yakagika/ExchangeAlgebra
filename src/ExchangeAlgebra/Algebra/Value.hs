@@ -60,7 +60,22 @@
 module ExchangeAlgebra.Algebra.Value
     ( Nearly(..)
     , isNearlyNum
-    , HatVal(..)
+    , HatVal( zeroValue
+            , isZeroValue
+            , valueError
+            , postingUpperBound
+            , showValue
+            , Accum
+            , emptyAccum
+            , addAccum
+            , mergeAccum
+            , negateAccum
+            , signAccum
+            , roundAccum
+            , splitAccum
+            , exactAccum
+            , roundRational
+            )
     , ValueError(..)
     , isErrorValue
     , Rounding(..)
@@ -87,6 +102,7 @@ module ExchangeAlgebra.Algebra.Value
     ) where
 
 import           ExchangeAlgebra.Algebra.Value.Class ( HatVal (..)
+                                                     , ValueStorage (AsDouble)
                                                      , ValueError (..)
                                                      , isErrorValue
                                                      , Nearly (..)
@@ -470,6 +486,7 @@ instance HatVal MoneyDouble where
     valueError (MoneyDouble x) = valueError x
     postingUpperBound = fmap MoneyDouble postingUpperBound
     showValue (MoneyDouble x) = showValue x
+    valueStorage = AsDouble toDouble MoneyDouble
     newtype Accum MoneyDouble = MoneyDoubleAccum (Accum Double)
     emptyAccum = MoneyDoubleAccum emptyAccum
     addAccum (MoneyDouble x) (MoneyDoubleAccum a) = MoneyDoubleAccum (addAccum x a)

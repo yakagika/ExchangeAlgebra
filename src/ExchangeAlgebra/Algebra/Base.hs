@@ -36,7 +36,7 @@ module ExchangeAlgebra.Algebra.Base
     , Element(..)
     , ElementKey(..)
     , elementKeyIsWildcard
-    , HasElementKeys(..)
+    , HasElementKeys(toElementKeys)
     , (.#)
     , Name
     , Subject

@@ -8,6 +8,7 @@
 module ExchangeAlgebra.Algebra.Value.Class
     ( Nearly(..), isNearlyNum, nearlyEqScaled
     , HatVal(..)
+    , ValueStorage(..)
     , ValueError(..)
     , isErrorValue
     , Rounding(..)
@@ -101,6 +102,14 @@ nearlyEqScaled x y
 -- * Algebra
 ------------------------------------------------------------------
 
+-- | How a block stores the terms' values for one value type.
+-- This type and 'valueStorage' are internal to the library.
+data ValueStorage v
+    = Boxed
+      -- ^ One boxed value per slot (the default).
+    | AsDouble (v -> Double) (Double -> v)
+      -- ^ One unboxed 'Double' per slot, with conversions to and from it.
+
 -- | Type class for the values of algebra terms.
 -- Provides zero-value / error-value predicates and a representation-specific
 -- renderer ('showValue').
@@ -179,6 +188,20 @@ class   ( Show n
         -- the former floating-point-only @showV@, which hard-wired @RealFloat@
         -- through @fromFloatDigits@ and so blocked exact value types.
         showValue :: n -> String
+
+        -- | Selects the internal storage of values. This method is available
+        -- only through the internal value class module. Instances defined through
+        -- the public API use the default 'Boxed' storage.
+        --
+        -- __Laws__ (instances that return @AsDouble to from@):
+        --
+        -- * For every value @x@, @from (to x)@ and @x@ give the same results
+        --   under @==@ against any comparison value, the same 'showValue'
+        --   string, and the same @Binary@ encoding.
+        -- * For every @d :: Double@, @to (from d)@ has exactly the bits of @d@,
+        --   including the sign of zero and NaN payloads.
+        valueStorage :: ValueStorage n
+        valueStorage = Boxed
 
         -- ** Exact accumulator (0.6.0.0)
         --
@@ -347,6 +370,8 @@ instance HatVal Prelude.Double where
     -- Identical formatting to the old top-level @showV@ (fixed 2-decimal rendering).
     {-# INLINE showValue #-}
     showValue = D.formatScientific D.Generic (Just 2) . D.fromFloatDigits
+
+    valueStorage = AsDouble id id
 
     newtype Accum Prelude.Double = DoubleAccum FloatingState
     emptyAccum = DoubleAccum emptyFloating

@@ -34,7 +34,7 @@ module ExchangeAlgebra.Algebra
     , Element(..)
     , ElementKey(..)
     , elementKeyIsWildcard
-    , HasElementKeys(..)
+    , HasElementKeys(toElementKeys)
     , (.#)
     , Name
     , Subject
@@ -45,7 +45,22 @@ module ExchangeAlgebra.Algebra
     , Nearly(..)
     , isNearlyNum
     , Redundant(..)
-    , HatVal(..)
+    , HatVal( zeroValue
+            , isZeroValue
+            , valueError
+            , postingUpperBound
+            , showValue
+            , Accum
+            , emptyAccum
+            , addAccum
+            , mergeAccum
+            , negateAccum
+            , signAccum
+            , roundAccum
+            , splitAccum
+            , exactAccum
+            , roundRational
+            )
     , ValueError(..)
     , isErrorValue
     , Rounding(..)
