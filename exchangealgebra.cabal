@@ -39,9 +39,11 @@ extra-source-files:
     test/fixtures/export-surface-p2/ExchangeAlgebra.Accounting.Account.Jcci.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Accounting.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Algebra.Base.txt
+    test/fixtures/export-surface-p2/ExchangeAlgebra.Algebra.Element.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Algebra.Internal.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Algebra.Transfer.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Algebra.txt
+    test/fixtures/export-surface-p2/ExchangeAlgebra.Algebra.Value.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.IO.Input.Admission.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Journal.Transfer.Rule.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Journal.Transfer.txt
