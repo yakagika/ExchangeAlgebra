@@ -246,6 +246,7 @@ tests:
     - Posting.SettleSpec
     - Transfer.RuleSpec
     - Transfer.BalanceSpec
+    - Transfer.EntriesOracleSpec
     - Value.MoneyParseSpec
     - Value.MoneyDoubleBinarySpec
     ghc-options:

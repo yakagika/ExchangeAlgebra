@@ -8,6 +8,7 @@ import qualified Algebra.AccumSpec as AccumSpec
 import qualified Algebra.ExactSumSpec as ExactSumSpec
 import qualified Admission.Spec as AdmissionSpec
 import qualified Transfer.RuleSpec as TransferRuleSpec
+import qualified Transfer.EntriesOracleSpec as TransferEntriesOracleSpec
 import qualified Transfer.BalanceSpec as TransferBalanceSpec
 import qualified Algebra.ProjWildcardSpec as ProjWildcardSpec
 import qualified Posting.PostingSpec as PostingSpec
@@ -41,6 +42,7 @@ main = do
     MoneyDoubleBinarySpec.runTests
     ExactSumSpec.runTests
     AdmissionSpec.runTests
+    TransferEntriesOracleSpec.runTests
     TransferRuleSpec.runTests
     TransferBalanceSpec.runTests
     ProjWildcardSpec.runTests

@@ -1,5 +1,12 @@
 # Changelog for ExchangeAlgebra
 
+## Unreleased
+
+### Changed
+
+- Accounting transfers run faster on ledgers with many selected terms.
+  Transfer entries, their order, and reported errors stay the same.
+
 ## 0.7.0.1 - 2026-11-28
 
 ### Fixed

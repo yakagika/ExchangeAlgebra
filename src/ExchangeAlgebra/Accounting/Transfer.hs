@@ -1,3 +1,4 @@
+{-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE StandaloneDeriving #-}
@@ -184,7 +185,8 @@ import qualified Data.Set as Set
 import qualified Data.HashMap.Strict as HashMap
 import Data.Maybe (isNothing)
 import Data.Ratio ((%))
-import ExchangeAlgebra.Algebra.Core (Alg(..), Redundant((.+)), (.@), foldEntries)
+import ExchangeAlgebra.Algebra.Core (Alg(..), Redundant((.+)), (.@))
+import qualified ExchangeAlgebra.Algebra.Core.Representation as Core
 import ExchangeAlgebra.Algebra.Base.Representation (HatBaseClass(..), Hat(..))
 import ExchangeAlgebra.Algebra.Element (ignoreWildcard)
 import ExchangeAlgebra.Algebra.Transfer.Representation (matches, patternsOverlap)
@@ -328,61 +330,76 @@ transferEntries = transferEntriesWith Nearest
 -- feed the balances of later rows. A base with a zero exact balance, and a
 -- 'Portion' whose rounded amount is zero, add nothing. Wildcards in ledger
 -- bases are values. No @bar@ is applied.
--- Complexity: O(s log b + r * b) for s postings, b selected bases, r rows.
+-- Complexity: collecting s selected terms from b distinct input bases for r rows
+-- takes O(s + b * r + b * log(b + 1)), including ordering equal-hash bases.
+-- Each row then scans the current balances and checks later rows for its destinations.
 transferEntriesWith :: forall v b. (HatVal v, ExBaseClass b)
                     => Rounding v
                     -> TransferTable b
                     -> Alg v b
                     -> Either (TransferError b) (Alg v b)
-transferEntriesWith rounding (TransferTable rows) ledger =
-    case Set.lookupMin wildcards of
-        Just source -> Left (WildcardPosting source)
-        Nothing -> case Map.lookupMin invalid of
-            Just (source, failure) -> Left (InvalidPosting source failure)
-            Nothing -> case process rows balances of
-                (unclassified, failures, entries) -> case Set.lookupMin unclassified of
-                    Just source -> Left (UnclassifiedAccount source)
-                    Nothing -> case failures of
-                        failure : _ -> Left failure
-                        [] -> Right entries
+transferEntriesWith rounding (TransferTable rows) ledger = do
+    balances <- collectBalances
+    case process rows balances of
+        (unclassified, failures, entries) -> case Set.lookupMin unclassified of
+            Just source -> Left (UnclassifiedAccount source)
+            Nothing -> case failures of
+                failure : _ -> Left failure
+                [] -> Right entries
   where
-    -- Only selected input postings enter these exact, separate side totals.
-    (_, wildcards, invalid, balances) =
-        foldEntries collect (Map.empty, Set.empty, Map.empty, Map.empty) ledger
+    selected :: BasePart b -> Bool
+    selected key = any (\(TransferRow patternBase _ _) -> matches patternBase key) rows
 
-    collect :: (Map.Map b Bool, Set.Set b, Map.Map b ValueError, Map.Map b (Accum v, Accum v))
-            -> v
-            -> b
-            -> (Map.Map b Bool, Set.Set b, Map.Map b ValueError, Map.Map b (Accum v, Accum v))
-    collect (selection, wildcardBases, invalidBases, totals) value posting
-        | not isSelected = (nextSelection, wildcardBases, invalidBases, totals)
-        | otherwise = (nextSelection, nextWildcards, nextInvalid, nextTotals)
+    collectBalances :: Either (TransferError b) (Map.Map b (Accum v, Accum v))
+    collectBalances = case ledger of
+        Zero -> Right Map.empty
+        -- foldPairs represents a singleton by a two-sided Pair. Inspect the
+        -- original side first so a malformed HatNot keeps its error priority.
+        value :@ posting
+            | isZeroValue value || not (selected (base posting)) -> Right Map.empty
+            | hat posting == HatNot && value /= zeroValue -> Left (WildcardPosting source)
+            | Just failure <- valueError value -> Left (InvalidPosting source failure)
+            | otherwise -> Right (Map.singleton source amounts)
+          where
+            source = merge Not (base posting)
+            amounts = case hat posting of
+                Hat -> (addAccum value emptyAccum, emptyAccum)
+                Not -> (emptyAccum, addAccum value emptyAccum)
+                HatNot -> (emptyAccum, emptyAccum)
+        _ -> case Map.lookupMin invalid of
+            Just (source, failure) -> Left (InvalidPosting source failure)
+            Nothing -> Right totals
+          where
+            (invalid, totals) = Core.foldPairs collectPair (Map.empty, Map.empty) ledger
+
+    collectPair :: (Map.Map b ValueError, Map.Map b (Accum v, Accum v))
+                -> BasePart b
+                -> Core.Pair v
+                -> (Map.Map b ValueError, Map.Map b (Accum v, Accum v))
+    collectPair (!errors, !totals) key pair
+        | not (selected key) = (errors, totals)
+        | otherwise = case Core.foldPair (step Hat) (step Not)
+                               (Nothing, False, emptyAccum, emptyAccum) pair of
+            (Just err, _, _, _) -> (Map.insert source err errors, totals)
+            (Nothing, True, hs, ns) -> (errors, Map.insert source (hs, ns) totals)
+            (Nothing, False, _, _) -> (errors, totals)
       where
-        source = merge Not (base posting)
-        isSelected :: Bool
-        isSelected = Map.findWithDefault (any selects rows) source selection
-        nextSelection :: Map.Map b Bool
-        nextSelection = Map.insert source isSelected selection
+        source = merge Not key
 
-        selects :: TransferRow b -> Bool
-        selects (TransferRow patternBase _ _) = matches patternBase (base posting)
-
-        nextWildcards :: Set.Set b
-        nextWildcards
-            | hat posting == HatNot && value /= zeroValue = Set.insert source wildcardBases
-            | otherwise = wildcardBases
-
-        nextInvalid :: Map.Map b ValueError
-        nextInvalid = case valueError value of
-            Nothing -> invalidBases
-            Just failure -> Map.insertWith preferNonFinite source failure invalidBases
-
-        nextTotals :: Map.Map b (Accum v, Accum v)
-        nextTotals = case (hat posting, valueError value) of
-            (Hat, Nothing) -> addTotal source (addAccum value emptyAccum, emptyAccum) totals
-            (Not, Nothing) -> addTotal source (emptyAccum, addAccum value emptyAccum) totals
-            (HatNot, Nothing) -> addTotal source (emptyAccum, emptyAccum) totals
-            _ -> totals
+    -- For finite terms, A2 equates addAccum with merging a singleton state.
+    -- A1 allows those merges to be regrouped and reordered within each side.
+    -- Track nonzero terms so an empty side pair is skipped just as in foldEntries.
+    step :: Hat
+         -> (Maybe ValueError, Bool, Accum v, Accum v)
+         -> v
+         -> (Maybe ValueError, Bool, Accum v, Accum v)
+    step side state@(!err, _, !hs, !ns) value
+        | isZeroValue value = state
+        | Just failure <- valueError value =
+            let !preferred = maybe failure (preferNonFinite failure) err
+            in (Just preferred, True, hs, ns)
+        | side == Hat = (err, True, addAccum value hs, ns)
+        | otherwise   = (err, True, hs, addAccum value ns)
 
     preferNonFinite :: ValueError -> ValueError -> ValueError
     preferNonFinite NonFiniteValue _ = NonFiniteValue

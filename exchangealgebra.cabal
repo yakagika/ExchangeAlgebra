@@ -365,6 +365,7 @@ test-suite ExchangeAlgebra-test
       Posting.SettleSpec
       Transfer.RuleSpec
       Transfer.BalanceSpec
+      Transfer.EntriesOracleSpec
       Value.MoneyParseSpec
       Value.MoneyDoubleBinarySpec
   hs-source-dirs:
