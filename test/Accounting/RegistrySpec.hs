@@ -677,7 +677,7 @@ goldenEsc = T.replace (T.pack "\t") (T.pack "\\t")
           . T.replace (T.pack "\n") (T.pack "\\n")
 
 goldenDedupSort :: [T.Text] -> [T.Text]
-goldenDedupSort = L.map L.head . L.group . L.sort
+goldenDedupSort = L.map NE.head . NE.group . L.sort
 
 legacySuggestAccounts :: [Assist.AccountInfo] -> T.Text -> [Assist.AccountInfo]
 legacySuggestAccounts infos query
@@ -2719,7 +2719,7 @@ closingDocsTests = do
     let wrows   = EW.worksheetRows pre adj
         netRow' = last (init wrows)   -- penultimate-from-end: the Net row
     assertEqual "worksheet: net row label is Net Income"
-        (T.pack "Net Income") (head netRow')
+        [T.pack "Net Income"] (take 1 netRow')
     assertEqual "worksheet: net income on P/L debit column = 350000.0"
         (T.pack "350000.0") (netRow' !! 5)
     assertEqual "worksheet: net income on B/S credit column = 350000.0"
