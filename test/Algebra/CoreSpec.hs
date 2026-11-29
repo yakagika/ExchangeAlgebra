@@ -11,8 +11,6 @@ import qualified ExchangeAlgebra.Algebra.Internal as EAI
 import qualified ExchangeAlgebra.Journal  as EJ
 import ExchangeAlgebra.Algebra.Value (MoneyDecimal, bankersRound)
 import qualified Data.HashMap.Strict as HM
-import qualified Data.IntMap.Strict  as IM
-import qualified Data.IntSet         as IS
 import qualified Data.Map.Strict     as M
 import qualified Data.List           as L
 import System.Exit (exitFailure)
@@ -151,38 +149,6 @@ testScalarRejectsNegative = do
     assertEqual "proj accepts HatNot query"
         (EA.toASCList concrete) (EA.toASCList (EA.proj [wildcardBase] concrete))
 
--- Step 1 (concrete projection keeps the axis index lazy): the module is compiled
--- @Strict@, so a concrete (non-wildcard) 'projNetNorm' must NOT force the lazy
--- @_axisPosting@ index (it should be a plain 'Map.lookup'); a wildcard 'projNetNorm'
--- must use (force) it. We poison the index fields with 'error' and check which
--- projection crashes. Guards the projExactMap/projWildMap split.
-testProjConcreteNoIndexForce :: IO ()
-testProjConcreteNoIndexForce = do
-    let alg :: EA.Alg Double SimHatBase2
-        alg = EA.fromList [ 10 .@ Not :< (Cash, 1, 1, Yen)
-                          , 20 .@ Not :< (Products, 2, 2, Amount)
-                          , 30 .@ Hat :< (Cash, 3, 3, Yen) ]
-    assertNear "wildcard projNetNorm green with reserved fields unmaintained"
-        10.0 (EA.projNetNorm [Not :< (Cash, (.#), 1, Yen)] alg)
-    assertNear "concrete projNetNorm green with reserved fields unmaintained"
-        10.0 (EA.projNetNorm [Not :< (Cash, 1, 1, Yen)] alg)
-    case alg of
-      EAI.Liner m _ _ _ _ _ -> do
-        let poison = EAI.Liner m (error "POISON") (error "POISON")
-                                (error "POISON") (error "POISON") (error "POISON")
-        rc <- try (evaluate (EA.projNetNorm [Not :< (Cash, 1, 1, Yen)] poison))
-                :: IO (Either SomeException Double)
-        case rc of
-          Right v | v == 10.0 -> putStrLn "[PASS] concrete projNetNorm does not force the axis index"
-          Right v             -> do putStrLn ("[FAIL] concrete projNetNorm wrong value: " ++ show v); exitFailure
-          Left _              -> do putStrLn "[FAIL] concrete projNetNorm forced the (poisoned) axis index"; exitFailure
-        rw <- try (evaluate (EA.projNetNorm [Not :< (Cash, (.#), 1, Yen)] poison))
-                :: IO (Either SomeException Double)
-        case rw of
-          Left _   -> putStrLn "[PASS] wildcard projNetNorm uses the axis index (forced, as required)"
-          Right v  -> do putStrLn ("[FAIL] wildcard projNetNorm did not use the index: " ++ show v); exitFailure
-      _ -> do putStrLn "[FAIL] expected a Liner"; exitFailure
-
 -- | Generate a multi-base algebra with small whole values and ledger wildcards.
 genAlgebra :: Gen (EA.Alg Double SimHatBase2)
 genAlgebra = do
@@ -195,63 +161,6 @@ genAlgebra = do
         ledgerUnit   <- frequency [(1, pure EA.wildcard), (4, pure unit)]
         value        <- chooseInt (1, 10)
         pure (fromIntegral value .@ (side :< (Cash, company, counterparty, ledgerUnit)))
-
--- | Exercise an index containing sets of 1,000 base IDs.
-largeAlgebra :: EA.Alg Double SimHatBase2
-largeAlgebra = EA.fromList
-    [ 1 .@ (Not :< (Cash, company, 1, Yen))
-    | company <- [1 .. 1000]
-    ]
-
--- | Check all three wildcard index fields against IDs assigned in base key order.
-testWildcardIndexIds :: IO ()
-testWildcardIndexIds = do
-    quickProp "wildcard index IDs follow base key order" $
-        forAll genAlgebra (checkIndex 32)
-    quickProp "wildcard index IDs follow base key order (1000 bases)" $
-        once (checkIndex 1000 largeAlgebra)
-  where
-    checkIndex :: Int -> EA.Alg Double SimHatBase2 -> Property
-    checkIndex minBases EAI.Liner
-        { EAI._realg       = m
-        , EAI._idToBp      = idToBp
-        , EAI._allBpIds    = allIds
-        , EAI._axisPosting = axisPosting
-        } =
-        let numberedBases :: [(Int, EAI.BasePart SimHatBase2)]
-            numberedBases = zip [0 ..] (HM.keys m)
-
-            expectedPostings :: IM.IntMap (HM.HashMap EAI.ElementKey IS.IntSet)
-            expectedPostings = IM.fromListWith (HM.unionWith IS.union)
-                [ (axis, HM.singleton key (IS.singleton baseId))
-                | (baseId, basePart) <- numberedBases
-                , (axis, key) <- zip [0 ..] (EAI.toElementKeys basePart)
-                ]
-        in conjoin
-            [ counterexample "too few distinct bases" (HM.size m >= minBases)
-            , idToBp === IM.fromList numberedBases
-            , allIds === IS.fromList [0 .. HM.size m - 1]
-            , counterexample "component index differs" $
-                IM.map (HM.map snd) axisPosting == expectedPostings
-            ]
-    checkIndex _ _ = counterexample "expected a Liner" False
-
--- | Check every cached cardinality against the corresponding set.
-testWildcardIndexSizes :: IO ()
-testWildcardIndexSizes = do
-    quickProp "wildcard index sizes agree with IntSet.size" $
-        forAll genAlgebra checkSizes
-    quickProp "wildcard index sizes agree with IntSet.size (1000 bases)" $
-        once (checkSizes largeAlgebra)
-  where
-    checkSizes :: EA.Alg Double SimHatBase2 -> Property
-    checkSizes EAI.Liner { EAI._axisPosting = axisPosting } = conjoin
-        [ counterexample ("component " ++ show position ++ ", key " ++ show key) $
-            size === IS.size ids
-        | (position, byKey) <- IM.toList axisPosting
-        , (EAI.ElementKey key, (size, ids)) <- HM.toList byKey
-        ]
-    checkSizes _ = counterexample "expected a Liner" False
 
 -- | Compare both projection APIs with a full scan using one-way matching.
 testWildcardQueriesAgainstScan :: IO ()
@@ -373,7 +282,7 @@ testAlgComparison = do
     positive = genNNDouble `suchThat` (> 0)
 
     isOneTermLiner :: TestAlg -> Bool
-    isOneTermLiner (EAI.Liner entries _ _ _ _ _) = case HM.elems entries of
+    isOneTermLiner (EAI.Liner entries _) = case HM.elems entries of
         [EAI.HatOne _] -> True
         [EAI.NotOne _] -> True
         _              -> False
@@ -384,8 +293,8 @@ testAlgComparison = do
         [ EA.Zero
         , EAI.Single _ _
         , oneTerm
-        , EAI.Liner repeated _ _ _ _ _
-        , EAI.Liner distinct _ _ _ _ _
+        , EAI.Liner repeated _
+        , EAI.Liner distinct _
         ] = case (HM.elems repeated, HM.elems distinct) of
             ([EAI.PairSeq _ _], [_, _]) -> isOneTermLiner oneTerm
             _                          -> False
@@ -870,9 +779,6 @@ runTests = do
     testAlgComparison
     testAdditionOrderProperties
     testScalarRejectsNegative
-    testProjConcreteNoIndexForce
-    testWildcardIndexIds
-    testWildcardIndexSizes
     testWildcardQueriesAgainstScan
     axiomProperties
     functorialityLawProperties

@@ -294,7 +294,7 @@ compareRef x@(RefPair hs ns) y@(RefPair ks ms) =
 
 -- | Inspect every pair produced by the implementation.
 normalized :: Algebra -> Bool
-normalized (E.Liner m _ _ _ _ _) = all valid (H.elems m)
+normalized (E.Liner m _) = all valid (H.elems m)
   where
     valid :: E.Pair Double -> Bool
     valid (E.HatOne _) = True
@@ -360,7 +360,7 @@ binaryTests = do
                 actual = E.fromList [v E..@ b | (v, b) <- ps]
                 decoded = B.decode (B.encode actual) :: Algebra
                 mixed = case actual of
-                    E.Liner m _ _ _ _ _ -> case (H.lookup Yen m, H.lookup Dollar m,
+                    E.Liner m _ -> case (H.lookup Yen m, H.lookup Dollar m,
                                                  H.lookup Euro m) of
                         (Just (E.HatOne _), Just (E.NotOne _), Just (E.PairSeq hs ns)) ->
                             S.length hs >= 2 && S.length ns >= 2
@@ -397,7 +397,7 @@ customMapTests =
                 unwrap :: E.Alg Double CustomBase -> Algebra
                 unwrap E.Zero = E.Zero
                 unwrap (v E.:@ CustomBase b) = E.Single v b
-                unwrap (E.Liner m _ _ _ _ _) = E.linerFromMap m
+                unwrap (E.Liner m _) = E.linerFromMap m
             check "custom HatBaseClass legacy map" (legacyMapRef rewrite ref)
                 (unwrap (E.map callback input))
             check "custom HatBaseClass dropping map" Empty (unwrap (E.map (const E.Zero) input))

@@ -235,6 +235,7 @@ tests:
     - Algebra.ExactSumSpec
     - Admission.Spec
     - Algebra.ProjWildcardSpec
+    - Algebra.QueryIndexSpec
     - Algebra.QueryOracleSpec
     - Golden.WriteRows
     - Golden.ReadoutBaseline

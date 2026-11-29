@@ -33,7 +33,6 @@ module ExchangeAlgebra.Algebra.Core.Representation
     , pattern (:@)
     , _val
     , _hatBase
-    , AxisPosting
     , DMap
     , mkPair
     , pairView
@@ -50,9 +49,6 @@ module ExchangeAlgebra.Algebra.Core.Representation
     , pairUnion
     , foldlHashMapByHash
     , foldrHashMapByHash
-    , emptyAxisPosting
-    , insertAxisPosting
-    , queryAxisPosting
     , linerFromMap
     , isZero
     , singleton
@@ -112,8 +108,6 @@ import qualified Data.List as L (foldl', sort, sortOn, any)
 import Prelude hiding (map, head, filter, tail, traverse, mapM)
 import Data.Hashable (Hashable, hash)
 import qualified Data.HashMap.Strict as Map
-import qualified Data.IntMap.Strict as IntMap
-import qualified Data.IntSet as IntSet
 import qualified Data.Map.Strict as M
 import qualified Data.Foldable as Foldable (foldl', foldr)
 import qualified Data.Sequence as Seq
@@ -569,9 +563,8 @@ pairAppend (PairSeq hs ns) (PairSeq ks ms) = mkPair (hs Seq.>< ks) (ns Seq.>< ms
 -- (and keeping a single copy) therefore unions the selections without double
 -- counting. Contrast @pairAppend@, which concatenates and would duplicate.
 --
--- Each operand is a side-restricted projection ('choosePairByHat'), so at most
--- one of the two contributes a non-empty hat side and at most one a non-empty
--- not side for a given base; @pairUnion@ keeps the non-empty one per side.
+-- For each side, keep the left sequence when it is nonempty, including when
+-- both patterns select that side. Otherwise take the right sequence.
 --
 -- Complexity: O(1).
 pairUnion :: Pair v -> Pair v -> Pair v
@@ -599,17 +592,11 @@ pairUnion (PairSeq hs ns) (PairSeq ks ms) =
 -- terms in a HashMap-based representation.
 --
 -- __Invariants (do not hand-construct @Liner@).__ No posting has a zero value,
--- and no @Pair@ has both sides empty. The @Liner@ constructor carries
--- internal cache\/index fields (@_axisPosting@, @_idToBp@, @_allBpIds@) that are
--- /derived from/ @_realg@ and must stay consistent with it: @_axisPosting@,
--- @_idToBp@ and @_allBpIds@ must be exactly the component index, id↔base map and id set
--- built from the keys of @_realg@ (as the internal @linerFromMap@ does). The
--- wildcard projection path (@projWildMap@, @filterByNoteField@) reads those indices and
--- will return wrong answers (silently, not an exception) if they disagree with
--- @_realg@. The fields @_bpToId@ and @_nextBpId@ are currently unmaintained
--- /poison/ (reserved for a dormant scheme) — forcing them throws. Always build
--- values via 'fromList' or the smart constructor '(.@)' rather than applying
--- @Liner@ (or @Single@) directly.
+-- and no @Pair@ has both sides empty. For each component position and key,
+-- @_axisIndex@ stores the number of matching bases and those bases in
+-- @_realg@ traversal order. Wildcard projections rely on this invariant.
+-- 'linerFromMap' derives each position independently from the same map.
+-- Build terms with '(.@)' and combine them with 'fromList'.
 --
 -- __Construction boundary (0.6).__ The singleton constructor is the internal
 -- 'Single'. Public modules export the one-way pattern synonym '(:@)' instead,
@@ -620,11 +607,7 @@ data  Alg v b where
         Zero  :: Alg v b
         Single :: !v -> !b -> Alg v b
         Liner :: { _realg       :: !(Map.HashMap (BasePart b) (Pair v))
-                 , _axisPosting :: ~AxisPosting
-                 , _bpToId      :: ~(Map.HashMap (BasePart b) Int)
-                 , _idToBp      :: ~(IntMap.IntMap (BasePart b))
-                 , _nextBpId    :: ~Int
-                 , _allBpIds    :: ~IntSet.IntSet
+                 , _axisIndex   :: ~(AxisIndex (BasePart b))
                  } ->  Alg v b
 
 -- | Serialize an algebra in the 0.5 wire layout (tag 0 = 'Zero', tag 1 =
@@ -661,7 +644,7 @@ instance forall v b. ( HatBaseClass b
         Binary.put (1 :: Int)
         Binary.put v
         Binary.put b
-    put (Liner m _ _ _ _ _) = do
+    put (Liner m _) = do
         Binary.put (2 :: Int)
         Binary.put (Map.size m :: Int)
         foldrHashMapByHash
@@ -712,107 +695,30 @@ instance forall v b. ( HatBaseClass b
                         let pair = filterPair (not . isZeroValue) (not . isZeroValue) decoded
                         go (remaining - 1) (Map.insert basis pair acc)
 
--- | An index from component positions and element keys to sets of base IDs.
-type AxisPosting = IntMap.IntMap (Map.HashMap ElementKey SizedIds)
-
--- | A set of base IDs and its cardinality in the first field.
--- Invariant: insertion evaluates the cardinality before storing the pair.
-type SizedIds = (Int, IntSet.IntSet)
-
-{-# INLINE emptyAxisPosting #-}
--- | Complexity: O(1)
-emptyAxisPosting :: AxisPosting
-emptyAxisPosting = IntMap.empty
-
-{-# INLINE insertAxisPosting #-}
--- | Insert a base ID once for each component position and element key.
--- For d components, this performs O(d) map updates and up to d set membership
--- checks and insertions.
-insertAxisPosting :: [ElementKey] -> Int -> AxisPosting -> AxisPosting
-insertAxisPosting !keys !bpId !idx =
-    snd $ L.foldl' step (0 :: Int, idx) keys
-  where
-    step (!axis, !acc) !k =
-        let !axisMap  = IntMap.findWithDefault Map.empty axis acc
-            !axisMap' = Map.alter addId k axisMap
-            !acc'     = IntMap.insert axis axisMap' acc
-        in (axis + 1, acc')
-
-    addId Nothing = Just (1, IntSet.singleton bpId)
-    addId (Just sized@(count, ids))
-        | IntSet.member bpId ids = Just sized
-        | otherwise =
-            let !count' = count + 1
-                !ids'   = IntSet.insert bpId ids
-            in Just (count', ids')
-
-{-# INLINE queryAxisPosting #-}
--- | Find candidate base IDs for the concrete components of a query.
--- With d components and k matched sets, this performs up to d index lookups,
--- O(k log k) comparisons of cached cardinalities, and k - 1 intersections
--- (zero intersections when k is zero).
-queryAxisPosting :: [ElementKey] -> AxisPosting -> IntSet.IntSet -> IntSet.IntSet
-queryAxisPosting !keys !idx !allIds =
-    case matchedSets of
-        Left () -> IntSet.empty
-        Right sets -> case L.sortOn fst sets of
-            []                -> allIds
-            ((_, ids) : rest) -> L.foldl' intersectIds ids rest
-  where
-    intersectIds acc (_, ids) = IntSet.intersection acc ids
-
-    matchedSets =
-        L.foldl' collect (Right []) (zip [0 :: Int ..] keys)
-
-    collect (Left ()) _ = Left ()
-    collect (Right acc) (!axis, !k)
-        | axisHasWildcard k = Right acc
-        | otherwise =
-            case IntMap.lookup axis idx of
-                Nothing -> Left ()
-                Just axisMap -> case Map.lookup k axisMap of
-                    Nothing -> Left ()
-                    Just ids -> Right (ids : acc)
-
-    -- A component with a wildcard inside it (e.g. @("a", wildcard)@) must
-    -- not be looked up as an exact key; the final 'matchesQuery' check selects.
-    axisHasWildcard (ElementKey coordinate) = haveWildcard coordinate
-    {-# INLINE axisHasWildcard #-}
+-- | One lazy map per position. Positions beyond every base have an empty map.
+type AxisIndex bp = [Map.HashMap ElementKey (Int, [bp])]
 
 {-# INLINE linerFromMap #-}
--- | Build a 'Liner' with a lazy index. For n distinct bases with d components,
--- forcing the index performs O(n * d) map and set operations.
-linerFromMap :: (HatBaseClass b)
-             => Map.HashMap (BasePart b) (Pair v)
-             -> Alg v b
--- | @_bpToId@ and @_nextBpId@ are reserved for the (currently dormant) P1a
--- incremental-id scheme and are not consumed by any read path. We therefore skip
--- building them and leave them as lazy poison: nothing forces them in normal
--- operation (the wildcard 'proj' path uses @idx@/@idToBp@/@allIds@ only). Forcing
--- either field is a bug, surfaced loudly here instead of silently returning a
--- stale value. Guarded by a poison-field regression test.
---
--- NOTE: the @error@ thunks are written inline in the constructor application (the
--- @Liner@ fields are lazy @~@) rather than as @where@-bindings, because this
--- module is compiled @{-\# LANGUAGE Strict \#-}@, under which a @where@-bound thunk
--- would be forced when 'linerFromMap' is evaluated.
-linerFromMap m =
-    Liner m idx
-        (error "Liner internal: _bpToId is not maintained (reserved for P1a); do not force")
-        idToBp
-        (error "Liner internal: _nextBpId is not maintained (reserved for P1a); do not force")
-        allIds
+-- | Attach a fresh index to this map. Looking up a position for the first
+-- time scans all bases, skipping bases that lack that component. Each
+-- bucket shares its keys with the map and follows the map's traversal order.
+linerFromMap :: HatBaseClass b => Map.HashMap (BasePart b) (Pair v) -> Alg v b
+linerFromMap m = Liner m [buildAxis position | position <- [0 ..]]
   where
-    ~(_, idx, idToBp, allIds) =
-        Map.foldlWithKey'
-            (\(!bpId, !idxAcc, !idToBpAcc, !allIdsAcc) bp _ ->
-                let !nextId = bpId + 1
-                    !idx' = insertAxisPosting (toElementKeys bp) bpId idxAcc
-                    !idToBp' = IntMap.insert bpId bp idToBpAcc
-                    !allIds' = IntSet.insert bpId allIdsAcc
-                in (nextId, idx', idToBp', allIds'))
-            (0, emptyAxisPosting, IntMap.empty, IntSet.empty)
-            m
+    buildAxis position = Map.map forward (Map.foldlWithKey' collect Map.empty m)
+      where
+        collect buckets bp _ = case drop position (toElementKeys bp) of
+            []      -> buckets
+            key : _ -> Map.alter (prepend bp) key buckets
+
+    prepend bp Nothing = Just (1, [bp])
+    prepend bp (Just (count, basesRev)) =
+        let !count' = count + 1
+        in Just (count', bp : basesRev)
+
+    forward (count, basesRev) =
+        let !ordered = reverse basesRev
+        in (count, ordered)
 
 -- | Tests whether the member of the redundant algebra is zero (empty).
 --
@@ -889,10 +795,10 @@ instance (HatVal v, HatBaseClass b) => Eq (Alg v b) where
     (==) Zero _    = False
     (==) _    Zero = False
     (==) (v1:@b1) (v2:@b2) = (v1 == v2) && (b1 == b2)
-    (==) (Liner m1 _ _ _ _ _) (Liner m2 _ _ _ _ _) = m1 == m2
-    (==) single@(_ :@ _) (Liner entries _ _ _ _ _) =
+    (==) (Liner m1 _) (Liner m2 _) = m1 == m2
+    (==) single@(_ :@ _) (Liner entries _) =
         maybe False (single ==) (singleFromMap entries)
-    (==) (Liner entries _ _ _ _ _) single@(_ :@ _) =
+    (==) (Liner entries _) single@(_ :@ _) =
         maybe False (== single) (singleFromMap entries)
     (/=) x y = not (x == y)
 
@@ -914,13 +820,13 @@ instance forall v b. (HatVal v, HatBaseClass b) => Ord (Alg v b) where
             | otherwise -> LT
         (_ :@ _, Liner {}) -> LT
         (Liner {}, _ :@ _) -> GT
-        (Liner m1 _ _ _ _ _, Liner m2 _ _ _ _ _) -> compare m1 m2
+        (Liner m1 _, Liner m2 _) -> compare m1 m2
         (Zero, Zero) -> EQ
         (Zero, _)    -> LT
         (_, Zero)    -> GT
       where
         asSingle :: Alg v b -> Alg v b
-        asSingle algebra@(Liner entries _ _ _ _ _) =
+        asSingle algebra@(Liner entries _) =
             Maybe.fromMaybe algebra (singleFromMap entries)
         asSingle algebra = algebra
 
@@ -967,7 +873,7 @@ instance (HatVal v, HatBaseClass b) => Show (Alg v b) where
 instance NFData (Alg v b) where
     rnf Zero      = Zero `seq` ()
     rnf (v:@b)    = v `seq` b `seq` ()
-    rnf (Liner m _ _ _ _ _) = Map.foldrWithKey (\k v acc -> k `seq` v `seq` acc) () m
+    rnf (Liner m _) = Map.foldrWithKey (\k v acc -> k `seq` v `seq` acc) () m
 ------------------------------------------------------------------
 -- Semigroup
 ------------------------------------------------------------------
@@ -988,9 +894,9 @@ instance  (HatVal n, HatBaseClass b) => Semigroup (Alg n b) where
 -- 1.00:@Hat:<Yen .+ 2.00:@Hat:<Yen .+ 1.00:@Not:<Amount .+ 2.00:@Not:<Amount
 {-# INLINE union #-}
 -- | Complexity:
---   - singleton/singleton and singleton/liner cases: O(n * d * index-build)
---   - liner/liner case: O(n + m) for map union plus O((n+m) * d * index-build)
--- where n and m are distinct key counts on each side.
+--   - adding a single term uses one map update.
+--   - merging two maps takes O(n + m) for n and m distinct bases.
+--   The result builds its index positions on demand.
 union :: (HatVal n, HatBaseClass b) =>  Alg n b -> Alg n b -> Alg n b
 union Zero x  = x
 union x Zero  = x
@@ -1008,13 +914,13 @@ union (v1:@b1) (v2:@b2)
     | isZeroValue v2 = v1`Single`b1
     | otherwise      = insert b2 v2 (v1`Single`b1)
 -- If one side is a singleton
-union x@(Liner m _ _ _ _ _) (v:@b)
+union x@(Liner m _) (v:@b)
     | isZeroValue v = x
     | otherwise = insertLiner (flip pairAppend) b v m
 union (v:@b) x = insert b v x
 
 -- In the case of multiple terms
-union (Liner m1 _ _ _ _ _) (Liner m2 _ _ _ _ _) = linerFromMap (Map.unionWith pairAppend m1 m2)
+union (Liner m1 _) (Liner m2 _) = linerFromMap (Map.unionWith pairAppend m1 m2)
 
 
 {-# INLINE insert #-}
@@ -1022,10 +928,8 @@ union (Liner m1 _ _ _ _ _) (Liner m2 _ _ _ _ _) = linerFromMap (Map.unionWith pa
 -- for its base and side. Into a single term @w :\@ c@, the existing term
 -- stays first, as in @(w :\@ c) .+ (v :\@ b)@.
 --
--- Complexity:
---   - into Zero or singleton: O(1) to O(d * index-build)
---   - into Liner: O(n * d * index-build) due to rebuilding 'linerFromMap'
--- where n is the number of distinct base keys after insertion.
+-- The map insertion takes expected O(log n) time for n distinct bases.
+-- The result builds its index positions on demand.
 insert :: (HatVal v,HatBaseClass b) => b -> v -> Alg v b ->  Alg v b
 insert _ v x | isZeroValue v = x
 insert !b !v Zero       = v .@ b
@@ -1038,7 +942,7 @@ insert !b1 !v1 (v2:@b2) = case isHat b1 of
                                    $ linerFromMap
                                    $ Map.singleton (base b1)
                                    $ NotOne v1
-insert !b !v (Liner m _ _ _ _ _) = insertLiner pairAppend b v m
+insert !b !v (Liner m _) = insertLiner pairAppend b v m
 
 {-# INLINE insertLiner #-}
 insertLiner :: HatBaseClass b
@@ -1078,7 +982,7 @@ mergeAlgMap !acc (v :@ b)
                  then HatOne v
                  else NotOne v
         in Map.insertWith (flip pairAppend) (base b) p acc
-mergeAlgMap !acc (Liner m _ _ _ _ _)
+mergeAlgMap !acc (Liner m _)
     | Map.null m = acc
     | otherwise = Map.unionWith pairAppend acc m
 
@@ -1095,7 +999,7 @@ mergeAlgMapIfNonZero !acc alg = mergeAlgMap acc alg
 
 {-# INLINE unionsMerge #-}
 -- | Merge multiple Algs by directly combining their internal HashMaps,
--- building the AxisPosting index only once at the end.
+-- attaching a lazy component index to the result.
 --
 -- The result preserves the input traversal order on each base and side,
 -- as 'fromList' does for a list.
@@ -1114,13 +1018,7 @@ instance (HatVal n, HatBaseClass b) => Redundant Alg n b where
     {-# SPECIALIZE instance HatBaseClass b => Redundant Alg MoneyDecimal b #-}
     (.^) Zero       = Zero
     (.^) (n:@ b)    = n `Single` (revHat b)
-    (.^) (Liner ms idx bpToId idToBp nextBpId allIds) = Liner
-                    (Map.map hatPair ms)
-                    idx
-                    bpToId
-                    idToBp
-                    nextBpId
-                    allIds
+    (.^) (Liner ms _) = linerFromMap (Map.map hatPair ms)
 
     (.+) = mappend
 
@@ -1136,19 +1034,19 @@ instance (HatVal n, HatBaseClass b) => Redundant Alg n b where
         | otherwise                = productValue `Single` b
       where
         productValue = x * v
-    x  .* (Liner ms idx bpToId idToBp nextBpId allIds)
+    x  .* (Liner ms _)
         | any hasZero scaledPairs = filter (not . isZeroValue . _val) scaled
         | otherwise               = scaled
       where
         scaledPairs = Map.map (mapPair (x *)) ms
-        scaled = Liner scaledPairs idx bpToId idToBp nextBpId allIds
+        scaled = linerFromMap scaledPairs
         hasZero (HatOne value)    = isZeroValue value
         hasZero (NotOne value)    = isZeroValue value
         hasZero (PairSeq hs ns)   = any isZeroValue hs || any isZeroValue ns
 
     norm Zero       = 0
     norm (v:@_)     = roundAccum (addAccum v emptyAccum)
-    norm (Liner ms _ _ _ _ _) = roundAccum $
+    norm (Liner ms _) = roundAccum $
         Map.foldl' (foldPair (flip addAccum) (flip addAccum)) emptyAccum ms
 
     {-# INLINE (.-) #-}
@@ -1156,10 +1054,8 @@ instance (HatVal n, HatBaseClass b) => Redundant Alg n b where
     (.-) scalar@(v :@ _)
         | isZeroValue v = Zero
         | otherwise    = scalar
-    (.-) (Liner pairs ~idx ~bpToId ~idToBp ~nextBpId ~allIds)
+    (.-) (Liner pairs _)
         | Map.null reduced = Zero
-        | Map.size reduced == Map.size pairs =
-            Liner reduced idx bpToId idToBp nextBpId allIds
         | otherwise = linerFromMap reduced
       where
         reduced = Map.mapMaybe reduce pairs
@@ -1182,7 +1078,7 @@ instance (HatVal n, HatBaseClass b) => Redundant Alg n b where
     {-# INLINE barWithin #-}
     barWithin _ Zero = Zero
     barWithin _ (v:@b) = v`Single`b
-    barWithin tolerance (Liner m _ _ _ _ _) = let !res = Map.mapMaybe f m
+    barWithin tolerance (Liner m _) = let !res = Map.mapMaybe f m
                    in case null res of
                         True -> Zero
                         False -> linerFromMap res
@@ -1206,10 +1102,8 @@ instance (HatVal n, HatBaseClass b) => Redundant Alg n b where
     compress scalar@(v :@ _)
         | isZeroValue v = Zero
         | otherwise    = scalar
-    compress (Liner pairs ~idx ~bpToId ~idToBp ~nextBpId ~allIds)
+    compress (Liner pairs _)
         | Map.null reduced = Zero
-        | Map.size reduced == Map.size pairs =
-            Liner reduced idx bpToId idToBp nextBpId allIds
         | otherwise = linerFromMap reduced
       where
         reduced = Map.mapMaybe compressPair pairs
@@ -1244,7 +1138,7 @@ foldPairsWith _ collect initial (value :@ postingBase)
     | isZeroValue value = initial
     | isHat postingBase = collect initial (base postingBase) (HatOne value)
     | otherwise = collect initial (base postingBase) (NotOne value)
-foldPairsWith foldMapPairs collect initial (Liner pairs _ _ _ _ _) =
+foldPairsWith foldMapPairs collect initial (Liner pairs _) =
     foldMapPairs collect initial pairs
 
 -- | Exact Not-minus-Hat residual for one complete base.
@@ -1289,7 +1183,7 @@ postNetStates keyOf algebra = (mkAlgFromMap retained, totals)
 vals :: (HatVal v, HatBaseClass b) => Alg v b -> [v]
 vals Zero = []
 vals (v:@_) = [v]
-vals (Liner m _ _ _ _ _) =
+vals (Liner m _) =
     reverse $
         foldlHashMapByHash
             (\values _ -> foldPair (flip (:)) (flip (:)) values)
@@ -1304,7 +1198,7 @@ vals (Liner m _ _ _ _ _) =
 bases :: (HatVal v, HatBaseClass b) => Alg v b -> [b]
 bases Zero = []
 bases (_:@b) = [b]
-bases (Liner m _ _ _ _ _) = foldlHashMapByHash f [] m
+bases (Liner m _) = foldlHashMapByHash f [] m
     where
         f ::  (HatVal v, HatBaseClass b) => [b] -> BasePart b -> Pair v ->  [b]
         f xs b = foldPair (g Hat b) (g Not b) xs
@@ -1404,7 +1298,7 @@ toListWith :: (HatVal v, HatBaseClass b)
            -> [Alg v b]
 toListWith _ Zero = []
 toListWith _ (v :@ b) = [v `Single` b]
-toListWith foldMapPairs (Liner m _ _ _ _ _) = foldMapPairs f [] m
+toListWith foldMapPairs (Liner m _) = foldMapPairs f [] m
     where
         f :: (HatVal v, HatBaseClass b) =>  [Alg v b] -> BasePart b -> Pair v -> [Alg v b]
         f xs b (HatOne v) = g Hat b xs v
@@ -1440,7 +1334,7 @@ foldEntries _ !acc Zero = acc
 foldEntries f !acc (v :@ b)
     | isZeroValue v = acc
     | otherwise = f acc v b
-foldEntries f !acc (Liner m _ _ _ _ _) =
+foldEntries f !acc (Liner m _) =
     foldlHashMapByHash step acc m
   where
     step :: acc -> BasePart b -> Pair v -> acc
@@ -1489,7 +1383,7 @@ map f (v:@b)    = let  v2:@b2 = f (v`Single`b)
                 in case isZeroValue v2 of
                     True  -> Zero
                     False -> (v2 `Single` b2)
-map f (Liner m _ _ _ _ _) = mkAlgFromMap $ foldrHashMapByHash (p f) dnilMap m Map.empty
+map f (Liner m _) = mkAlgFromMap $ foldrHashMapByHash (p f) dnilMap m Map.empty
     where
         {-# INLINE dnilMap #-}
         dnilMap = id
@@ -1586,7 +1480,7 @@ mapMaybePosting _ Zero = Zero
 mapMaybePosting f (v :@ b) = case f v b of
     Nothing       -> Zero
     Just (v2, b2) -> v2 .@ b2
-mapMaybePosting f (Liner m _ _ _ _ _) =
+mapMaybePosting f (Liner m _) =
     mkAlgFromMap $ foldrHashMapByHash addPair id m Map.empty
   where
     {-# INLINE addPair #-}
@@ -1639,7 +1533,7 @@ filter _ Zero                 = Zero
 filter f (v:@b) | f (v`Single`b)    = v`Single`b
                 | otherwise   = Zero
 
-filter f (Liner m _ _ _ _ _) =
+filter f (Liner m _) =
     let selected = Map.mapMaybeWithKey select m
     in if Map.null selected then Zero else linerFromMap selected
   where
@@ -1689,7 +1583,7 @@ filter f (Liner m _ _ _ _ _) =
 -- @x == y@ implies @mapBasePart f x == mapBasePart f y@.
 --
 -- Complexity: linear in the number of base keys, plus sorting within
--- collisions. The posting index is rebuilt once.
+-- collisions. The result builds its component index on demand.
 --
 -- >>> type T = Alg Double (HatBase CountUnit)
 -- >>> mapBasePart id (10.@Hat:<Yen :: T) :: T
@@ -1701,7 +1595,7 @@ mapBasePart :: (HatVal v, HatBaseClass b, HatBaseClass b')
             => (BasePart b -> BasePart b') -> Alg v b -> Alg v b'
 mapBasePart _ Zero     = Zero
 mapBasePart f (v :@ b) = singleton v (merge (hat b) (f (base b)))
-mapBasePart f (Liner m _ _ _ _ _) =
+mapBasePart f (Liner m _) =
     mkAlgFromMap $
         foldlHashMapByHash
             (\acc bp p -> Map.insertWith pairAppend (f bp) p acc)
@@ -1786,9 +1680,9 @@ extendBy h = foldEntries (\acc v b -> acc .+ h v b) Zero
 --
 -- Complexity:
 --  exact single-key path: expected O(1)
---  wildcard single-key path: index lookup, sorting by cached cardinality, set
---  intersections, and one lookup and verification step per candidate base.
---  The first wildcard query also builds the index.
+--  A wildcard query scans all bases once for each index position it first uses.
+--  With concrete components it visits at most max(64, smallest matching bucket)
+--  candidates. With none it scans the ledger directly.
 --  multi-pattern path: O(sum pattern costs + union costs)
 -- >>> type Test = Alg Double (HatBase CountUnit)
 -- >>> x = 1.@Hat:<Yen .+ 1.@Not:<Amount :: Test
@@ -1826,12 +1720,12 @@ proj _     Zero       = Zero
 proj [b] (v:@b2)
     | matchesQuery b b2  = v`Single`b2
     | otherwise = Zero
--- Index fields bound lazily (@~@) so a concrete (non-wildcard) base never forces
+-- Index field bound lazily (@~@) so a concrete (non-wildcard) base never forces
 -- the component index (the module is @Strict@; see 'projExactMap').
-proj [b] (Liner m ~idx _ ~idToBp _ ~allIds) =
+proj [b] (Liner m ~idx) =
     mkAlgFromMap $
         if haveWildcard (base b)
-            then projWildMap  b m idx idToBp allIds
+            then projWildMap  b m idx
             else projExactMap b m
 proj (b:bs) (v:@b2)
     |  matchesQuery b b2 = v`Single`b2
@@ -1841,12 +1735,12 @@ proj (b:bs) (v:@b2)
 -- wildcard) select the same posting only once. Per-base results are merged
 -- with 'pairUnion' (set union of the selected sides) rather than @pairAppend@
 -- (concatenation), so no posting is double counted.
-proj (b:bs) (Liner m ~idx _ ~idToBp _ ~allIds) =
+proj (b:bs) (Liner m ~idx) =
     mkAlgFromMap $
         L.foldl'
             (\acc q -> Map.unionWith pairUnion acc
                  (if haveWildcard (base q)
-                     then projWildMap  q m idx idToBp allIds
+                     then projWildMap  q m idx
                      else projExactMap q m))
             Map.empty
             (b:bs)
@@ -1863,18 +1757,8 @@ choosePairByHat Hat (PairSeq hs _) = mkPair hs Seq.empty
 choosePairByHat Not (PairSeq _ ns) = mkPair Seq.empty ns
 
 {-# INLINE projExactMap #-}
--- | Exact (non-wildcard) single-base projection: a direct 'Map.lookup' on the
--- @_realg@ map. It does NOT reference the component index, so the concrete projection
--- path can keep that lazy index unforced.
---
--- This matters because the module is compiled @{-\# LANGUAGE Strict \#-}@: handing
--- the (lazy) index to a helper that takes it as a strict argument would force its
--- whole construction even for a concrete lookup that never needs it. Callers
--- therefore dispatch on 'haveWildcard' BEFORE touching the index, binding the
--- index fields lazily (@~@) and only mentioning them on the wildcard branch.
--- Guarded by the poison-index regression test in the test suite.
---
--- Complexity: expected O(1).
+-- | Look up the query base directly in the ledger. The result uses the
+-- query key and leaves the component index unevaluated. Expected O(1).
 projExactMap
     :: (HatBaseClass b)
     => b
@@ -1890,40 +1774,62 @@ projExactMap b m = case Map.lookup bp m of
     !h  = hat b
 
 {-# INLINE projWildMap #-}
--- | Wildcard single-base projection: resolves candidates through the component index
--- ('queryAxisPosting'), so it necessarily forces the index. Only invoked when
--- 'haveWildcard' holds.
---
--- The query uses cached set cardinalities to order intersections, then looks up
--- and verifies each candidate base. The index is built on first use.
+-- | Project a wildcard pattern in ledger traversal order. With no concrete
+-- components, scan the ledger directly. Otherwise verify the other concrete
+-- components and the whole base before looking up the selected sides.
 projWildMap
-    :: (HatBaseClass b)
+    :: HatBaseClass b
     => b
     -> Map.HashMap (BasePart b) (Pair v)
-    -> AxisPosting
-    -> IntMap.IntMap (BasePart b)
-    -> IntSet.IntSet
+    -> AxisIndex (BasePart b)
     -> Map.HashMap (BasePart b) (Pair v)
-projWildMap b m idx idToBp allIds =
-    let !ids = queryAxisPosting (toElementKeys bp) idx allIds
-    in IntSet.foldl'
-        (\acc bpId -> case IntMap.lookup bpId idToBp of
-            Nothing -> acc
-            Just bp0 -> case Map.lookup bp0 m of
-                Nothing -> acc
-                Just p
-                    | matchesQuery bp bp0 -> case choosePairByHat h p of
-                        selected | pairNull selected -> acc
-                                 | otherwise -> Map.insert bp0 selected acc
-                    | otherwise -> acc)
-        Map.empty
-        ids
+projWildMap b m ~idx = case concrete of
+    [] -> Map.foldlWithKey' scan Map.empty m
+    first : rest ->
+        let (position, (_, candidates)) = choose (bucket first) rest
+            others = [(i, key) | (i, key) <- concrete, i /= position]
+            visit acc entry
+                | componentsMatch others (toElementKeys entry)
+                , matchesQuery bp entry
+                , Just pair <- Map.lookup entry m = insertSides acc entry pair
+                | otherwise = acc
+        in L.foldl' visit Map.empty candidates
   where
-    !bp = base b
-    !h = hat b
+    bp = base b
+    concrete = [(i, key) | (i, key@(ElementKey value)) <- zip [0 ..] (toElementKeys bp),
+                            not (haveWildcard value)]
+
+    bucket (i, key) = case drop i idx of
+        byKey : _ -> (i, Map.lookupDefault (0, []) key byKey)
+        []        -> (i, (0, []))
+
+    choose best@(_, (count, _)) remaining
+        | count <= 64 = best
+        | otherwise = case remaining of
+            [] -> best
+            next : more -> case bucket next of
+                candidate@(_, (n, _)) | n < count -> choose candidate more
+                _ -> choose best more
+
+    scan acc entry pair
+        | matchesQuery bp entry = insertSides acc entry pair
+        | otherwise = acc
+
+    insertSides acc entry pair = case choosePairByHat (hat b) pair of
+        selected | pairNull selected -> acc
+                 | otherwise -> Map.insert entry selected acc
+
+-- | Compare concrete components in position order, traversing the entry once.
+componentsMatch :: [(Int, ElementKey)] -> [ElementKey] -> Bool
+componentsMatch required ~entry = go 0 required entry
+  where
+    go _ [] ~_ = True
+    go offset ((i, key) : rest) keys = case drop (i - offset) keys of
+        actual : more -> key == actual && go (i + 1) rest more
+        []            -> False
 
 {-# INLINE mkAlgFromMap #-}
--- | Complexity: O(n) to inspect shape and possibly rebuild index.
+-- | Inspect the map shape and attach a lazy index to a multi-term result.
 mkAlgFromMap :: (HatVal v, HatBaseClass b) => Map.HashMap (BasePart b) (Pair v) -> Alg v b
 mkAlgFromMap m
     | Map.null m = Zero
@@ -1977,23 +1883,23 @@ projectedNetState _ Zero = emptyAccum
 projectedNetState bs (v :@ b)
     | L.any (`matchesQuery` b) bs = addAccum v emptyAccum
     | otherwise        = emptyAccum
--- Index fields bound lazily (@~@); a concrete base uses 'projExactMap' (a plain
+-- Index field bound lazily (@~@); a concrete base uses 'projExactMap' (a plain
 -- 'Map.lookup') and never forces the component index. See 'projExactMap'.
-projectedNetState [b] (Liner m ~idx _ ~idToBp _ ~allIds) =
+projectedNetState [b] (Liner m ~idx) =
     foldProjectedState $
         if haveWildcard (base b)
-            then projWildMap  b m idx idToBp allIds
+            then projWildMap  b m idx
             else projExactMap b m
 -- Multi-pattern path: the query list is a /set/ (see 'proj'). Per-base results
 -- are merged with 'pairUnion' so overlapping/duplicate queries do not double
 -- count. Note 'projectedNetState' returns a bar-netted norm: each base contributes its
 -- unrounded residual, and the residuals are rounded once at the end.
-projectedNetState bs (Liner m ~idx _ ~idToBp _ ~allIds) =
+projectedNetState bs (Liner m ~idx) =
     foldProjectedState $
         L.foldl'
             (\acc q -> Map.unionWith pairUnion acc
                  (if haveWildcard (base q)
-                     then projWildMap  q m idx idToBp allIds
+                     then projWildMap  q m idx
                      else projExactMap q m))
             Map.empty
             bs
@@ -2244,7 +2150,7 @@ decBy kf a@(v :@ b)
     | otherwise = case kf b of
         Nothing -> M.empty
         Just k  -> M.singleton k a
-decBy kf (Liner m _ _ _ _ _) =
+decBy kf (Liner m _) =
     M.map mkAlgFromMap (Map.foldlWithKey' step M.empty m)
   where
     step !acc !bp p@(HatOne _) = insertSide (merge Hat bp) bp p acc

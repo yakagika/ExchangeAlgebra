@@ -11,6 +11,7 @@ import qualified Transfer.RuleSpec as TransferRuleSpec
 import qualified Transfer.EntriesOracleSpec as TransferEntriesOracleSpec
 import qualified Transfer.BalanceSpec as TransferBalanceSpec
 import qualified Algebra.ProjWildcardSpec as ProjWildcardSpec
+import qualified Algebra.QueryIndexSpec as QueryIndexSpec
 import qualified Algebra.QueryOracleSpec as QueryOracleSpec
 import qualified Posting.PostingSpec as PostingSpec
 import qualified Posting.SettleSpec as SettleSpec
@@ -50,6 +51,7 @@ main = do
     TransferRuleSpec.runTests
     TransferBalanceSpec.runTests
     ProjWildcardSpec.runTests
+    QueryIndexSpec.runTests
     PostingSpec.runTests
     SettleSpec.runTests
     CarrySpec.runTests

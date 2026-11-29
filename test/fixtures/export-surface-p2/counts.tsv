@@ -1,7 +1,7 @@
 module	names
 ExchangeAlgebra.Accounting	366
 ExchangeAlgebra.Algebra.Base	56
-ExchangeAlgebra.Algebra.Internal	132
+ExchangeAlgebra.Algebra.Internal	128
 ExchangeAlgebra.Algebra.Transfer	17
 ExchangeAlgebra.Algebra	130
 ExchangeAlgebra.IO.Input.Admission	19

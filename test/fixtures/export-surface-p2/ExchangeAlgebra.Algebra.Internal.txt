@@ -49,15 +49,11 @@ Subject
 Wild
 Yen
 Zero
-_allBpIds
-_axisPosting
+_axisIndex
 _base
-_bpToId
 _hat
 _hatBase
 _hatSide
-_idToBp
-_nextBpId
 _notSide
 _realg
 _val

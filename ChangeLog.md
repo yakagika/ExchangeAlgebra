@@ -12,6 +12,12 @@
 
 ### Changed
 
+- Wildcard queries build a separate index for each component position on demand.
+  Query results and term order stay the same. In
+  `ExchangeAlgebra.Algebra.Internal` (outside the PVP contract), `Liner`
+  now exposes `_axisIndex` in place of `_axisPosting`, `_bpToId`, `_idToBp`,
+  `_nextBpId`, and `_allBpIds`.
+
 - Accounting transfers run faster on ledgers with many selected terms.
   Transfer entries, their order, and reported errors stay the same.
 

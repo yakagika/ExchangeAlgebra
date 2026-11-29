@@ -450,7 +450,7 @@ accountPairCases = do
         check "two-sequence diffRLWithin" (show expectedWithin)
             (show (diffRLWithin defaultTolerance input))
     shapesOf :: Alg Double Base -> [String]
-    shapesOf (Internal.Liner pairs _ _ _ _ _) = List.map shape (HashMap.elems pairs)
+    shapesOf (Internal.Liner pairs _) = List.map shape (HashMap.elems pairs)
     shapesOf _ = []
     shape :: Internal.Pair Double -> String
     shape (Internal.HatOne _) = "HatOne"
