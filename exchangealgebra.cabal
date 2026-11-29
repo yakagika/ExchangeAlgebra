@@ -354,6 +354,7 @@ test-suite ExchangeAlgebra-test
       Algebra.ExactSumSpec
       Admission.Spec
       Algebra.ProjWildcardSpec
+      Algebra.QueryOracleSpec
       Golden.WriteRows
       Golden.ReadoutBaseline
       Golden.WireFormat

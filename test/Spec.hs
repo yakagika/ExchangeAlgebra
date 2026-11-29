@@ -11,6 +11,7 @@ import qualified Transfer.RuleSpec as TransferRuleSpec
 import qualified Transfer.EntriesOracleSpec as TransferEntriesOracleSpec
 import qualified Transfer.BalanceSpec as TransferBalanceSpec
 import qualified Algebra.ProjWildcardSpec as ProjWildcardSpec
+import qualified Algebra.QueryOracleSpec as QueryOracleSpec
 import qualified Posting.PostingSpec as PostingSpec
 import qualified Posting.SettleSpec as SettleSpec
 import qualified Journal.CarrySpec as CarrySpec
@@ -38,6 +39,7 @@ import qualified Simulation.OptimizeSpec as OptimizeSpec
 
 main :: IO ()
 main = do
+    QueryOracleSpec.runTests
     ExactReadoutSpec.runTests
     AccumSpec.runTests
     MoneyParseSpec.runTests
