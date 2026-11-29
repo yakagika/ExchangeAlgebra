@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- Added the cost account `LossOnAbandonmentOfInventories` (棚卸資産廃棄損,
+  loss on abandonment of inventories) to `AccountTitles` and `JcciTitles`.
+  The Japanese names `棚卸資産廃棄損`, `商品廃棄損`, and `原材料廃棄損`
+  resolve to this account on import. The wildcard `AccountTitle` keeps the last
+  position, so its ordinal increases by one.
+
 ### Changed
 
 - Accounting transfers run faster on ledgers with many selected terms.

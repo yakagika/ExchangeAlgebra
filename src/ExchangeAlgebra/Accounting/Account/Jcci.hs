@@ -248,6 +248,7 @@ module ExchangeAlgebra.Accounting.Account.Jcci
     , pattern PurchaseAllowances
     , pattern ReversalOfAllowanceForBonuses
     , pattern DirectorsCompensations
+    , pattern LossOnAbandonmentOfInventories
     , pattern AnyJcci
     ) where
 
@@ -565,6 +566,7 @@ pattern Cash
     , PurchaseAllowances
     , ReversalOfAllowanceForBonuses
     , DirectorsCompensations
+    , LossOnAbandonmentOfInventories
     :: JcciTitles
 pattern Cash = JcciTitles T.Cash
 pattern Deposits = JcciTitles T.Deposits
@@ -799,6 +801,7 @@ pattern SalesAllowances = JcciTitles T.SalesAllowances
 pattern PurchaseAllowances = JcciTitles T.PurchaseAllowances
 pattern ReversalOfAllowanceForBonuses = JcciTitles T.ReversalOfAllowanceForBonuses
 pattern DirectorsCompensations = JcciTitles T.DirectorsCompensations
+pattern LossOnAbandonmentOfInventories = JcciTitles T.LossOnAbandonmentOfInventories
 
 -- | Wildcard for a JCCI account title.
 pattern AnyJcci :: JcciTitles
@@ -1033,5 +1036,6 @@ pattern AnyJcci = JcciTitles T.AccountTitle
     , PurchaseAllowances
     , ReversalOfAllowanceForBonuses
     , DirectorsCompensations
+    , LossOnAbandonmentOfInventories
     , AnyJcci :: JcciTitles
     #-}

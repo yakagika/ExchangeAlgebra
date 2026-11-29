@@ -294,6 +294,8 @@ data  AccountTitles = Cash                            -- ^ Asset: Cash (現金)
                       -- ^ Revenue: Reversal of allowance for bonuses (賞与引当金戻入)
                     | DirectorsCompensations
                       -- ^ Expense: Remuneration for directors (役員報酬)
+                    | LossOnAbandonmentOfInventories
+                      -- ^ Expense: Loss on abandonment of inventories (棚卸資産廃棄損)
                     | AccountTitle                    -- ^ Wildcard (ワイルドカード — 任意の科目にマッチ。projWithBase 等の問い合わせ用で, 実 posting には使わない)
                     deriving (Show, Ord, Eq, Enum, Generic, Bounded)
 
@@ -5892,6 +5894,29 @@ row DirectorsCompensations = ConcreteRow
         , asLabelJa = "役員報酬"
         , asDescription = "Expense: Remuneration for directors (役員報酬)"
         , asAliases = ["役員報酬"]
+        }
+    , rowSemantics = AccountSemantics
+        { asemRoles = [OrdinaryAccount]
+        , asemPostingCapability = OrdinaryPosting
+        , asemDivisionSemantics = StatementDivision Cost
+        , asemHomeSideSemantics = FixedHomeSide Debit
+        , asemReportingEligibility = StatementEligible
+        }
+    , rowJcciAliases = []
+    }
+row LossOnAbandonmentOfInventories = ConcreteRow
+    { rowCode = 0x80F4
+    , rowScheme = Jcci
+    , rowSpec = AccountSpec
+        { asDivision = Cost
+        , asClosing = CloseByDivision
+        , asIsContra = False
+        , asFixedCurrent = Other
+        , asNameEn = "Loss on abandonment of inventories"
+        , asNameJa = "棚卸資産廃棄損"
+        , asLabelJa = "棚卸資産廃棄損"
+        , asDescription = "Expense: Loss on abandonment of inventories (棚卸資産廃棄損)"
+        , asAliases = ["棚卸資産廃棄損", "商品廃棄損", "原材料廃棄損"]
         }
     , rowSemantics = AccountSemantics
         { asemRoles = [OrdinaryAccount]

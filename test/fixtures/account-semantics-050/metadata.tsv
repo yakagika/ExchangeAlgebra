@@ -242,3 +242,4 @@ SalesAllowances	[OrdinaryAccount,ContraAccount]	OrdinaryPosting	StatementDivisio
 PurchaseAllowances	[OrdinaryAccount,ContraAccount]	OrdinaryPosting	StatementDivision Cost	FixedHomeSide Credit	StatementEligible
 ReversalOfAllowanceForBonuses	[OrdinaryAccount]	OrdinaryPosting	StatementDivision Revenue	FixedHomeSide Credit	StatementEligible
 DirectorsCompensations	[OrdinaryAccount]	OrdinaryPosting	StatementDivision Cost	FixedHomeSide Debit	StatementEligible
+LossOnAbandonmentOfInventories	[OrdinaryAccount]	OrdinaryPosting	StatementDivision Cost	FixedHomeSide Debit	StatementEligible

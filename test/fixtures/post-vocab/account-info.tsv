@@ -242,3 +242,4 @@ SalesAllowances	Revenue	Debit	Sales allowances	売上値引	Revenue: Sales allow
 PurchaseAllowances	Cost	Credit	Purchase allowances	仕入値引	Expense: Purchase allowances (仕入値引)
 ReversalOfAllowanceForBonuses	Revenue	Credit	Reversal of allowance for bonuses	賞与引当金戻入	Revenue: Reversal of allowance for bonuses (賞与引当金戻入)
 DirectorsCompensations	Cost	Debit	Remuneration for directors (and other officers)	役員報酬	Expense: Remuneration for directors (役員報酬)
+LossOnAbandonmentOfInventories	Cost	Debit	Loss on abandonment of inventories	棚卸資産廃棄損	Expense: Loss on abandonment of inventories (棚卸資産廃棄損)

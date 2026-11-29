@@ -233,6 +233,7 @@ LongTermNationalBonds
 LongTermNationalBondsPayable
 LongTermOtherPayables
 LongTermPrepaidExpenses
+LossOnAbandonmentOfInventories
 LossOnFire
 LossOnReductionOfFixedAssets
 LossOnRetirementOfFixedAssets

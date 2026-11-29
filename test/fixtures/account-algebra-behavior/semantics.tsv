@@ -242,3 +242,4 @@ SalesAllowances	80f0	Revenue	CloseByDivision	True	Debit	Credit	OUT	Other	Flip
 PurchaseAllowances	80f1	Cost	CloseByDivision	True	Credit	Debit	IN	Other	Keep
 ReversalOfAllowanceForBonuses	80f2	Revenue	CloseByDivision	False	Credit	Debit	IN	Other	Keep
 DirectorsCompensations	80f3	Cost	CloseByDivision	False	Debit	Credit	OUT	Other	Flip
+LossOnAbandonmentOfInventories	80f4	Cost	CloseByDivision	False	Debit	Credit	OUT	Other	Flip
