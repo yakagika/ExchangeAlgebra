@@ -582,7 +582,18 @@ instance (HatVal v, HatBaseClass b, Note n) => Redundant (Journal n) v b where
     (.^) = map (.^)
     (.+) = mappend
     (.*) x  = map ((.*) x)
-    norm = norm . EA.unionsMerge . materializeMap
+    norm (Journal bs delta _ _) = maybe 0 roundAccum total
+      where
+        -- A1 and A2 allow finite inputs to be added in note order, including
+        -- notes present in both layers. A6 covers IEEE special values.
+        total = Map.foldl' sumNote (Map.foldl' sumNote Nothing bs) delta
+        sumNote = EA.foldPairsWith Map.foldlWithKey' sumPair
+        -- foldPairsWith skips Zero and zero-valued singletons. Keep Nothing
+        -- until the first pair so an empty ledger returns the literal zero.
+        sumPair previous _ pair =
+            let !amount = EA.foldPair (flip addAccum) (flip addAccum)
+                                      (maybe emptyAccum id previous) pair
+            in Just amount
     (.-) x = map (.-) (gather plank x)
     compress = map compress
 

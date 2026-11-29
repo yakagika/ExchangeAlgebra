@@ -7,6 +7,10 @@
 - Accounting transfers run faster on ledgers with many selected terms.
   Transfer entries, their order, and reported errors stay the same.
 
+- `closingEntries` collects balances once per base, and journal `norm` sums
+  postings across notes without building a combined ledger. Both operations
+  run faster and preserve closing entries, their order, errors, and norm values.
+
 ## 0.7.0.1 - 2026-11-28
 
 ### Fixed

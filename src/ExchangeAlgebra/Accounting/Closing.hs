@@ -1,3 +1,4 @@
+{-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE ScopedTypeVariables #-}
@@ -129,6 +130,7 @@ module ExchangeAlgebra.Accounting.Closing ( ClosingSide(..)
                                           ) where
 
 import Data.Binary (Binary(..))
+import qualified Data.Foldable as Foldable
 import Data.Hashable (Hashable)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
@@ -137,8 +139,8 @@ import GHC.Generics (Generic)
 import ExchangeAlgebra.Algebra.Core ( Alg(..)
                                     , Redundant((.+))
                                     , (.@)
-                                    , foldEntries
                                     )
+import qualified ExchangeAlgebra.Algebra.Core.Representation as Core
 import ExchangeAlgebra.Algebra.Base.Representation (HatBaseClass(..), Hat(..))
 import ExchangeAlgebra.Algebra.Value.Class (HatVal(..), isErrorValue)
 import ExchangeAlgebra.Algebra.Element.Representation (Element(..))
@@ -272,26 +274,59 @@ deriving instance (Show v, Show b, Show (TitleOf b)) => Show (ClosingError v b)
 -- the exact net of @x .+ c@ is zero, where @Right c = closingEntries x@;
 -- the entries of @c@ have equal exact debit and credit sums; and
 -- @closingEntries (x .+ c)@ returns @Right z@ with @isZero z@.
--- Balance collection is O(s log b), for s postings and b eligible bases.
+-- Balance collection takes O(s + b log(b + 1)) for s postings and b distinct
+-- base parts, including the ordering of keys with equal hashes.
 {-# INLINABLE closingEntries #-}
 closingEntries :: forall v b. (HatVal v, ExBaseClass b)
                => Alg v b -> Either (ClosingError v b) (Alg v b)
 closingEntries ledger = case closingTargetViolation target of
     Just violation -> Left (InvalidClosingTarget target violation)
     Nothing -> either (Left . ClosingTransferError) Right
-        (Map.foldlWithKey' close (Right Zero) (foldEntries collect Map.empty ledger))
+        (Map.foldlWithKey' close (Right Zero) balances)
   where
     target :: TitleOf b
     target = closingTarget
 
-    collect :: Map b (Bool, Accum v, Accum v) -> v -> b
-            -> Map b (Bool, Accum v, Accum v)
-    collect balances value source = case (hat source, closingSide (getAccountTitle source)) of
-        (Hat, Just _) -> Map.insertWith addTotals (toNot source)
-            (isErrorValue value, addAccum value emptyAccum, emptyAccum) balances
-        (Not, Just _) -> Map.insertWith addTotals source
-            (isErrorValue value, emptyAccum, addAccum value emptyAccum) balances
-        _ -> balances
+    balances = case ledger of
+        Zero -> Map.empty
+        value :@ source
+            | isZeroValue value -> Map.empty
+            | otherwise         -> insertSide (summarize source (Just value)) Map.empty
+        _ -> Core.foldPairs collectPair Map.empty ledger
+
+    collectPair table key pair = case (hats, nots) of
+        (Just (h, hs), Just (n, ns)) | h == n ->
+            Map.insertWith addTotals n (addTotals ns hs) table
+        _ -> insertSide nots (insertSide hats table)
+      where
+        -- A caller's account title can depend on the side. Keep each side's
+        -- closing key too: only combine them when the keys actually agree.
+        (hatValues, notValues) = Core.pairView pair
+        hats = summarize (merge Hat key) hatValues
+        nots = summarize (merge Not key) notValues
+
+    insertSide Nothing table = table
+    insertSide (Just (key, totals)) table = Map.insertWith addTotals key totals table
+
+    summarize :: Foldable f => b -> f v -> Maybe (b, (Bool, Accum v, Accum v))
+    summarize source values
+        | Foldable.null values = Nothing
+        | otherwise = case (hat source, closingSide (getAccountTitle source)) of
+            (Hat, Just _) -> result (toNot source) (\a -> (a, emptyAccum))
+            (Not, Just _) -> result source         (\a -> (emptyAccum, a))
+            _             -> Nothing
+      where
+        result key sides = case Foldable.foldl' addValue (False, False, emptyAccum) values of
+            (False, _, _) -> Nothing
+            (True, invalid, amount) ->
+                let (hs, ns) = sides amount in Just (key, (invalid, hs, ns))
+
+    -- For finite inputs A2 replaces a singleton merge with addAccum, and
+    -- A1 permits grouping by side. The error flag also covers nonfinite input.
+    addValue totals@(_, !invalid, !amount) value
+        | isZeroValue value = totals
+        | otherwise = let !total = addAccum value amount
+                      in (True, invalid || isErrorValue value, total)
 
     addTotals :: (Bool, Accum v, Accum v) -> (Bool, Accum v, Accum v)
               -> (Bool, Accum v, Accum v)

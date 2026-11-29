@@ -3,7 +3,7 @@
 
 -- | Compare accounting transfers and their journal lifting with the original
 -- posting-by-posting fold, including error precedence and raw term order.
-module Transfer.EntriesOracleSpec (runTests) where
+module Transfer.EntriesOracleSpec (runTests, TestBase, ownerId, genAmount, observe) where
 
 import Control.Exception (ErrorCall, displayException, evaluate, try)
 import Control.Monad (unless)
@@ -204,7 +204,7 @@ referenceTransferEntriesWith rounding rows ledger =
 
 -- | Observe raw terms as well as the structural Eq instance. Decimal scale
 -- survives in the printed scalar even though numeric equality ignores it.
-observe :: HatVal v => Alg v TestBase -> (Alg v TestBase, [(v, TestBase, String)])
+observe :: (HatVal v, HatBaseClass b) => Alg v b -> (Alg v b, [(v, b, String)])
 observe algebra = (algebra, reverse (foldEntries append [] algebra))
   where
     append acc value posting = (value, posting, show value) : acc

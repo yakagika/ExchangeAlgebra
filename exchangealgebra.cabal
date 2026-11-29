@@ -335,12 +335,14 @@ test-suite ExchangeAlgebra-test
       Algebra.PairSpec
       Journal.JournalSpec
       Journal.NormalFormSpec
+      Journal.NormOracleSpec
       Accounting.AdjustmentSpec
       Accounting.AuditSpec
       Accounting.ConsolidationVocabularySpec
       Accounting.PresentationVocabularySpec
       Accounting.VocabularyLawSpec
       Accounting.ClosingTargetSpec
+      Accounting.ClosingOracleSpec
       Accounting.JcciSpec
       Accounting.RegistrySpec
       Accounting.ProcedureLawSpec

@@ -20,10 +20,12 @@ import qualified Algebra.CoreSpec as CoreSpec
 import qualified Algebra.PairSpec as PairSpec
 import qualified Journal.JournalSpec as JournalSpec
 import qualified Journal.NormalFormSpec as NormalFormSpec
+import qualified Journal.NormOracleSpec as NormOracleSpec
 import qualified Accounting.AdjustmentSpec as AdjustmentSpec
 import qualified Accounting.AuditSpec as AuditSpec
 import qualified Accounting.VocabularyLawSpec as VocabularyLawSpec
 import qualified Accounting.ClosingTargetSpec as ClosingTargetSpec
+import qualified Accounting.ClosingOracleSpec as ClosingOracleSpec
 import qualified Accounting.JcciSpec as JcciSpec
 import qualified Accounting.ConsolidationVocabularySpec as ConsolidationVocabularySpec
 import qualified Accounting.RegistrySpec as RegistrySpec
@@ -55,10 +57,12 @@ main = do
     PairSpec.runTests
     JournalSpec.runTests
     NormalFormSpec.runTests
+    NormOracleSpec.runTests
     AdjustmentSpec.runTests
     AuditSpec.runTests
     VocabularyLawSpec.runTests
     ClosingTargetSpec.runTests
+    ClosingOracleSpec.runTests
     JcciSpec.runTests
     ConsolidationVocabularySpec.runTests
     RegistrySpec.runTests

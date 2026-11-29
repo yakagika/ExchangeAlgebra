@@ -65,6 +65,7 @@ module ExchangeAlgebra.Algebra.Core.Representation
     , mergeAlgMapIfNonZero
     , unionsMerge
     , foldPairs
+    , foldPairsWith
     , netPairState
     , hasNonfiniteState
     , postNetStates
