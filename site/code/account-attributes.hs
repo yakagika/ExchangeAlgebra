@@ -1,12 +1,11 @@
 module Main where
 
-import ExchangeAlgebra
+import ExchangeAlgebra.Accounting.Account
     ( AccountSemantics(..)
     , AccountSpec(..)
     , AccountTitles(..)
+    , AccountVocabulary(vocabContra, vocabDivision, vocabSemantics, vocabSpec)
     , accountAliases
-    , accountSemantics
-    , accountSpec
     )
 import System.Exit (die)
 
@@ -17,11 +16,11 @@ main = do
     mapM_ putStrLn (map (read . show) (accountAliases Cash) :: [String])
 
 describe :: AccountTitles -> IO ()
-describe title = case (accountSpec title, accountSemantics title) of
+describe title = case (vocabSpec title, vocabSemantics title) of
     (Just spec, Just semantics) ->
         mapM_ putStrLn
             [ show title
-            , show (asDivision spec, asClosing spec, asIsContra spec, asFixedCurrent spec)
+            , show (vocabDivision title, asClosing spec, vocabContra title, asFixedCurrent spec)
             , show (asemRoles semantics, asemPostingCapability semantics)
             , show (asemDivisionSemantics semantics, asemHomeSideSemantics semantics)
             , show (asemReportingEligibility semantics)

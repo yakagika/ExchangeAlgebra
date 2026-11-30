@@ -28,6 +28,7 @@
 
 - [Account titles and their attributes](accounts/attributes.md)
 - [Built-in account titles](accounts/builtin.md)
+- [Using your own account titles](accounts/custom.md)
 
 # Bookkeeping procedures
 

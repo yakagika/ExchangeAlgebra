@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: ExchangeAlgebra Manual\n"
-"POT-Creation-Date: 2026-11-27T11:11:05+09:00\n"
+"POT-Creation-Date: 2026-11-30T11:33:33+09:00\n"
 "PO-Revision-Date: 2026-11-19 00:00+0900\n"
 "Last-Translator: ExchangeAlgebra contributors\n"
 "Language-Team: Japanese\n"
@@ -83,43 +83,47 @@ msgstr "勘定科目と属性"
 msgid "Built-in account titles"
 msgstr "既定の勘定科目の一覧"
 
-#: src/SUMMARY.md:32 src/introduction.md:35
+#: src/SUMMARY.md:31 src/accounts/custom.md:1
+msgid "Using your own account titles"
+msgstr "独自の勘定科目を使う"
+
+#: src/SUMMARY.md:33 src/introduction.md:35
 msgid "Bookkeeping procedures"
 msgstr "簿記の手続き"
 
-#: src/SUMMARY.md:34 src/bookkeeping/admission.md:1
+#: src/SUMMARY.md:35 src/bookkeeping/admission.md:1
 msgid "Checking a journal"
 msgstr "仕訳帳の検査"
 
-#: src/SUMMARY.md:35 src/bookkeeping/trial-balance.md:1
+#: src/SUMMARY.md:36 src/bookkeeping/trial-balance.md:1
 msgid "Trial balance and checks"
 msgstr "試算表と点検"
 
-#: src/SUMMARY.md:36 src/bookkeeping/adjustment.md:1
+#: src/SUMMARY.md:37 src/bookkeeping/adjustment.md:1
 msgid "Adjusting entries"
 msgstr "決算整理仕訳"
 
-#: src/SUMMARY.md:37 src/bookkeeping/closing.md:1
+#: src/SUMMARY.md:38 src/bookkeeping/closing.md:1
 msgid "Closing entries"
 msgstr "決算振替"
 
-#: src/SUMMARY.md:38 src/bookkeeping/statements.md:1
+#: src/SUMMARY.md:39 src/bookkeeping/statements.md:1
 msgid "Financial statements"
 msgstr "財務諸表"
 
-#: src/SUMMARY.md:39 src/bookkeeping/consolidation.md:1
+#: src/SUMMARY.md:40 src/bookkeeping/consolidation.md:1
 msgid "Consolidation"
 msgstr "連結"
 
-#: src/SUMMARY.md:41 src/introduction.md:44
+#: src/SUMMARY.md:42 src/introduction.md:44
 msgid "Input and output"
 msgstr "入出力"
 
-#: src/SUMMARY.md:43 src/io/input.md:1
+#: src/SUMMARY.md:44 src/io/input.md:1
 msgid "Reading journals from CSV"
 msgstr "CSV からの仕訳帳の読み込み"
 
-#: src/SUMMARY.md:44 src/io/output.md:1
+#: src/SUMMARY.md:45 src/io/output.md:1
 msgid "Writing books and statements"
 msgstr "帳簿と財務諸表の書き出し"
 
@@ -2237,12 +2241,11 @@ msgstr ""
 #: src/algebra/elements.md:204 src/algebra/elements.md:342
 #: src/algebra/bases.md:165 src/algebra/redundant.md:559
 #: src/exchange/transfer.md:137 src/journal/journal.md:211
-#: src/journal/agents.md:143 src/accounts/attributes.md:84
-#: src/accounts/builtin.md:325 src/bookkeeping/admission.md:170
-#: src/bookkeeping/trial-balance.md:235 src/bookkeeping/adjustment.md:245
-#: src/bookkeeping/closing.md:261 src/bookkeeping/statements.md:289
-#: src/bookkeeping/consolidation.md:319 src/io/input.md:144
-#: src/io/output.md:366
+#: src/journal/agents.md:143 src/accounts/builtin.md:325
+#: src/bookkeeping/admission.md:170 src/bookkeeping/trial-balance.md:235
+#: src/bookkeeping/adjustment.md:245 src/bookkeeping/closing.md:261
+#: src/bookkeeping/statements.md:289 src/bookkeeping/consolidation.md:319
+#: src/io/input.md:144 src/io/output.md:366
 msgid "Tested with exchangealgebra-0.7.0.1 on 2026-11-28."
 msgstr "2026-11-28 に exchangealgebra-0.7.0.1 で検証しました."
 
@@ -2417,7 +2420,7 @@ msgstr "1858-11-17 の日付を `Exactly` で包み, 現金の項に記録しま
 msgid "-- | Record a cash increase on 1858-11-17.\n"
 msgstr "-- | 1858-11-17 の現金の増加を記録します.\n"
 
-#: src/algebra/elements.md:162
+#: src/algebra/elements.md:162 src/accounts/custom.md:116
 msgid "Save the complete program as `Main.hs`."
 msgstr "完全なプログラムを `Main.hs` として保存してください."
 
@@ -5412,15 +5415,20 @@ msgstr ""
 
 #: src/accounts/attributes.md:3
 msgid ""
-"`AccountTitles` is the element type for account titles. Each constructor, "
-"such as `Cash`, is an element. The wildcard element `AccountTitle` has no "
-"account attributes. Both `accountSpec AccountTitle` and `accountSemantics "
-"AccountTitle` return `Nothing`."
+"`AccountVocabulary` supplies bookkeeping and reporting attributes for an "
+"account title type. The built-in `AccountTitles` type has an "
+"`AccountVocabulary` instance with `vocabSpec = accountSpec` and "
+"`vocabSemantics = accountSemantics`. Both methods return `Nothing` for the "
+"built-in wildcard `AccountTitle`. See [Built-in account titles](builtin.md) "
+"for the list of titles and [Using your own account titles](custom.md) to "
+"supply attributes for another type."
 msgstr ""
-"`AccountTitles` は勘定科目の要素の型です. `Cash` など, 各構成子は要素です. ワ"
-"イルドカードの要素 `AccountTitle` は属性を持ちません. `accountSpec "
-"AccountTitle` と `accountSemantics AccountTitle` はどちらも `Nothing` を返し"
-"ます."
+"`AccountVocabulary` は, 勘定科目の型に記帳と財務諸表の表示に使う属性を与えま"
+"す. 組み込みの型 `AccountTitles` には `AccountVocabulary` のインスタンスがあ"
+"り, `vocabSpec = accountSpec`, `vocabSemantics = accountSemantics` と定義され"
+"ています. 組み込みのワイルドカード `AccountTitle` に対しては, どちらも "
+"`Nothing` を返します. 科目の一覧は[組み込みの勘定科目](builtin.md), 別の型の"
+"属性を定義する方法は[独自の勘定科目を使う](custom.md)を参照してください."
 
 #: src/accounts/attributes.md:5
 msgid "Account specification"
@@ -5428,10 +5436,15 @@ msgstr "勘定科目の分類と名称"
 
 #: src/accounts/attributes.md:7
 msgid ""
-"Use `accountSpec` to get the `AccountSpec` record for a concrete account "
-"title."
+"Use `vocabSpec` to get the `AccountSpec` record for a concrete account "
+"title. Use `vocabDivision` for its division and `vocabContra` for its contra "
+"status. For example, `vocabDivision Cash` gives `Assets`, and `vocabContra "
+"AccumulatedDepreciation` gives `True`."
 msgstr ""
-"具体的な勘定科目の `AccountSpec` レコードは `accountSpec` で取得できます."
+"ワイルドカード以外の勘定科目について, `vocabSpec` で `AccountSpec` レコードを"
+"取得します. 勘定区分は `vocabDivision` で, 評価勘定かどうかは `vocabContra` "
+"で取得します. 例えば, `vocabDivision Cash` は `Assets` を, `vocabContra "
+"AccumulatedDepreciation` は `True` を返します."
 
 #: src/accounts/attributes.md:9
 msgid ""
@@ -5480,12 +5493,13 @@ msgstr "`asDescription` は勘定科目の説明です."
 
 #: src/accounts/attributes.md:15
 msgid ""
-"`asAliases` lists the aliases in the registry. `accountAliases` combines "
-"these with aliases from the Japan Chamber of Commerce and Industry's account "
-"names."
+"`asAliases` lists the aliases in the registry. For built-in titles, "
+"`accountAliases` combines these with aliases from the Japan Chamber of "
+"Commerce and Industry's account names."
 msgstr ""
-"`asAliases` は登録表の別名の一覧です. `accountAliases` は, この一覧に日本商工"
-"会議所の勘定科目名に由来する別名を加えたものです."
+"`asAliases` は登録表の別名の一覧です. 組み込みの勘定科目については, "
+"`accountAliases` がこの一覧に日本商工会議所の勘定科目名に由来する別名を加えま"
+"す."
 
 #: src/accounts/attributes.md:17
 msgid "Account semantics"
@@ -5493,11 +5507,11 @@ msgstr "会計処理と表示の属性"
 
 #: src/accounts/attributes.md:19
 msgid ""
-"Use `accountSemantics` to get the `AccountSemantics` record for bookkeeping "
-"and reporting."
+"Use `vocabSemantics` to look up the `AccountSemantics` record for "
+"bookkeeping and reporting. The default returns `Nothing`."
 msgstr ""
-"会計処理と表示に使う `AccountSemantics` レコードは `accountSemantics` で取得"
-"できます."
+"記帳と財務諸表の表示に使う `AccountSemantics` レコードは, `vocabSemantics` で"
+"取得します. 既定では `Nothing` を返します."
 
 #: src/accounts/attributes.md:21
 msgid ""
@@ -5545,16 +5559,16 @@ msgstr ""
 
 #: src/accounts/attributes.md:24
 msgid ""
-"`asemHomeSideSemantics` describes the home side, the debit or credit side on "
-"which you record an increase in the account. `FixedHomeSide` specifies "
-"`Debit` or `Credit`. `ContextDependentHomeSide` depends on the context. "
-"`NoFixedHomeSide` gives no single home side. `NoPostingSide` means that no "
-"posting side applies."
+"`asemHomeSideSemantics` describes the home side (the normal balance side), "
+"the debit or credit side on which you record an increase in the account. "
+"`FixedHomeSide` specifies `Debit` or `Credit`. `ContextDependentHomeSide` "
+"depends on the context. `NoFixedHomeSide` gives no single home side. "
+"`NoPostingSide` means that no posting side applies."
 msgstr ""
-"`asemHomeSideSemantics` は定位置, つまりその勘定の増加を記録する側 (借方か貸"
-"方) を表します. `FixedHomeSide` は `Debit` (借方) または `Credit` (貸方) を指"
-"定します. `ContextDependentHomeSide` は状況に応じて決まります. "
-"`NoFixedHomeSide` には固定の定位置がなく, `NoPostingSide` には記帳する側があ"
+"`asemHomeSideSemantics` は, 勘定科目の増加を記録する借方または貸方の側 (通常"
+"残高の側) を表します. `FixedHomeSide` は `Debit` または `Credit` のどちらかを"
+"指定します. `ContextDependentHomeSide` は処理の文脈によって側が決まります. "
+"`NoFixedHomeSide` では側が一つに定まらず, `NoPostingSide` では記入する側があ"
 "りません."
 
 #: src/accounts/attributes.md:25
@@ -5618,21 +5632,32 @@ msgstr "現金と減価償却累計額を比べる"
 
 #: src/accounts/attributes.md:36
 msgid ""
-"This program prints the classification and semantics for `Cash` and "
-"`AccumulatedDepreciation`, followed by the aliases for `Cash`."
+"For `Cash` and `AccumulatedDepreciation`, the program prints the closing "
+"rule and fixed/current classification from `vocabSpec`, the division from "
+"`vocabDivision`, the contra status from `vocabContra`, and the bookkeeping "
+"and reporting attributes from `vocabSemantics`. It then prints the built-in "
+"aliases for `Cash`."
 msgstr ""
-"このプログラムは `Cash` と `AccumulatedDepreciation` の分類と会計処理の属性を"
-"表示し, 最後に `Cash` の別名を表示します."
+"このプログラムは `Cash` と `AccumulatedDepreciation` について, `vocabSpec` か"
+"ら締切規則と固定・流動の分類を, `vocabDivision` から勘定区分を, "
+"`vocabContra` から評価勘定かどうかを, `vocabSemantics` から記帳と財務諸表の表"
+"示に使う属性を取得して表示します. 続けて `Cash` に登録されている組み込みの別"
+"名を表示します."
 
-#: src/accounts/attributes.md:67
+#: src/accounts/attributes.md:66
 msgid "\"Missing account attributes\""
 msgstr "\"Missing account attributes\""
 
-#: src/accounts/attributes.md:86
+#: src/accounts/attributes.md:83 src/accounts/custom.md:240
+#: src/accounts/custom.md:290
+msgid "Tested with exchangealgebra-0.7.0.1 on 2026-11-30."
+msgstr "2026-11-30 に exchangealgebra-0.7.0.1 で検証しました."
+
+#: src/accounts/attributes.md:85
 msgid "English names in the built-in chart"
 msgstr "既定の勘定科目の英語名"
 
-#: src/accounts/attributes.md:88
+#: src/accounts/attributes.md:87
 msgid ""
 "Each account in the [built-in chart](builtin.md) has a unique English name. "
 "For example, `RetainedEarnings` is “Retained earnings brought forward” and "
@@ -5713,6 +5738,303 @@ msgstr "表は勘定科目の登録表から生成しています."
 #: src/accounts/builtin.md:302
 msgid "Table generation code (excerpt)"
 msgstr "表を作るコード (抜粋)"
+
+#: src/accounts/custom.md:3
+msgid ""
+"Define your own account title type when your chart needs an account outside "
+"`AccountTitles` or when you close to a different equity account. A sole "
+"proprietor's chart, for example, can close revenue and expenses to owner's "
+"capital (`OwnersCapital`) in place of the built-in closing target, "
+"`RetainedEarnings`."
+msgstr ""
+"`AccountTitles` にない科目が必要なときや, 別の純資産の科目に締め切るときは, "
+"独自の勘定科目の型を定義します. 例えば個人事業主の科目表では, 収益と費用の締"
+"め先を, 組み込みの繰越利益剰余金 (`RetainedEarnings`) から元入金 "
+"(`OwnersCapital`) に変更できます."
+
+#: src/accounts/custom.md:5
+msgid ""
+"Use exchangealgebra-0.7.0.1 in the project prepared in [Add the package to a "
+"Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
+"The example starts with an adjusted ledger for a shop and ends with a credit "
+"balance of 600 in owner's capital."
+msgstr ""
+"[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.7.0.1 "
+"を使います. この例では店舗の決算整理後の元帳から決算仕訳を作成し, 元入金に "
+"600 の貸方残高があることを確かめます."
+
+#: src/accounts/custom.md:7
+msgid "Define the account title type"
+msgstr "勘定科目の型を定義する"
+
+#: src/accounts/custom.md:9
+msgid ""
+"Wrap the built-in titles with `Std` and add `OwnersCapital`. The `Element` "
+"instance uses `Std AccountTitle` as the wildcard. The `BaseClass` instance "
+"lets you use `ShopTitle` as the underlying base type in `HatBase ShopTitle`."
+msgstr ""
+"組み込みの勘定科目を `Std` で包み, `OwnersCapital` を追加します. `Element` の"
+"インスタンスでは `Std AccountTitle` をワイルドカードに指定します. "
+"`BaseClass` のインスタンスを定義すると, `HatBase ShopTitle` の元になる基底の"
+"型に `ShopTitle` を使えます."
+
+#: src/accounts/custom.md:25
+msgid "Supply account attributes and a closing target"
+msgstr "勘定科目の属性と締め先を定義する"
+
+#: src/accounts/custom.md:27
+msgid ""
+"Implement `vocabSpec` and `closingTarget`, the two `AccountVocabulary` "
+"methods without defaults. For example, `vocabDivision` and `vocabContra` "
+"read the division and contra status from the specification by default."
+msgstr ""
+"既定の実装がない `AccountVocabulary` のメソッド `vocabSpec` と "
+"`closingTarget` を定義してください. 例えば `vocabDivision` と `vocabContra` "
+"は, 既定では勘定区分と評価勘定かどうかを `AccountSpec` から取得します."
+
+#: src/accounts/custom.md:29
+msgid ""
+"For `Std` titles, use the built-in specification. For `OwnersCapital`, copy "
+"the specification for `RetainedEarnings` to give the new title the same "
+"`Equity` division and contra status. Replace the names and description, and "
+"clear the aliases inherited from `RetainedEarnings`. Set `closingTarget` to "
+"`OwnersCapital`."
+msgstr ""
+"`Std` の科目には組み込みの `AccountSpec` を使ってください. `OwnersCapital` に"
+"は `RetainedEarnings` の `AccountSpec` を写し, 勘定区分 `Equity` と評価勘定の"
+"属性を引き継いでください. 名称と説明を差し替え, `RetainedEarnings` から引き継"
+"いだ別名を取り除いてください. `closingTarget` に `OwnersCapital` を指定してく"
+"ださい."
+
+#: src/accounts/custom.md:37 src/accounts/custom.md:161
+msgid "\"Owner's capital\""
+msgstr "\"Owner's capital\""
+
+#: src/accounts/custom.md:38 src/accounts/custom.md:39
+#: src/accounts/custom.md:162 src/accounts/custom.md:163
+msgid "\"元入金\""
+msgstr "\"元入金\""
+
+#: src/accounts/custom.md:40 src/accounts/custom.md:164
+msgid "\"Equity: Owner's capital\""
+msgstr "\"Equity: Owner's capital\""
+
+#: src/accounts/custom.md:50
+msgid ""
+"**Note:** The example also supplies `vocabSemantics` to reuse the built-in "
+"bookkeeping and reporting metadata. For example, `vocabSemantics "
+"OwnersCapital` returns the same `AccountSemantics` record as "
+"`accountSemantics RetainedEarnings`, including its roles and reporting "
+"eligibility. See [Account titles and their attributes](attributes.md)."
+msgstr ""
+"**補足.** この例では `vocabSemantics` も定義し, 記帳と表示に使う組み込みの属"
+"性を再利用します. 例えば, `vocabSemantics OwnersCapital` は, 科目の役割や財務"
+"諸表への表示可否も含め, `accountSemantics RetainedEarnings` と同じ "
+"`AccountSemantics` レコードを返します. [勘定科目とその属性](attributes.md)を"
+"参照してください."
+
+#: src/accounts/custom.md:52
+msgid "Check the vocabulary laws"
+msgstr "勘定科目の型が満たす法則を確認する"
+
+#: src/accounts/custom.md:54
+msgid ""
+"The four laws of `AccountVocabulary` use exact equality for titles, "
+"divisions, and contra flags. Compare titles with the title type’s `(==)`. A "
+"concrete title is any title other than the wildcard."
+msgstr ""
+"`AccountVocabulary` の 4 つの法則では, 勘定科目, 勘定区分, 評価勘定フラグの等"
+"しさを厳密に判定します. 勘定科目の比較には, その型の `(==)` を使います. 具体"
+"的な科目とは, ワイルドカード以外の科目です."
+
+#: src/accounts/custom.md:56
+msgid ""
+"Every concrete title has an `AccountSpec`, and `vocabDivision` gives the "
+"division recorded in that specification."
+msgstr ""
+"ワイルドカード以外のすべての勘定科目に `AccountSpec` があり, `vocabDivision` "
+"はそこに記録された勘定区分を返します."
+
+#: src/accounts/custom.md:57
+msgid ""
+"`vocabContra` agrees with the specification's contra flag. It returns "
+"`False` for a title without a specification."
+msgstr ""
+"`vocabContra` の結果は `AccountSpec` の評価勘定フラグと一致します. "
+"`AccountSpec` がない科目には `False` を返します."
+
+#: src/accounts/custom.md:58
+msgid ""
+"The closing target must be a concrete title with an `AccountSpec`. Its "
+"division must be `Equity`, and its contra flag must be `False`."
+msgstr ""
+"締め先は `AccountSpec` を持つ具体的な科目でなければなりません. 勘定区分は "
+"`Equity`, 評価勘定フラグは `False` でなければなりません."
+
+#: src/accounts/custom.md:59
+msgid ""
+"`vocabReciprocalPairs` lists pairs of accounts to eliminate in a combined "
+"report. Each title in a pair must be concrete and have the "
+"`ReciprocalAccount` role in `vocabSemantics`. Neither title may be a `Cost` "
+"or `Revenue` account. Each title may occur at most once across all pairs."
+msgstr ""
+"`vocabReciprocalPairs` は, 結合財務諸表で相殺消去する勘定科目の組を列挙しま"
+"す. 組をなす科目はどちらも具体的な科目で, `vocabSemantics` に "
+"`ReciprocalAccount` の役割が必要です. どちらの科目も `Cost` または `Revenue` "
+"の区分には属せません. すべての組を通じて, 各科目が現れるのは多くても一度です."
+
+#: src/accounts/custom.md:61
+msgid ""
+"Apply `Closing.closingTargetViolation` to `closingTarget :: ShopTitle`. It "
+"returns `Nothing`. The `MisclosedTitle` instance sets `closingTarget` to "
+"`Misclosed Sales`, so the check returns `Just (ClosingTargetNotEquity "
+"Revenue)` for that target."
+msgstr ""
+"`Closing.closingTargetViolation` に `closingTarget :: ShopTitle` を渡すと, "
+"`Nothing` が返ります. `MisclosedTitle` のインスタンスは `closingTarget` に "
+"`Misclosed Sales` を指定しているため, この締め先を検査すると `Just "
+"(ClosingTargetNotEquity Revenue)` が返ります."
+
+#: src/accounts/custom.md:82
+msgid "Use the title type in a base"
+msgstr "勘定科目の型を基底で使う"
+
+#: src/accounts/custom.md:84
+msgid ""
+"Set `TitleOf (HatBase ShopTitle)` to `ShopTitle` in the `ExBaseClass` "
+"instance. `getAccountTitle` reads the title, and `setAccountTitle` replaces "
+"it while preserving the `Hat` or `Not` direction."
+msgstr ""
+"`ExBaseClass` のインスタンスで `TitleOf (HatBase ShopTitle)` に `ShopTitle` "
+"を指定します. `getAccountTitle` は科目を読み出し, `setAccountTitle` は `Hat` "
+"または `Not` の方向を保ったまま科目を置き換えます."
+
+#: src/accounts/custom.md:93
+msgid "Close the shop's ledger"
+msgstr "店舗の元帳を締め切る"
+
+#: src/accounts/custom.md:95
+msgid ""
+"The adjusted ledger records a debit of 1,000 to cash and a credit of 1,000 "
+"to sales, then a debit of 400 to cost of goods sold and a credit of 400 to "
+"cash. Cash has a debit balance of 600."
+msgstr ""
+"決算整理後の元帳では, 現金の借方と売上高の貸方にそれぞれ 1,000, 売上原価の借"
+"方と現金の貸方にそれぞれ 400 を記録しています. 現金の借方残高は 600 です."
+
+#: src/accounts/custom.md:97
+msgid ""
+"Pass `ledger` to `Closing.closingEntries`. On `Right additions`, add the "
+"closing entries to `ledger` with `.+`. Use `accountBalances` and "
+"`balanceFor` to read the balances after closing."
+msgstr ""
+"`ledger` を `Closing.closingEntries` に渡してください. `Right additions` が"
+"返ったら, `.+` で決算仕訳を `ledger` に加えてください. 締め切り後の残高は "
+"`accountBalances` と `balanceFor` で確認してください."
+
+#: src/accounts/custom.md:140
+msgid "-- ANCHOR: title\n"
+msgstr "-- ANCHOR: title\n"
+
+#: src/accounts/custom.md:152
+msgid "-- ANCHOR_END: title\n"
+msgstr "-- ANCHOR_END: title\n"
+
+#: src/accounts/custom.md:154
+msgid "-- ANCHOR: vocabulary\n"
+msgstr "-- ANCHOR: vocabulary\n"
+
+#: src/accounts/custom.md:171
+msgid "-- ANCHOR_END: vocabulary\n"
+msgstr "-- ANCHOR_END: vocabulary\n"
+
+#: src/accounts/custom.md:173
+msgid "-- ANCHOR: invalid-target\n"
+msgstr "-- ANCHOR: invalid-target\n"
+
+#: src/accounts/custom.md:190
+msgid "-- ANCHOR_END: invalid-target\n"
+msgstr "-- ANCHOR_END: invalid-target\n"
+
+#: src/accounts/custom.md:192
+msgid "-- ANCHOR: base\n"
+msgstr "-- ANCHOR: base\n"
+
+#: src/accounts/custom.md:197
+msgid "-- ANCHOR_END: base\n"
+msgstr "-- ANCHOR_END: base\n"
+
+#: src/accounts/custom.md:199
+msgid "-- ANCHOR: closing\n"
+msgstr "-- ANCHOR: closing\n"
+
+#: src/accounts/custom.md:214
+msgid "-- ANCHOR_END: closing\n"
+msgstr "-- ANCHOR_END: closing\n"
+
+#: src/accounts/custom.md:223 src/accounts/custom.md:276
+msgid "From your Stack project directory, compile and run the program."
+msgstr ""
+"Stack プロジェクトのディレクトリで, プログラムをコンパイルして実行します."
+
+#: src/accounts/custom.md:230
+msgid ""
+"The first two lines report the target checks. The sales and cost of goods "
+"sold accounts then show `NoBalance`, and owner's capital shows a credit "
+"balance of 600."
+msgstr ""
+"最初の 2 行は締め先の検査結果です. 続いて売上高と売上原価には `NoBalance` が"
+"表示され, 元入金には 600 の貸方残高が表示されます."
+
+#: src/accounts/custom.md:242
+msgid "Use the JCCI chart"
+msgstr "日商の勘定科目を使う"
+
+#: src/accounts/custom.md:244
+msgid ""
+"Import `ExchangeAlgebra.Accounting.Account.Jcci` to use `JcciTitles` in a "
+"ledger limited to the library's Japan Chamber of Commerce and Industry "
+"(JCCI) account titles. For a term with hat base type `HatBase "
+"Jcci.JcciTitles`, use a pattern synonym such as `Jcci.Cash` as the account "
+"title. Enable `PatternSynonyms` for the explicit `pattern Cash` import shown "
+"in the example."
+msgstr ""
+"ライブラリに収録された日本商工会議所 (日商) の勘定科目だけで元帳を作るとき"
+"は, `ExchangeAlgebra.Accounting.Account.Jcci` をインポートして `JcciTitles` "
+"を使ってください. Hat 基底の型が `HatBase Jcci.JcciTitles` の項では, "
+"`Jcci.Cash` などのパターンシノニムを勘定科目に使います. 例のように `pattern "
+"Cash` を明示してインポートするには, `PatternSynonyms` を有効にしてください."
+
+#: src/accounts/custom.md:246
+msgid ""
+"Use `Jcci.widen` to convert a JCCI title to `AccountTitles`. Use "
+"`Jcci.narrow` to convert a built-in title to `Maybe JcciTitles`. For "
+"example, narrowing the built-in `Cash` returns `Just Cash`, and narrowing "
+"the macroeconomic title `GovernmentService` returns `Nothing`. `AnyJcci` is "
+"the `JcciTitles` wildcard. `Jcci.widen` maps `Jcci.AnyJcci` to "
+"`AccountTitle`, and `Jcci.narrow` maps `AccountTitle` to `Just Jcci.AnyJcci`."
+msgstr ""
+"日商の科目を `AccountTitles` に変換するには `Jcci.widen` を使ってください. 組"
+"み込みの科目を `Maybe JcciTitles` に変換するには `Jcci.narrow` を使ってくださ"
+"い. 例えば組み込みの `Cash` を渡すと `Just Cash` が返り, マクロ経済用の科目 "
+"`GovernmentService` を渡すと `Nothing` が返ります. `JcciTitles` のワイルド"
+"カードは `AnyJcci` です. `Jcci.widen` は `Jcci.AnyJcci` を `AccountTitle` に"
+"写し, `Jcci.narrow` は `AccountTitle` を `Just Jcci.AnyJcci` に写します."
+
+#: src/accounts/custom.md:248
+msgid ""
+"To convert an entire ledger with account-only bases, use `mapBasePart "
+"Jcci.widen` to embed it in the built-in chart or `Jcci.narrowAlg` to "
+"restrict it to JCCI titles."
+msgstr ""
+"勘定科目だけを基底とする元帳全体を変換するには, 組み込みの科目表に埋め込む場"
+"合は `mapBasePart Jcci.widen`, 日商の科目表に制限する場合は `Jcci.narrowAlg` "
+"を使ってください."
+
+#: src/accounts/custom.md:250
+msgid "Save this program as `Main.hs`."
+msgstr "このプログラムを `Main.hs` として保存します."
 
 #: src/bookkeeping/admission.md:3
 msgid ""
@@ -6273,17 +6595,15 @@ msgstr ""
 #: src/bookkeeping/trial-balance.md:233
 msgid ""
 "The program then adds a third withdrawal of 6,000 yen to the journal, and "
-"each transaction still balances. "
-"Deposits now has a credit balance of 1,000 yen. `Audit.abnormalBalances` "
-"returns a `Warning` for Deposits because its normal balance is a debit. "
-"Check the bank records to determine whether the withdrawal was recorded "
-"correctly."
+"each transaction still balances. Deposits now has a credit balance of 1,000 "
+"yen. `Audit.abnormalBalances` returns a `Warning` for Deposits because its "
+"normal balance is a debit. Check the bank records to determine whether the "
+"withdrawal was recorded correctly."
 msgstr ""
 "プログラムは続けて, 3 件目の引き出し (6,000 円) を仕訳帳に加えます. 各取引の"
-"貸借は引き続き一致します. 預金は 1,000 "
-"円の貸方残高になります. 預金は通常, 借方に残高を持つため, "
-"`Audit.abnormalBalances` は預金について `Warning` を返します. 引き出しの記録"
-"が正しいか, 銀行の記録と照合してください."
+"貸借は引き続き一致します. 預金は 1,000 円の貸方残高になります. 預金は通常, 借"
+"方に残高を持つため, `Audit.abnormalBalances` は預金について `Warning` を返し"
+"ます. 引き出しの記録が正しいか, 銀行の記録と照合してください."
 
 #: src/bookkeeping/trial-balance.md:241
 msgid "`TrialBalance.accountBalances ledger`"
@@ -7966,3 +8286,166 @@ msgid ""
 msgstr ""
 "文字列の欄を並べた表をファイルに書き出します. すべての欄を引用符で囲み, 欄に"
 "含まれる引用符は 2 つ重ねます."
+
+#~ msgid ""
+#~ "`AccountVocabulary` supplies bookkeeping and reporting attributes for an "
+#~ "account title type. The [built-in chart](builtin.md) is one instance. For "
+#~ "`AccountTitles`, `vocabSpec = accountSpec` and `vocabSemantics = "
+#~ "accountSemantics`. Both methods return `Nothing` for the built-in "
+#~ "wildcard `AccountTitle`. To supply attributes for another type, see "
+#~ "[Using your own account titles](custom.md)."
+#~ msgstr ""
+#~ "`AccountVocabulary` は, 勘定科目の型に記帳と財務諸表の表示に使う属性を与え"
+#~ "ます. [組み込みの勘定科目](builtin.md)はそのインスタンスの一つです. "
+#~ "`AccountTitles` では `vocabSpec = accountSpec`, `vocabSemantics = "
+#~ "accountSemantics` です. 組み込みのワイルドカード `AccountTitle` に対して"
+#~ "は, どちらも `Nothing` を返します. 別の型の属性を定義する方法は[独自の勘定"
+#~ "科目を使う](custom.md)を参照してください."
+
+#~ msgid ""
+#~ "`asemHomeSideSemantics` describes the home side, the debit or credit side "
+#~ "on which you record an increase in the account. `FixedHomeSide` specifies "
+#~ "`Debit` or `Credit`. `ContextDependentHomeSide` depends on the context. "
+#~ "`NoFixedHomeSide` gives no single home side. `NoPostingSide` means that "
+#~ "no posting side applies."
+#~ msgstr ""
+#~ "`asemHomeSideSemantics` は定位置, つまりその勘定の増加を記録する側 (借方か"
+#~ "貸方) を表します. `FixedHomeSide` は `Debit` (借方) または `Credit` (貸"
+#~ "方) を指定します. `ContextDependentHomeSide` は状況に応じて決まります. "
+#~ "`NoFixedHomeSide` には固定の定位置がなく, `NoPostingSide` には記帳する側が"
+#~ "ありません."
+
+#~ msgid ""
+#~ "This program uses the four methods to print the classification and "
+#~ "semantics for `Cash` and `AccumulatedDepreciation`. It then prints the "
+#~ "built-in aliases for `Cash`."
+#~ msgstr ""
+#~ "このプログラムは 4 つのメソッドを使って, `Cash` と "
+#~ "`AccumulatedDepreciation` の分類と会計処理の属性を表示します. 続けて "
+#~ "`Cash` に登録されている組み込みの別名を表示します."
+
+#~ msgid ""
+#~ "Wrap the built-in titles with `Std` and add `OwnersCapital`. The "
+#~ "`Element` instance uses `Std AccountTitle` as the wildcard. The "
+#~ "`BaseClass` instance lets you use `ShopTitle` as a base with one element."
+#~ msgstr ""
+#~ "組み込みの勘定科目を `Std` で包み, `OwnersCapital` を追加します. "
+#~ "`Element` のインスタンスでは `Std AccountTitle` をワイルドカードに指定しま"
+#~ "す. `BaseClass` のインスタンスを定義すると, `ShopTitle` を一つの要素からな"
+#~ "る基底として使えます."
+
+#~ msgid ""
+#~ "Implement `vocabSpec` and `closingTarget`. These are the two methods of "
+#~ "`AccountVocabulary` that require definitions. The other methods have "
+#~ "defaults. For example, `vocabDivision` and `vocabContra` read the "
+#~ "division and contra status from the specification."
+#~ msgstr ""
+#~ "`vocabSpec` と `closingTarget` を定義します. `AccountVocabulary` で定義が"
+#~ "必須なのはこの 2 つです. 他のメソッドには既定の実装があります. 例えば "
+#~ "`vocabDivision` と `vocabContra` は, 勘定区分と評価勘定かどうかを "
+#~ "`AccountSpec` から取得します."
+
+#~ msgid ""
+#~ "For `Std` titles, use the built-in specification. For `OwnersCapital`, "
+#~ "copy the specification for `RetainedEarnings` so that the new title has "
+#~ "the same equity classification and contra status. Replace the names and "
+#~ "description, and clear the aliases inherited from `RetainedEarnings`. Set "
+#~ "`closingTarget` to `OwnersCapital`."
+#~ msgstr ""
+#~ "`Std` の科目には組み込みの `AccountSpec` を使います. `OwnersCapital` には "
+#~ "`RetainedEarnings` の `AccountSpec` を写し, 純資産への分類と評価勘定の属性"
+#~ "を引き継ぎます. 名称と説明を差し替え, `RetainedEarnings` から引き継いだ別"
+#~ "名を取り除きます. `closingTarget` に `OwnersCapital` を指定します."
+
+#~ msgid ""
+#~ "**Note:** The example also supplies `vocabSemantics` to reuse the built-"
+#~ "in bookkeeping and reporting metadata. For example, `vocabSemantics "
+#~ "OwnersCapital` gives the same ordinary-account role as `accountSemantics "
+#~ "RetainedEarnings`. See [Account titles and their attributes]"
+#~ "(attributes.md)."
+#~ msgstr ""
+#~ "**補足.** この例では `vocabSemantics` も定義し, 記帳と表示に使う組み込みの"
+#~ "属性を再利用します. 例えば, `vocabSemantics OwnersCapital` は "
+#~ "`accountSemantics RetainedEarnings` と同じ通常勘定の役割を返します. [勘定"
+#~ "科目とその属性](attributes.md)を参照してください."
+
+#~ msgid ""
+#~ "Every `AccountVocabulary` instance must satisfy four laws under exact "
+#~ "equality."
+#~ msgstr ""
+#~ "`AccountVocabulary` のインスタンスには次の 4 つの法則があり, 等しさは厳密"
+#~ "に判定します."
+
+#~ msgid ""
+#~ "The closing target must differ from the wildcard and have an "
+#~ "`AccountSpec`. Its division must be `Equity`, and its contra flag must be "
+#~ "`False`."
+#~ msgstr ""
+#~ "締め先はワイルドカードと異なり, `AccountSpec` を持つ必要があります. 勘定区"
+#~ "分は `Equity` で, 評価勘定フラグは `False` でなければなりません."
+
+#~ msgid ""
+#~ "Each title in `vocabReciprocalPairs` must be concrete and have the "
+#~ "`ReciprocalAccount` role in `vocabSemantics`. Only divisions other than "
+#~ "`Cost` and `Revenue` qualify. Each title may occur at most once across "
+#~ "all pairs."
+#~ msgstr ""
+#~ "`vocabReciprocalPairs` の各科目はワイルドカード以外の科目で, "
+#~ "`vocabSemantics` に `ReciprocalAccount` の役割を持ちます. 対象になるのは "
+#~ "`Cost` と `Revenue` 以外の区分です. すべての組を通じて, 各科目が現れるのは"
+#~ "多くても一度です."
+
+#~ msgid ""
+#~ "Use `Closing.closingTargetViolation` to check the closing-target law. For "
+#~ "`ShopTitle`, the result is `Nothing`. The counterexample `MisclosedTitle` "
+#~ "names `Sales` as the target. Its result is `Just (ClosingTargetNotEquity "
+#~ "Revenue)`."
+#~ msgstr ""
+#~ "`Closing.closingTargetViolation` で締め先の法則を検査します. `ShopTitle` "
+#~ "の場合は `Nothing` が返ります. 反例の `MisclosedTitle` は売上高 (`Sales`) "
+#~ "を締め先に指定するため, `Just (ClosingTargetNotEquity Revenue)` が返りま"
+#~ "す."
+
+#~ msgid ""
+#~ "The adjusted ledger contains sales of 1,000 and cost of goods sold of "
+#~ "400. Pass the ledger through the closing date to `Closing.closingEntries` "
+#~ "and add the resulting entries to it with `.+`. Use `accountBalances` and "
+#~ "`balanceFor` to read the balances after closing."
+#~ msgstr ""
+#~ "決算整理後の元帳には売上高 1,000 と売上原価 400 が記録されています. 決算日"
+#~ "までの元帳を `Closing.closingEntries` に渡し, 得られた決算仕訳を `.+` で加"
+#~ "えます. 締め切り後の残高は `accountBalances` と `balanceFor` で確認します."
+
+#~ msgid ""
+#~ "Import `ExchangeAlgebra.Accounting.Account.Jcci` to use `JcciTitles` in a "
+#~ "ledger limited to the library's Japan Chamber of Commerce and Industry "
+#~ "(JCCI) account titles. A term with `HatBase JcciTitles` can use "
+#~ "`Jcci.Cash` directly. Use `widen` to convert a JCCI title to "
+#~ "`AccountTitles` and `narrow` to convert back. For example, narrowing the "
+#~ "built-in `Cash` returns `Just Cash`, and narrowing the macroeconomic "
+#~ "title `GovernmentService` returns `Nothing`."
+#~ msgstr ""
+#~ "ライブラリに収録された日本商工会議所 (日商) の勘定科目だけで元帳を作るとき"
+#~ "は, `ExchangeAlgebra.Accounting.Account.Jcci` をインポートして "
+#~ "`JcciTitles` を使います. `HatBase JcciTitles` を持つ項には `Jcci.Cash` を"
+#~ "直接使えます. 日商の科目を `AccountTitles` に変換するときは `widen`, 日商"
+#~ "の科目に戻すときは `narrow` を使います. 例えば組み込みの `Cash` を "
+#~ "`narrow` に渡すと `Just Cash` が返り, マクロ経済用の科目 "
+#~ "`GovernmentService` を渡すと `Nothing` が返ります."
+
+#~ msgid ""
+#~ "`AccountTitles` is the element type for account titles. Each constructor, "
+#~ "such as `Cash`, is an element. The wildcard element `AccountTitle` has no "
+#~ "account attributes. Both `accountSpec AccountTitle` and `accountSemantics "
+#~ "AccountTitle` return `Nothing`."
+#~ msgstr ""
+#~ "`AccountTitles` は勘定科目の要素の型です. `Cash` など, 各構成子は要素で"
+#~ "す. ワイルドカードの要素 `AccountTitle` は属性を持ちません. `accountSpec "
+#~ "AccountTitle` と `accountSemantics AccountTitle` はどちらも `Nothing` を返"
+#~ "します."
+
+#~ msgid ""
+#~ "Use `accountSpec` to get the `AccountSpec` record for a concrete account "
+#~ "title."
+#~ msgstr ""
+#~ "具体的な勘定科目の `AccountSpec` レコードは `accountSpec` で取得できます."
