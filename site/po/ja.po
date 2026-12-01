@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: ExchangeAlgebra Manual\n"
-"POT-Creation-Date: 2026-11-30T11:33:33+09:00\n"
+"POT-Creation-Date: 2026-12-01T13:47:39+09:00\n"
 "PO-Revision-Date: 2026-11-19 00:00+0900\n"
 "Last-Translator: ExchangeAlgebra contributors\n"
 "Language-Team: Japanese\n"
@@ -2241,11 +2241,11 @@ msgstr ""
 #: src/algebra/elements.md:204 src/algebra/elements.md:342
 #: src/algebra/bases.md:165 src/algebra/redundant.md:559
 #: src/exchange/transfer.md:137 src/journal/journal.md:211
-#: src/journal/agents.md:143 src/accounts/builtin.md:325
-#: src/bookkeeping/admission.md:170 src/bookkeeping/trial-balance.md:235
-#: src/bookkeeping/adjustment.md:245 src/bookkeeping/closing.md:261
-#: src/bookkeeping/statements.md:289 src/bookkeeping/consolidation.md:319
-#: src/io/input.md:144 src/io/output.md:366
+#: src/accounts/builtin.md:325 src/bookkeeping/admission.md:170
+#: src/bookkeeping/trial-balance.md:235 src/bookkeeping/adjustment.md:245
+#: src/bookkeeping/closing.md:261 src/bookkeeping/statements.md:289
+#: src/bookkeeping/consolidation.md:319 src/io/input.md:144
+#: src/io/output.md:366
 msgid "Tested with exchangealgebra-0.7.0.1 on 2026-11-28."
 msgstr "2026-11-28 に exchangealgebra-0.7.0.1 で検証しました."
 
@@ -2365,13 +2365,13 @@ msgstr "完全なプログラム"
 
 #: src/algebra/elements.md:114 src/algebra/bases.md:131
 #: src/algebra/redundant.md:475 src/exchange/transfer.md:101
-#: src/journal/journal.md:167 src/journal/agents.md:107
+#: src/journal/journal.md:167 src/journal/agents.md:124
 msgid "-- | Print a result with the question or operation that produced it.\n"
 msgstr "-- | 結果と, その結果を得た問い合わせまたは演算を表示します.\n"
 
 #: src/algebra/elements.md:117 src/algebra/bases.md:134
 #: src/algebra/redundant.md:478 src/exchange/transfer.md:103
-#: src/journal/journal.md:169 src/journal/agents.md:109
+#: src/journal/journal.md:169 src/journal/agents.md:126
 #: src/bookkeeping/admission.md:128 src/bookkeeping/trial-balance.md:110
 #: src/bookkeeping/adjustment.md:111 src/bookkeeping/closing.md:112
 #: src/bookkeeping/statements.md:114 src/bookkeeping/consolidation.md:117
@@ -2460,7 +2460,7 @@ msgstr ""
 
 #: src/algebra/elements.md:206 src/algebra/bases.md:167
 #: src/algebra/redundant.md:561 src/exchange/transfer.md:139
-#: src/journal/journal.md:213 src/journal/agents.md:145
+#: src/journal/journal.md:213 src/journal/agents.md:164
 #: src/bookkeeping/admission.md:172 src/bookkeeping/trial-balance.md:237
 #: src/bookkeeping/adjustment.md:247 src/bookkeeping/closing.md:263
 #: src/bookkeeping/statements.md:291 src/bookkeeping/consolidation.md:321
@@ -3917,7 +3917,7 @@ msgstr ""
 
 #: src/algebra/redundant.md:591 src/algebra/redundant.md:614
 #: src/exchange/transfer.md:141 src/journal/journal.md:215
-#: src/journal/agents.md:147 src/bookkeeping/admission.md:174
+#: src/journal/agents.md:166 src/bookkeeping/admission.md:174
 #: src/bookkeeping/trial-balance.md:239 src/bookkeeping/adjustment.md:249
 #: src/bookkeeping/closing.md:265 src/bookkeeping/statements.md:293
 #: src/bookkeeping/consolidation.md:323 src/io/input.md:148
@@ -5240,56 +5240,120 @@ msgstr ""
 "底は会計主体または勘定科目が異なるので, 項は自動的には相殺されません."
 
 #: src/journal/agents.md:102
+msgid "Read every entity's balance in one pass"
+msgstr "全会計主体の残高を 1 回の走査で読む"
+
+#: src/journal/agents.md:104
+msgid ""
+"`recordOf` reads one entity per query. To read the same balance for every "
+"entity, call `balanceMapBy` once instead of selecting each entity in turn. "
+"Define a function that receives the elements of each term's base without its "
+"direction and returns `Just` the key under which to collect the term, or "
+"`Nothing` to skip the term:"
+msgstr ""
+"`recordOf` は 1 回の照会で 1 つの会計主体を読みます. 全会計主体について同じ残"
+"高を読むときは, 会計主体を 1 つずつ選ぶ代わりに `balanceMapBy` を 1 回呼びま"
+"す. 各項の基底から向きを除いた要素の組を受け取り, その項を集計するキーを "
+"`Just` で返すか, 項を読み飛ばす `Nothing` を返す関数を定義します:"
+
+#: src/journal/agents.md:107
+msgid "-- | Key yen cash terms by owner and skip every other term.\n"
+msgstr ""
+"-- | 円の現金の項を会計主体ごとのキーに振り分け, それ以外の項を読み飛ばしま"
+"す.\n"
+
+#: src/journal/agents.md:113
+msgid ""
+"`balanceMapBy cashOwner combined` traverses `combined` once and returns a "
+"`Map` from each entity that has yen cash terms to its net yen cash. Each net "
+"equals the `Not` total minus the `Hat` total for that key, so the business's "
+"cash increase reads as `3000` and Bank A's payout reads as `-3000`. A key "
+"whose terms cancel exactly remains in the map with the value `0`."
+msgstr ""
+"`balanceMapBy cashOwner combined` は `combined` を 1 回走査し, 円の現金の項を"
+"持つ会計主体ごとに円の現金の純額を `Map` で返します. 各純額はそのキーの "
+"`Not` の合計から `Hat` の合計を引いた値なので, 事業者の現金の増加は `3000`, "
+"銀行 A の払出しは `-3000` と読めます. 項がちょうど打ち消し合うキーも, 値 `0` "
+"で `Map` に残ります."
+
+#: src/journal/agents.md:115
+msgid ""
+"The values are signed readouts, not members of the redundant algebra. Do not "
+"pass a negative net to `.@`, because every term value is nonnegative. Record "
+"a decrease as a `Hat` term instead."
+msgstr ""
+"これらの値は符号付きの読み出しで, 冗長代数の元ではありません. 項の値は非負な"
+"ので, 負の純額を `.@` に渡さないでください. 減少は `Hat` の項として記録しま"
+"す."
+
+#: src/journal/agents.md:117
+msgid ""
+"`cashOwner` returns the `Owner` element stored in each yen cash term as the "
+"key. If a term records the wildcard element `Owner` because no entity "
+"applies, `balanceMapBy` reports that term under the key `Owner`. That key "
+"holds only such terms and does not include the terms of `Business` or "
+"`BankA`."
+msgstr ""
+"`cashOwner` は各円の現金の項に格納された `Owner` の要素をキーとして返します. "
+"該当する会計主体が無いために項がワイルドカードの要素 `Owner` を持つ場合, "
+"`balanceMapBy` はその項をキー `Owner` の下に集計します. このキーに入るのはそ"
+"うした項だけで, `Business` や `BankA` の項は含みません."
+
+#: src/journal/agents.md:119
 msgid "Check each entity's record"
 msgstr "会計主体ごとの記録を確かめる"
 
-#: src/journal/agents.md:104
+#: src/journal/agents.md:121
 msgid ""
 "Print the entity selections, balance checks, and corresponding movements:"
 msgstr "会計主体で選んだ結果, 貸借の検査, 対応する変化を出力してください:"
 
-#: src/journal/agents.md:110
+#: src/journal/agents.md:127
 msgid ""
 "-- | Inspect each owner and the corresponding cash and deposit movements.\n"
 msgstr "-- | 会計主体ごとの記録と, 対応する現金および預金の変化を調べます.\n"
 
-#: src/journal/agents.md:114
+#: src/journal/agents.md:131
 msgid "\"Business record\""
 msgstr "\"Business record\""
 
-#: src/journal/agents.md:115
+#: src/journal/agents.md:132
 msgid "\"Bank A record\""
 msgstr "\"Bank A record\""
 
-#: src/journal/agents.md:116
+#: src/journal/agents.md:133
 msgid "\"Business record is balanced\""
 msgstr "\"Business record is balanced\""
 
-#: src/journal/agents.md:117
+#: src/journal/agents.md:134
 msgid "\"Bank A record is balanced\""
 msgstr "\"Bank A record is balanced\""
 
-#: src/journal/agents.md:118
+#: src/journal/agents.md:135
 msgid "\"Combined record is balanced\""
 msgstr "\"Combined record is balanced\""
 
-#: src/journal/agents.md:119
+#: src/journal/agents.md:136
 msgid "\"Bank liability decrease side\""
 msgstr "\"Bank liability decrease side\""
 
-#: src/journal/agents.md:120
+#: src/journal/agents.md:137
 msgid "\"Corresponding deposit changes\""
 msgstr "\"Corresponding deposit changes\""
 
-#: src/journal/agents.md:121
+#: src/journal/agents.md:138
 msgid "\"Cash changes with owners retained\""
 msgstr "\"Cash changes with owners retained\""
 
-#: src/journal/agents.md:122
+#: src/journal/agents.md:139
+msgid "\"Net yen cash by owner\""
+msgstr "\"Net yen cash by owner\""
+
+#: src/journal/agents.md:140
 msgid "\"Bar retains separate owners\""
 msgstr "\"Bar retains separate owners\""
 
-#: src/journal/agents.md:125
+#: src/journal/agents.md:143
 msgid ""
 "Run `stack exec -- ghc -Wall -Werror Main.hs -o agents-example`, then run `./"
 "agents-example` in your project directory. The program prints:"
@@ -5298,21 +5362,23 @@ msgstr ""
 "agents-example` を実行し, 続いて `./agents-example` を実行してください. プロ"
 "グラムは次を出力します:"
 
-#: src/journal/agents.md:139
+#: src/journal/agents.md:158
 msgid ""
-"The business, bank, and combined records are balanced in yen. Check each "
-"entity individually: a combined balance alone could conceal an imbalance in "
-"one entity offset by another. `Bar retains separate owners` still contains "
-"both entities' cash terms because `bar` cancels only within a full base, "
+"The business, bank, and combined records are balanced in yen. `Net yen cash "
+"by owner` shows both entities' cash changes in one result. Check each entity "
+"individually: a combined balance alone could conceal an imbalance in one "
+"entity offset by another. `Bar retains separate owners` still contains both "
+"entities' cash terms because `bar` cancels only within a full base, "
 "including the accounting entity element."
 msgstr ""
-"事業者, 銀行, 両者を合わせた記録は円で貸借が均衡します. 会計主体ごとにも確か"
+"事業者, 銀行, 両者を合わせた記録は円で貸借が均衡します. `Net yen cash by "
+"owner` は両会計主体の現金の変化を 1 つの結果に示します. 会計主体ごとにも確か"
 "めてください. 合わせた記録だけでは, ある会計主体の不均衡が他の会計主体で打ち"
 "消される可能性があります. `bar` は会計主体の要素を含む完全な基底ごとに相殺す"
 "るので, `Bar retains separate owners` は依然として両会計主体の現金の項を含み"
 "ます."
 
-#: src/journal/agents.md:141
+#: src/journal/agents.md:160
 msgid ""
 "The accounting entity element identifies the entity whose record contains "
 "the term. Counterparty identity is separate. With only one business and one "
@@ -5327,25 +5393,29 @@ msgstr ""
 "note-type)で説明したように, 相手方か共通の取引識別子を摘要の型に加えてくださ"
 "い."
 
-#: src/journal/agents.md:147
+#: src/journal/agents.md:162
+msgid "Tested with exchangealgebra-0.7.0.1 on 2026-12-01."
+msgstr "2026-12-01 に exchangealgebra-0.7.0.1 で検証しました."
+
+#: src/journal/agents.md:166
 msgid "Construction or operation"
 msgstr "構築または演算"
 
-#: src/journal/agents.md:149
+#: src/journal/agents.md:168
 msgid "`HatBase (AccountTitles, Owner, Unit)`"
 msgstr "`HatBase (AccountTitles, Owner, Unit)`"
 
-#: src/journal/agents.md:149
+#: src/journal/agents.md:168
 msgid ""
 "Identify the account, the accounting entity, and the currency. Direction is "
 "separate from the tuple."
 msgstr "勘定科目, 会計主体, 通貨を識別します. 方向はタプルの外にあります."
 
-#: src/journal/agents.md:150
+#: src/journal/agents.md:169
 msgid "`Element Owner`"
 msgstr "`Element Owner`"
 
-#: src/journal/agents.md:150
+#: src/journal/agents.md:169
 msgid ""
 "Supply a wildcard element and derive consistent equality, ordering, and "
 "hashing."
@@ -5353,53 +5423,65 @@ msgstr ""
 "ワイルドカード要素を定義し, 整合する等値比較, 順序, ハッシュを導出してくださ"
 "い."
 
-#: src/journal/agents.md:151
+#: src/journal/agents.md:170
 msgid "`ExBaseClass` instance"
 msgstr "`ExBaseClass` instance"
 
-#: src/journal/agents.md:151
+#: src/journal/agents.md:170
 msgid ""
 "Read and replace the account while preserving entity, currency, and "
 "direction."
 msgstr "会計主体, 通貨, 方向を保ちながら勘定科目を読み出し, 置き換えます."
 
-#: src/journal/agents.md:152
+#: src/journal/agents.md:171
 msgid "`proj [HatNot :< ((.#), owner, (.#))]`"
 msgstr "`proj [HatNot :< ((.#), owner, (.#))]`"
 
-#: src/journal/agents.md:152
+#: src/journal/agents.md:171
 msgid "Select one entity across accounts, directions, and currencies."
 msgstr "勘定科目, 方向, 通貨を制限せずに 1 会計主体を選びます."
 
-#: src/journal/agents.md:153
+#: src/journal/agents.md:172
 msgid "`proj [HatNot :< (Cash, (.#), Yen)]`"
 msgstr "`proj [HatNot :< (Cash, (.#), Yen)]`"
 
-#: src/journal/agents.md:153
+#: src/journal/agents.md:172
 msgid ""
 "Select yen cash movements across entities, retaining the accounting entity "
 "elements."
 msgstr "会計主体の要素を保って, 会計主体をまたいだ円の現金の変化を選びます."
 
-#: src/journal/agents.md:154
+#: src/journal/agents.md:173
+msgid "`balanceMapBy cashOwner combined`"
+msgstr "`balanceMapBy cashOwner combined`"
+
+#: src/journal/agents.md:173
+msgid ""
+"Read the net yen cash of every entity in one traversal. Each value is the "
+"`Not` total minus the `Hat` total and can be negative."
+msgstr ""
+"全会計主体の円の現金の純額を 1 回の走査で読みます. 各値は `Not` の合計から "
+"`Hat` の合計を引いた値で, 負になりえます."
+
+#: src/journal/agents.md:174
 msgid "`balance (recordOf owner)`"
 msgstr "`balance (recordOf owner)`"
 
-#: src/journal/agents.md:154
+#: src/journal/agents.md:174
 msgid ""
 "Compare debit and credit sums for the selected entity. The example uses only "
 "yen."
 msgstr "選択した会計主体の借方と貸方の合計を比べます. 例では円だけを使います."
 
-#: src/journal/agents.md:155
+#: src/journal/agents.md:175
 msgid "`bar combined`"
 msgstr "`bar combined`"
 
-#: src/journal/agents.md:155
+#: src/journal/agents.md:175
 msgid "Net within each full base. Keep different entities separate."
 msgstr "完全な基底ごとに相殺します. 異なる会計主体は分けて保ちます."
 
-#: src/journal/agents.md:157
+#: src/journal/agents.md:177
 msgid ""
 "The accounting entity element set is an ordinary element set for a base "
 "under [Definitions 1–3](../algebra/definitions.md#element-structure). The "

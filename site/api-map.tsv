@@ -852,6 +852,7 @@ journal/agents.md	program	ExchangeAlgebra	MoneyDecimal
 journal/agents.md	program	ExchangeAlgebra	Not
 journal/agents.md	program	ExchangeAlgebra	Redundant
 journal/agents.md	program	ExchangeAlgebra	balance
+journal/agents.md	program	ExchangeAlgebra	balanceMapBy
 journal/agents.md	program	ExchangeAlgebra	bar
 journal/agents.md	program	ExchangeAlgebra	getAccountTitle
 journal/agents.md	program	ExchangeAlgebra	proj

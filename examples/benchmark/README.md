@@ -195,9 +195,90 @@ The executable prints `validated sparse-trade-model` and the measurements
 after the norm and all company balances pass the reference calculations for
 all four terms. It reports medians across terms 2–4, including the median of
 each term's live-byte difference divided by the number of postings in that
-term's journal (`postings` in the output).
+term's journal (`postings` in the output). The first output line also
+names the company count, the number of trade relationships, the number of
+terms, and the selected options, for example
+`validated sparse-trade-model N=10000 E=100000 T=4 options=none`.
 
-Tested with exchangealgebra-0.6.1.1 on 2026-11-24.
+### Read balances in one pass and derive trade terms
+
+Two options change how the model builds and reads its journal. Pass either
+option or both. The executable checks the norm and every company balance
+against the same reference calculations in every combination.
+
+- `--bulk-query` reads every company's gross profit with one `balanceMapBy`
+  call over the transferred ledger instead of one `balanceBy` query per
+  company. The inventory query remains per company. Use this approach when a
+  model reads one kind of balance, such as gross profit, for many keys.
+- `--shared-columns` builds the purchase and sales terms from the trade
+  amounts and derives the other four kinds of trade terms from existing
+  terms. `mapBasePart` rewrites only the base and keeps each term's direction
+  and value, and `.^` swaps `Hat` and `Not`:
+  - the buyer's cash payment comes from `mapBasePart` and `.^` applied to the
+    purchase terms;
+  - the supplier's cash receipt comes from `mapBasePart` applied to the sales
+    terms;
+  - the supplier's goods shipped come from `mapBasePart` and `.^` applied to
+    the sales terms;
+  - the buyer's goods received come from `.^` applied to the production input
+    terms.
+
+  The resulting journal equals the default journal only because the price is
+  one yen per unit, so each yen amount equals the corresponding product
+  quantity. At any other price the yen terms and the quantity terms carry
+  different values, and the supplier's goods shipped cannot be derived from
+  the sales terms.
+
+Pass both options after the company count:
+
+```bash
+stack exec sparse-trade-model -- 10000 --bulk-query --shared-columns +RTS -N1 -T
+```
+
+The first output line then ends with `options=bulk-query,shared-columns`.
+
+### Enlarge the GC allocation area
+
+The RTS option `-A256m` sets the garbage collector's allocation area to
+256 MB. Fewer minor collections run, and each capability keeps about
+256 MB more memory. In the table below, build, closing, and the query with
+`--bulk-query` take less time with this option. Add it to the other RTS
+options:
+
+```bash
+stack exec sparse-trade-model -- 10000 +RTS -N1 -T -A256m
+```
+
+### Measurements with the options
+
+The table reports the 10,000-company case. Each time is the median of three
+runs, and each run reports the median across terms 2–4. The total and the
+allocated bytes are sums over the five operations, computed before rounding,
+so a total can differ from the sum of the displayed times by 0.1 ms. All runs used an Apple M5 Max with GHC 9.10.3
+from the repository root, so they include unreleased library changes after
+0.7.0.1. The one-minute load average was 1.91–2.48 at the start of each run.
+
+| RTS | Options | build ms | norm ms | transfer ms | query ms | closing ms | total ms | allocated bytes | live bytes per posting |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| default | none | 357.7 | 12.3 | 97.4 | 185.4 | 146.5 | 799.3 | 2.07 G | 57.02 |
+| default | `--bulk-query` | 395.0 | 12.2 | 104.7 | 103.4 | 111.1 | 726.4 | 1.63 G | 57.02 |
+| default | `--shared-columns` | 141.5 | 14.2 | 100.7 | 177.5 | 141.6 | 575.5 | 1.56 G | 40.39 |
+| default | both | 138.3 | 14.0 | 97.4 | 89.8 | 145.7 | 485.2 | 1.11 G | 40.39 |
+| `-A256m` | none | 295.7 | 13.3 | 93.4 | 189.8 | 94.3 | 686.6 | 2.07 G | 57.02 |
+| `-A256m` | `--bulk-query` | 312.0 | 13.5 | 98.6 | 36.5 | 96.9 | 557.4 | 1.63 G | 57.02 |
+| `-A256m` | `--shared-columns` | 112.0 | 14.6 | 94.6 | 190.3 | 120.3 | 531.8 | 1.56 G | 40.39 |
+| `-A256m` | both | 109.6 | 14.7 | 94.9 | 34.2 | 93.2 | 346.5 | 1.11 G | 40.39 |
+
+Compared with no options, `--shared-columns` reduces the allocation of
+build in each term from 888 MB to 375 MB and live bytes per posting from
+57.02 to 40.39. `--bulk-query` reduces the allocation of the query in each
+term from 520 MB to 75 MB.
+
+Some operations take longer with an option. With the default RTS, build takes 395.0 ms with `--bulk-query` against
+357.7 ms without it, although build allocates the same bytes. With `-A256m`,
+closing takes 120.3 ms with `--shared-columns` against 94.3 ms without it.
+
+Tested with exchangealgebra-0.7.0.1 on 2026-12-01.
 
 ## Roadmap follow-ups (not yet done)
 

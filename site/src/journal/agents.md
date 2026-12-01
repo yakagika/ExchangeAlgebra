@@ -51,6 +51,20 @@ Restrict the accounting entity element to read one entity's record. Select the d
 
 `recordOf Business` contains both business terms, and `recordOf BankA` contains both bank terms. The cash increase of the business corresponds to the bank's cash decrease. The business's deposit asset decrease corresponds to the bank's deposit liability decrease. These correspondences concern the same transaction, but the full bases differ in entity or account, so the terms do not cancel automatically.
 
+## Read every entity's balance in one pass {#read-balances-by-entity-in-one-pass}
+
+`recordOf` reads one entity per query. To read the same balance for every entity, call `balanceMapBy` once instead of selecting each entity in turn. Define a function that receives the elements of each term's base without its direction and returns `Just` the key under which to collect the term, or `Nothing` to skip the term:
+
+```haskell
+{{#include ../../code/agents.hs:cash-by-owner}}
+```
+
+`balanceMapBy cashOwner combined` traverses `combined` once and returns a `Map` from each entity that has yen cash terms to its net yen cash. Each net equals the `Not` total minus the `Hat` total for that key, so the business's cash increase reads as `3000` and Bank A's payout reads as `-3000`. A key whose terms cancel exactly remains in the map with the value `0`.
+
+The values are signed readouts, not members of the redundant algebra. Do not pass a negative net to `.@`, because every term value is nonnegative. Record a decrease as a `Hat` term instead.
+
+`cashOwner` returns the `Owner` element stored in each yen cash term as the key. If a term records the wildcard element `Owner` because no entity applies, `balanceMapBy` reports that term under the key `Owner`. That key holds only such terms and does not include the terms of `Business` or `BankA`.
+
 ## Check each entity's record {#check-each-owners-record}
 
 Print the entity selections, balance checks, and corresponding movements:
@@ -65,11 +79,11 @@ Run `stack exec -- ghc -Wall -Werror Main.hs -o agents-example`, then run `./age
 {{#include ../../code/agents.expected}}
 ```
 
-The business, bank, and combined records are balanced in yen. Check each entity individually: a combined balance alone could conceal an imbalance in one entity offset by another. `Bar retains separate owners` still contains both entities' cash terms because `bar` cancels only within a full base, including the accounting entity element.
+The business, bank, and combined records are balanced in yen. `Net yen cash by owner` shows both entities' cash changes in one result. Check each entity individually: a combined balance alone could conceal an imbalance in one entity offset by another. `Bar retains separate owners` still contains both entities' cash terms because `bar` cancels only within a full base, including the accounting entity element.
 
 The accounting entity element identifies the entity whose record contains the term. Counterparty identity is separate. With only one business and one bank the correspondence is specified by the example. To identify particular pairs in a larger set of transactions, add the counterparty or a shared transaction identifier to the note type, as described in [Declare a note type](journal.md#declare-a-note-type).
 
-Tested with exchangealgebra-0.7.0.1 on 2026-11-28.
+Tested with exchangealgebra-0.7.0.1 on 2026-12-01.
 
 ## Reference {#reference}
 
@@ -80,6 +94,7 @@ Tested with exchangealgebra-0.7.0.1 on 2026-11-28.
 | `ExBaseClass` instance | Read and replace the account while preserving entity, currency, and direction. |
 | `proj [HatNot :< ((.#), owner, (.#))]` | Select one entity across accounts, directions, and currencies. |
 | `proj [HatNot :< (Cash, (.#), Yen)]` | Select yen cash movements across entities, retaining the accounting entity elements. |
+| `balanceMapBy cashOwner combined` | Read the net yen cash of every entity in one traversal. Each value is the `Not` total minus the `Hat` total and can be negative. |
 | `balance (recordOf owner)` | Compare debit and credit sums for the selected entity. The example uses only yen. |
 | `bar combined` | Net within each full base. Keep different entities separate. |
 

@@ -62,6 +62,13 @@ depositPair = proj [ HatNot :< (Deposits, Business, Yen)
                    , HatNot :< (DepositPayable, BankA, Yen) ] combined
 -- ANCHOR_END: queries
 
+-- ANCHOR: cash-by-owner
+-- | Key yen cash terms by owner and skip every other term.
+cashOwner :: (AccountTitles, Owner, Unit) -> Maybe Owner
+cashOwner (Cash, owner, Yen) = Just owner
+cashOwner _ = Nothing
+-- ANCHOR_END: cash-by-owner
+
 -- ANCHOR: results
 -- | Print a result with the question or operation that produced it.
 printNamed :: Show a => String -> a -> IO ()
@@ -78,6 +85,7 @@ main = do
     printNamed "Bank liability decrease side" (whichSide (Hat :< (DepositPayable, BankA, Yen)))
     printNamed "Corresponding deposit changes" depositPair
     printNamed "Cash changes with owners retained" (proj [HatNot :< (Cash, (.#), Yen)] combined)
+    printNamed "Net yen cash by owner" (balanceMapBy cashOwner combined)
     printNamed "Bar retains separate owners" (bar combined)
 -- ANCHOR_END: results
 
