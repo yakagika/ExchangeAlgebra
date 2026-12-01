@@ -40,6 +40,8 @@ import Control.Monad (forM_, unless)
 import qualified Data.HashMap.Strict as HashMap
 import Data.Hashable (Hashable)
 import Data.Int (Int64)
+import Data.List (intercalate, partition, sort)
+import qualified Data.Map.Strict as Map
 import Data.Word (Word64)
 import ExchangeAlgebra.Accounting.Account (AccountTitles(..))
 import ExchangeAlgebra.Accounting.Closing (closingEntries)
@@ -86,6 +88,12 @@ import Text.Printf (printf)
 import Text.Read (readMaybe)
 
 -- * Model
+
+-- | Independent choices for the gross profit query and the trade entry builder.
+data Options = Options
+    { bulkQuery     :: !Bool
+    , sharedColumns :: !Bool
+    }
 
 -- | A zero-based company identifier. The wildcard denotes a missing product owner.
 newtype Company = Company Int
@@ -183,9 +191,46 @@ purchasePosting amount buyer supplier =
     .+ amount .@ Not :< (Sales,     wildcard, supplier, Yen)
     .+ amount .@ Hat :< (Products,  supplier, supplier, Amount)
 
+-- | Build trade entries from the purchases, sales, and production input terms.
+-- This produces the same entries as 'purchasePosting' when the price is one
+-- yen per unit, so each cash amount equals the corresponding product quantity.
+sharedTrade :: [(Company, Company, MoneyDouble)] -> Alg -> Alg
+sharedTrade rows consumed =
+       purchases
+    .+ sales
+    .+ buyerCash
+    .+ supplierCash
+    .+ soldProducts
+    .+ (EA..^) consumed
+  where
+    purchases :: Alg
+    purchases = EA.sigma rows $ \(_, buyer, amount) ->
+        amount .@ Not :< (Purchases, wildcard, buyer, Yen)
+
+    sales :: Alg
+    sales = EA.sigma rows $ \(supplier, _, amount) ->
+        amount .@ Not :< (Sales, wildcard, supplier, Yen)
+
+    buyerCash :: Alg
+    buyerCash = (EA..^) $ EA.mapBasePart toCash purchases
+
+    supplierCash :: Alg
+    supplierCash = EA.mapBasePart toCash sales
+
+    soldProducts :: Alg
+    soldProducts = (EA..^) $ EA.mapBasePart toProducts sales
+
+    toCash :: (AccountTitles, Company, Company, CountUnit)
+           -> (AccountTitles, Company, Company, CountUnit)
+    toCash (_, _, company, _) = (Cash, wildcard, company, Yen)
+
+    toProducts :: (AccountTitles, Company, Company, CountUnit)
+               -> (AccountTitles, Company, Company, CountUnit)
+    toProducts (_, _, company, _) = (Products, company, company, Amount)
+
 -- | Build one journal with separate notes for the opening, production, and trade.
-buildLedger :: Inputs -> Term -> Alg -> Ledger
-buildLedger inputs term opening = openingNote .+ production .+ salesPurchase
+buildLedger :: Options -> Inputs -> Term -> Alg -> Ledger
+buildLedger options inputs term opening = openingNote .+ production .+ salesPurchase
   where
     openingNote :: Ledger
     openingNote = opening .| (Opening, term)
@@ -197,10 +242,20 @@ buildLedger inputs term opening = openingNote .+ production .+ salesPurchase
     outputs = EA.sigma (companies inputs) output
 
     consumed :: Alg
-    consumed = EA.sigma (tradeEdges inputs) useInput
+    consumed
+        | sharedColumns options = EA.sigma rows useInputAmount
+        | otherwise             = EA.sigma (tradeEdges inputs) useInput
 
     salesPurchase :: Ledger
-    salesPurchase = EJ.sigmaOn (SalesPurchase, term) (tradeEdges inputs) purchase
+    salesPurchase
+        | sharedColumns options = sharedTrade rows consumed .| (SalesPurchase, term)
+        | otherwise             = EJ.sigmaOn (SalesPurchase, term) (tradeEdges inputs) purchase
+
+    rows :: [(Company, Company, MoneyDouble)]
+    rows =
+        [ (supplier, buyer, inputAmount supplier buyer)
+        | (supplier, buyer) <- tradeEdges inputs
+        ]
 
     output :: Company -> Alg
     output company = MoneyDouble (quantity term company) .@ Not :<
@@ -209,6 +264,10 @@ buildLedger inputs term opening = openingNote .+ production .+ salesPurchase
     useInput :: (Company, Company) -> Alg
     useInput (supplier, buyer) =
         inputAmount supplier buyer .@ Hat :< (Products, supplier, buyer, Amount)
+
+    useInputAmount :: (Company, Company, MoneyDouble) -> Alg
+    useInputAmount (supplier, buyer, amount) =
+        amount .@ Hat :< (Products, supplier, buyer, Amount)
 
     purchase :: (Company, Company) -> Alg
     purchase (supplier, buyer) = purchasePosting (inputAmount supplier buyer) buyer supplier
@@ -228,8 +287,8 @@ grossProfitRules = mkTransferTable
     target = (GrossProfit, wildcard, wildcard, wildcard)
 
 -- | Per-company inventory quantity and gross profit in yen for the term.
-queryBalances :: [Company] -> Ledger -> Ledger -> [(Double, Double)]
-queryBalances firms ledger transfer = map balances firms
+queryBalances :: Options -> [Company] -> Ledger -> Ledger -> [(Double, Double)]
+queryBalances options firms ledger transfer = map balances firms
   where
     inventory :: Alg
     inventory = EJ.toAlg ledger
@@ -240,8 +299,21 @@ queryBalances firms ledger transfer = map balances firms
     balances :: Company -> (Double, Double)
     balances company =
         ( readBalance (Products, company, company, Amount) inventory
-        , readBalance (GrossProfit, wildcard, company, Yen) profit
+        , readProfit company
         )
+
+    readProfit :: Company -> Double
+    readProfit
+        | bulkQuery options = \company -> unwrap (Map.findWithDefault 0 company profits)
+        | otherwise         = \company ->
+            readBalance (GrossProfit, wildcard, company, Yen) profit
+
+    profits :: Map.Map Company MoneyDouble
+    profits = EA.balanceMapBy companyOf profit
+
+    companyOf :: (AccountTitles, Company, Company, CountUnit) -> Maybe Company
+    companyOf (GrossProfit, _, company, Yen) = Just company
+    companyOf _                            = Nothing
 
     readBalance :: (AccountTitles, Company, Company, CountUnit) -> Alg -> Double
     readBalance base algebra = unwrap (EA.balanceBy [Not :< base] [Hat :< base] algebra)
@@ -359,16 +431,17 @@ checked :: Show e => Either e a -> IO a
 checked = either (die . show) pure
 
 -- | Measure one term and return its EA carry and scalar measurements.
-runTerm :: Inputs
+runTerm :: Options
+        -> Inputs
         -> TransferTable HatBase2
         -> Term
         -> Alg
         -> IO (Alg, Sample)
-runTerm inputs rules term opening = do
+runTerm options inputs rules term opening = do
     (ledger, buildTime, ledgerBytes) <- keepingAlive (inputs, opening) $ do
         before <- majorLiveBytes
         (built, timing) <- measure $ do
-            let built = buildLedger inputs term opening
+            let built = buildLedger options inputs term opening
             evaluate (forceLedger built)
             pure built
         after <- keepingAlive built majorLiveBytes
@@ -382,7 +455,7 @@ runTerm inputs rules term opening = do
     (balances, queryTime) <- measure
                            $ evaluate
                            $ force
-                           $ queryBalances (companies inputs) ledger transfer
+                           $ queryBalances options (companies inputs) ledger transfer
     (carry, closingTime) <- measure $ do
         let algebra = EJ.toAlg ledger
         entries <- checked (closingEntries algebra)
@@ -446,14 +519,40 @@ printMedians first second third = do
 
 -- * Command-line entry point
 
+-- | Read a company count of at least eleven and at most one of each flag.
+parseArguments :: [String] -> Either String (Int, Options)
+parseArguments arguments = case counts of
+    [argument] | Just count <- readMaybe argument, count >= 11 -> do
+        options <- case sort flags of
+            []                                  -> Right (Options False False)
+            ["--bulk-query"]                    -> Right (Options True  False)
+            ["--shared-columns"]                -> Right (Options False True)
+            ["--bulk-query", "--shared-columns"] -> Right (Options True  True)
+            _                                   -> Left usage
+        pure (count, options)
+    _ -> Left usage
+  where
+    (flags, counts) = partition (\argument -> take 2 argument == "--") arguments
+
+    usage :: String
+    usage = "Usage: sparse-trade-model <company-count> [--bulk-query] [--shared-columns]"
+         ++ " +RTS -N1 -T (at least 11 companies)"
+
+-- | List the enabled flags in a fixed order for the measurement header.
+optionLabel :: Options -> String
+optionLabel options = case names of
+    [] -> "none"
+    _  -> intercalate "," names
+  where
+    names :: [String]
+    names = ["bulk-query" | bulkQuery options] ++ ["shared-columns" | sharedColumns options]
+
 -- | Run four validated terms for a network of at least eleven companies.
 -- Print measurements only after every term passes validation.
 main :: IO ()
 main = do
-    args <- getArgs
-    count <- case args of
-        [argument] | Just n <- readMaybe argument, n >= 11 -> pure n
-        _ -> die "Usage: sparse-trade-model <company-count, at least 11> +RTS -N1 -T"
+    arguments        <- getArgs
+    (count, options) <- either die pure (parseArguments arguments)
 
     statsEnabled <- getRTSStatsEnabled
     unless statsEnabled (die "Enable RTS statistics with +RTS -N1 -T")
@@ -463,12 +562,12 @@ main = do
     let opening = initialOpening (companies inputs)
     evaluate (forceAlg opening)
 
-    (carry1, first)  <- runTerm inputs rules 1 opening
-    (carry2, second) <- runTerm inputs rules 2 carry1
-    (carry3, third)  <- runTerm inputs rules 3 carry2
-    (_, fourth)     <- runTerm inputs rules 4 carry3
+    (carry1, first)  <- runTerm options inputs rules 1 opening
+    (carry2, second) <- runTerm options inputs rules 2 carry1
+    (carry3, third)  <- runTerm options inputs rules 3 carry2
+    (_, fourth)     <- runTerm options inputs rules 4 carry3
 
-    printf "validated sparse-trade-model N=%d E=%d T=4\n" count
-        (Network.edgeCount (network inputs))
+    printf "validated sparse-trade-model N=%d E=%d T=4 options=%s\n"
+        count (Network.edgeCount (network inputs)) (optionLabel options)
     mapM_ (uncurry printTerm) [(1, first), (2, second), (3, third), (4, fourth)]
     printMedians second third fourth
