@@ -194,6 +194,8 @@ mergeFloating :: FloatingState -> FloatingState -> FloatingState
 mergeFloating (Special left) (Special right) = Special (left + right)
 mergeFloating special@(Special _) _ = special
 mergeFloating _ special@(Special _) = special
+mergeFloating (Integral 0) right = right
+mergeFloating left (Integral 0) = left
 mergeFloating (Integral left) (Integral right) = addIntegral left right
 mergeFloating (Integral left) right = mergeFloating (fromIntegralState left) right
 mergeFloating left (Integral right) = mergeFloating left (fromIntegralState right)

@@ -45,7 +45,7 @@ import Data.Int (Int64)
 #ifdef EA_COUNT_MATERIALIZE
 import Data.IORef (newIORef, readIORef, writeIORef)
 #endif
-import Data.List (intercalate, partition, sort)
+import Data.List (intercalate, nub, partition)
 import qualified Data.Map.Strict as Map
 import Data.Word (Word64)
 import ExchangeAlgebra.Accounting.Account (AccountTitles(..))
@@ -78,6 +78,7 @@ import qualified ExchangeAlgebra.Journal as EJ
 import ExchangeAlgebra.Journal (Note(..), (.|))
 import qualified ExchangeAlgebra.Simulation.Network as Network
 #ifdef COLUMNAR
+import qualified ExchangeAlgebra.Algebra.Core.Representation as Core
 import ExchangeAlgebra.Journal.Core.Representation (columnarJournalCounts)
 #endif
 import qualified Observe
@@ -101,10 +102,11 @@ import Text.Read (readMaybe)
 
 -- * Model
 
--- | Independent choices for the gross profit query and the trade entry builder.
+-- | Select the query, trade construction, and closing comparison.
 data Options = Options
     { bulkQuery     :: !Bool
     , sharedColumns :: !Bool
+    , mapClosing    :: !Bool
     }
 
 -- | A zero-based company identifier. The wildcard denotes a missing product owner.
@@ -439,11 +441,18 @@ constructTransfer rules ledger = do
     evaluate (forceLedger entries)
     pure entries
 
-constructCarry :: Ledger -> IO Alg
-constructCarry ledger = do
+-- | Include conversion of each closing operand in the comparison.
+closingInput :: Options -> Alg -> Alg
+#ifdef COLUMNAR
+closingInput options | mapClosing options = Core.materialize
+#endif
+closingInput _ = id
+
+constructCarry :: Options -> Ledger -> IO Alg
+constructCarry options ledger = do
     let algebra = EJ.toAlg ledger
-    entries <- checked (closingEntries algebra)
-    let carried = EA.bar (algebra .+ entries)
+    entries <- checked (closingEntries (closingInput options algebra))
+    let carried = EA.bar (closingInput options (algebra .+ entries))
     evaluate (forceAlg carried)
     pure carried
 
@@ -486,7 +495,7 @@ runTerm options inputs rules term opening = do
                            $ evaluate
                            $ force
                            $ queryBalances options (companies inputs) ledger transfer
-    (carry, closingTime) <- measure (constructCarry ledger)
+    (carry, closingTime) <- measure (constructCarry options ledger)
 
     validate inputs term (openingNormAt inputs term opening) observedNorm balances
     sample <- evaluate Sample
@@ -542,20 +551,17 @@ printMedians first second third = do
 -- | Read a company count of at least eleven and at most one of each flag.
 parseArguments :: [String] -> Either String (Int, Options)
 parseArguments arguments = case counts of
-    [argument] | Just count <- readMaybe argument, count >= 11 -> do
-        options <- case sort flags of
-            []                                  -> Right (Options False False)
-            ["--bulk-query"]                    -> Right (Options True  False)
-            ["--shared-columns"]                -> Right (Options False True)
-            ["--bulk-query", "--shared-columns"] -> Right (Options True  True)
-            _                                   -> Left usage
-        pure (count, options)
+    [argument] | Just count <- readMaybe argument, count >= 11
+               , all (`elem` supported) flags, flags == nub flags ->
+        Right (count, Options ("--bulk-query" `elem` flags) ("--shared-columns" `elem` flags)
+                              ("--map-closing" `elem` flags))
     _ -> Left usage
   where
+    supported = ["--bulk-query", "--shared-columns", "--map-closing"]
     (flags, counts) = partition (\argument -> take 2 argument == "--") arguments
 
     usage :: String
-    usage = "Usage: sparse-trade-model <company-count> [--bulk-query] [--shared-columns]"
+    usage = "Usage: sparse-trade-model <company-count> [--bulk-query] [--shared-columns] [--map-closing]"
          ++ " [--digest|--digest-both|--observe|--residency|--peak|--materialize-counts]"
          ++ " [+RTS -N1 -T] (at least 11 companies)"
 
@@ -567,6 +573,7 @@ optionLabel options = case names of
   where
     names :: [String]
     names = ["bulk-query" | bulkQuery options] ++ ["shared-columns" | sharedColumns options]
+         ++ ["map-closing" | mapClosing options]
 
 data Inspection = Observations | Digest (Maybe String)
 
@@ -583,8 +590,8 @@ inspectTerm inspection options inputs rules term opening = do
         openingNorm
             | term == 1 = 2100 * fromIntegral (length (companies inputs))
             | otherwise = unwrap (EA.norm opening)
-    closing <- checked (closingEntries algebra)
-    let carry = EA.bar (algebra .+ closing)
+    closing <- checked (closingEntries (closingInput options algebra))
+    let carry = EA.bar (closingInput options (algebra .+ closing))
     evaluate (forceAlg carry)
     validate inputs term openingNorm observedNorm balances
     case inspection of
@@ -705,7 +712,7 @@ runDiagnosticTerm diagnostic checkpoint options inputs rules term opening = do
     balances <- stage "query" $ case diagnostic of
         Residency -> inspectQuery options term (companies inputs) ledger transfer
         _ -> evaluate (force (queryBalances options (companies inputs) ledger transfer))
-    carry <- stage "closing" (constructCarry ledger)
+    carry <- stage "closing" (constructCarry options ledger)
     stage "validation" (validate inputs term openingNorm observedNorm balances)
     pure carry
   where

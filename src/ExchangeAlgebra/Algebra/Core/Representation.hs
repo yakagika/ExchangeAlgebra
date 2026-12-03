@@ -1374,23 +1374,22 @@ normAccum initial other = foldPairsWith Map.foldlWithKey'
 foldColumnGroups :: (HatVal v, HatBaseClass b)
                  => Maybe [BasePart b] -> (Hat -> BasePart b -> Bool) -> (s -> v -> s) -> s
                  -> (a -> Hat -> BasePart b -> s -> a) -> a -> Alg v b -> a
-foldColumnGroups patterns eligible add initial emit = groupsWith patterns prepare add initial apply
+foldColumnGroups patterns eligible = groupsWith patterns prepare
   where
-    prepare h bp | eligible h bp = Just (h,bp)
+    prepare h bp | eligible h bp = Just bp
                  | otherwise = Nothing
-    apply z (h,bp) = emit z h bp
 
 -- | Prepare the destination key once for each emitted group.
 {-# INLINE foldPreparedGroups #-}
 foldPreparedGroups :: (HatVal v, HatBaseClass b)
                    => (Hat -> BasePart b -> Maybe k) -> (s -> v -> s) -> s
                    -> (a -> k -> s -> a) -> a -> Alg v b -> a
-foldPreparedGroups = groupsWith Nothing
+foldPreparedGroups prepare add initial emit = groupsWith Nothing prepare add initial (\z _ -> emit z)
 
 {-# INLINE groupsWith #-}
 groupsWith :: (HatVal v, HatBaseClass b)
            => Maybe [BasePart b] -> (Hat -> BasePart b -> Maybe k) -> (s -> v -> s) -> s
-           -> (a -> k -> s -> a) -> a -> Alg v b -> a
+           -> (a -> Hat -> k -> s -> a) -> a -> Alg v b -> a
 groupsWith patterns prepare add initial emit start algebra = case algebra of
     Blocks parts -> foldParts (C.foldPreparedGroups patterns prepare add initial emit) short loose start parts
     Small _ terms -> short start terms
@@ -1400,7 +1399,7 @@ groupsWith patterns prepare add initial emit start algebra = case algebra of
     loose a (IndexedPairs m _) = Map.foldlWithKey' pair a m
     side a h bp ~s
         | maybe True (any (\q -> matchesQuery q bp)) patterns
-        , Just k <- prepare h bp = emit a k s
+        , Just k <- prepare h bp = emit a h k s
         | otherwise = a
     pair a bp p = case p of
         HatOne v -> side a Hat bp (add initial v)
@@ -1412,9 +1411,7 @@ groupsWith patterns prepare add initial emit start algebra = case algebra of
 
 -- | Net the unrounded side totals of all operands. For a nonfinite input
 -- the original bar retains the whole pair, including its order and zeroes.
-{-# SPECIALIZE barColumns :: HatBaseClass b => Alg MoneyDouble b -> Alg MoneyDouble b #-}
-{-# SPECIALIZE barColumns :: HatBaseClass b => Alg Double b -> Alg Double b #-}
-{-# SPECIALIZE barColumns :: HatBaseClass b => Alg MoneyDecimal b -> Alg MoneyDecimal b #-}
+{-# INLINABLE barColumns #-}
 barColumns :: (HatVal v, HatBaseClass b) => Alg v b -> Alg v b
 barColumns algebra
     | Map.null reduced = Zero
@@ -1425,14 +1422,16 @@ barColumns algebra
         _ -> foldResiduals keep [] $
             foldColumnGroups Nothing (\_ _ -> True) (flip addAccum) emptyAccum residualGroup [] algebra
     keep pairs bp amount = maybe pairs (\p -> (bp,p) : pairs) (settle bp amount)
-    settle bp amount
-        | isErrorValue v && hasNonfiniteState amount = Just (original bp)
-        | isZeroValue v = Nothing
-        | negative = Just (HatOne v)
-        | otherwise = Just (NotOne v)
+    settle bp amount = case signAccum amount of
+        Just EQ -> Nothing
+        Just LT -> finish Hat (roundAccum (negateAccum amount))
+        _       -> finish Not (roundAccum amount)
       where
-        negative = signAccum amount == Just LT
-        v = roundAccum (if negative then negateAccum amount else amount)
+        finish side value
+            | isErrorValue value && hasNonfiniteState amount = Just (original bp)
+            | isZeroValue value = Nothing
+            | side == Hat = Just (HatOne value)
+            | otherwise = Just (NotOne value)
     original key = case algebra of
         Blocks parts -> foldParts (C.foldBatch save) short loose nullPair parts
         Small _ terms -> short nullPair terms
@@ -1476,6 +1475,16 @@ foldBarGroups emit start parts = runST $ do
                     case slot of
                         Vacant -> loop (i + 1) z
                         Occupied k s -> visit z k s >>= loop (i + 1)
+        relocate cells slot = case slot of
+            Vacant -> pure ()
+            Occupied key _ -> seek (hash key `mod` capacity)
+          where
+            capacity = MV.length cells
+            seek i = do
+                current <- MV.read cells i
+                case current of
+                    Vacant -> MV.write cells i slot
+                    _ -> seek (if i + 1 == capacity then 0 else i + 1)
         insert key amount = do
             (used,cells) <- readSTRef state
             fresh <- place cells key amount
@@ -1485,19 +1494,22 @@ foldBarGroups emit start parts = runST $ do
                     then writeSTRef state $! (next,cells)
                     else do
                         bigger <- MV.replicate (2 * MV.length cells + 1) Vacant
-                        walk cells (\() k s -> place bigger k s >> pure ()) ()
+                        MV.mapM_ (relocate bigger) cells
                         writeSTRef state $! (next,bigger)
-        group () (h,k) s = insert k (if h == Hat then negateAccum s else s)
-        visit (Packed batch) = C.foldPreparedGroupsST Nothing (\h k -> Just (h,k))
+        group () h k s = insert k (if h == Hat then negateAccum s else s)
+        visit (Packed batch) = C.foldPreparedGroupsST Nothing (\_ k -> Just k)
             (flip addAccum) emptyAccum group () batch
-        visit (Short _ xs) = V.mapM_ (\(C.Term v b) -> group () (hat b,base b) (addAccum v emptyAccum)) xs
+        visit (Short _ xs) = V.mapM_ (\(C.Term v b) -> group () (hat b) (base b) (addAccum v emptyAccum)) xs
         visit (Joined left right) = visit left >> visit right
         visit (Loose pairs) = loose pairs
         visit (Updated parent before after _) = loose before >> visit parent >> loose after
         loose (IndexedPairs pairs _) = Map.foldrWithKey write (pure ()) pairs
           where
             write k p ~rest | pairNull p = rest
-                            | otherwise = insert k (netPairState p) >> rest
+                            | otherwise = insert k (residual p) >> rest
+            residual (HatOne v) = negateAccum (addAccum v emptyAccum)
+            residual (NotOne v) = addAccum v emptyAccum
+            residual p = netPairState p
     visit parts
     (_,cells) <- readSTRef state
     walk cells (\z k s -> pure $! emit z k s) start

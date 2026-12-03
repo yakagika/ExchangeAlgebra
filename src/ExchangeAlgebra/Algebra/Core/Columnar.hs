@@ -154,7 +154,7 @@ compatible axes q = all agrees axes
 -- become adjacent. No product of dictionary sizes is allocated or encoded.
 groupOrder :: Int -> [Codes] -> U.Vector Int
 groupOrder n digits = runST $ do
-    left <- U.thaw (U.enumFromN 0 n)
+    left <- UM.new n
     right <- UM.new n
     let sortByCode src dst [] = U.unsafeFreeze src
         sortByCode src dst (Codes width code : more) = do
@@ -178,20 +178,23 @@ groupOrder n digits = runST $ do
             offsets 0 0
             copy 0
             sortByCode dst src more
+    let initialize !i | i == n = pure ()
+                      | otherwise = UM.write left i i >> initialize (i+1)
+    initialize 0
     sortByCode left right digits
 
 -- | Group a position by its dictionary labels. For sparse shared dictionaries
 -- the tuple-key fallback bounds scratch space by the number of local rows.
 {-# INLINE foldPreparedGroups #-}
 foldPreparedGroups :: Element bp => Maybe [bp] -> (Hat -> bp -> Maybe k) -> (s -> v -> s) -> s
-                   -> (a -> k -> s -> a) -> a -> Batch v bp -> a
+                   -> (a -> Hat -> k -> s -> a) -> a -> Batch v bp -> a
 foldPreparedGroups patterns prepare add zero emit start batch = runST $
-    foldPreparedGroupsST patterns prepare add zero (\z k s -> pure $! emit z k s) start batch
+    foldPreparedGroupsST patterns prepare add zero (\z h k s -> pure $! emit z h k s) start batch
 
 -- | Consume completed groups in order, sharing the caller's mutable state.
 {-# INLINE foldPreparedGroupsST #-}
 foldPreparedGroupsST :: Element bp => Maybe [bp] -> (Hat -> bp -> Maybe k) -> (s -> v -> s) -> s
-                     -> (a -> k -> s -> ST t a) -> a -> Batch v bp -> ST t a
+                     -> (a -> Hat -> k -> s -> ST t a) -> a -> Batch v bp -> ST t a
 foldPreparedGroupsST patterns prepare add zero emit start (Batch _ _ tables) = V.foldM' table start tables
   where
     table a Unused = pure a
@@ -211,7 +214,7 @@ foldPreparedGroupsST patterns prepare add zero emit start (Batch _ _ tables) = V
                         | not (keep i) = fixed (i+1)
                         | otherwise = case target i of
                             Nothing -> pure a
-                            Just k -> emit a k (rangeFold amount zero n)
+                            Just k -> emit a side k (rangeFold amount zero n)
             [Codes width code] | dense width -> do
                 firstRows <- UM.replicate width (-1 :: Int)
                 keys <- MV.new width
@@ -239,7 +242,7 @@ foldPreparedGroupsST patterns prepare add zero emit start (Batch _ _ tables) = V
                             if first < 0 then flush (k + 1) z else do
                                 key <- MV.read keys k
                                 total <- MV.read sums k
-                                emit z key total >>= flush (k+1)
+                                emit z side key total >>= flush (k+1)
                 gather 0
                 flush 0 a
             [Codes w x, Codes u y] | dense w && dense u ->
@@ -261,30 +264,33 @@ foldPreparedGroupsST patterns prepare add zero emit start (Batch _ _ tables) = V
             distinct codes rest
                 | any (sameObject codes) rest = rest
                 | otherwise = codes : rest
-        target i = let key = base i in
+        target i = let !key = base i in
             if maybe True (any (\q -> matchesQuery q key)) viable then prepare side key else Nothing
         amount z i | keep i = add z (at i)
                    | otherwise = z
         dense width = toInteger width <= max 1024 (4 * toInteger n)
         runs equal order = nextGroup 0 a
           where
-            nextGroup j !z
+            nextGroup !j !z
                 | j == n = pure z
-                | not (keep first) = nextGroup (j+1) z
-                | otherwise = case target first of
-                    Nothing -> skip (j+1)
-                    Just key -> gather key (j+1) (add zero (at first))
-              where
-                first = order U.! j
-                skip i | i == n || not (equal first (order U.! i)) = nextGroup i z
-                       | otherwise = skip (i+1)
-                gather key i !total
-                    | i == n || not (equal first row) = emit z key total >>= nextGroup i
-                    | otherwise = gather key (i+1) (amount total row)
-                  where row = order U.! i
+                | otherwise =
+                    let !first = order U.! j
+                        skip !i | i == n || not (equal first (order U.! i)) = nextGroup i z
+                                | otherwise = skip (i+1)
+                        gather key !i !total
+                            | i == n = emit z side key total >>= nextGroup i
+                            | otherwise =
+                                let !row = order U.! i in
+                                if equal first row
+                                    then gather key (i+1) (amount total row)
+                                    else emit z side key total >>= nextGroup i
+                    in if not (keep first) then nextGroup (j+1) z
+                       else case target first of
+                           Nothing -> skip (j+1)
+                           Just key -> gather key (j+1) (add zero (at first))
         update i Nothing = let !s = add zero (at i) in Just (i, s)
         update i (Just (first,s)) = let !next = add s (at i) in Just (first,next)
-        finish z first s = maybe (pure z) (\key -> emit z key s) (target first)
+        finish z first s = maybe (pure z) (\key -> emit z side key s) (target first)
 
 -- | Fold both sides of one complete key with the batch's existing row index.
 -- Each candidate still has to match the whole key when other columns vary.
@@ -720,7 +726,7 @@ valueReader :: HatVal v => V.Vector v -> ReadAt v
 valueReader !values = case valueStorage of
     AsDouble to from | unboxValues ->
         let !raw = U.generate (V.length values) (to . (values V.!))
-        in from . (raw U.!)
+        in \i -> let !value = raw U.! i in from value
     _ -> (values V.!)
 
 -- | Nonempty checked terms in the order supplied by the row builder.

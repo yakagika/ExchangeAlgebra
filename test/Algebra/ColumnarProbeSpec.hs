@@ -101,6 +101,24 @@ instance BaseClass LooseBase
 instance HasElementKeys LooseBase where
     toElementKeys (LooseBase _ axes) = map ElementKey axes
 
+-- Closing can send distinct source keys to one destination with different
+-- labels. Hash the entire opaque base to exercise a real collision bucket.
+data ClosingKey = ClosingKey !AccountTitles !Tagged
+    deriving (Eq, Ord, Show)
+
+instance Hashable ClosingKey where
+    hashWithSalt salt _ = salt
+
+instance Element ClosingKey where
+    wildcard = ClosingKey wildcard wildcard
+
+instance BaseClass ClosingKey
+
+instance ExBaseClass (HatBase ClosingKey) where
+    getAccountTitle (Hat :< ClosingKey Sales (Tagged 2 _)) = Cash
+    getAccountTitle (_ :< ClosingKey title _) = title
+    setAccountTitle (side :< ClosingKey _ owner) title = side :< ClosingKey title owner
+
 posting :: Double -> Hat -> AccountTitles -> Int -> Posting
 posting amount side account key = (amount, side :< (account, Tagged key "", 1, Yen))
 
@@ -666,6 +684,66 @@ checkDirectReads = do
     nonempty (Right entries) = not (Map.null entries)
     nonempty (Left _) = False
 
+checkClosingSplit :: IO ()
+checkClosingSplit = do
+    check "closing split fixture has four distinct full bases with one hash"
+        (4, 1) (length inputKeys, length (List.nub (map hash inputKeys)))
+    check "closing split fixture classifies the same base by side"
+        (Sales, Cash) (getAccountTitle notSalesTwo, getAccountTitle hatSalesTwo)
+    check "closing split inputs share an equal destination with distinct labels"
+        True (salesDestination == purchasesDestination
+            && show salesDestination /= show purchasesDestination)
+    check "closing split reference independently builds a sixty-posting map"
+        (True, (0, 60)) (isLiner reference, columnarCounts reference)
+    check "closing split input packs all sixty postings into two batches"
+        ((60, 60), 2) (columnarCounts packed, length (Core.columnarBatches packed))
+    check "closing split amount is not representable by one Double" True
+        (toRational (fromRational exactSales :: Double) /= exactSales)
+    expected <- requireRight (closingEntries reference)
+    actual <- requireRight (closingEntries packed)
+    let observed = grouped . foldPostings
+        representatives = grouped . map (\(amount, basis) -> (amount, show basis)) . foldPostings
+        emitted key = Map.findWithDefault [] key (observed actual)
+        reversal = Hat :< salesOne
+    check "closing split has two ordered positive terms on each closing leg"
+        [pieces, pieces] (map emitted [reversal, salesDestination])
+    check "closing split reversal has the exact unrounded amount"
+        exactSales (sum (map toRational (emitted reversal)))
+    check "closing split preserves each map reference sequence"
+        (observed expected) (observed actual)
+    check "closing split preserves map reference representatives"
+        (representatives expected) (representatives actual)
+  where
+    salesOne = ClosingKey Sales (Tagged 1 "sales")
+    purchasesOne = ClosingKey Purchases (Tagged 1 "purchases")
+    salesTwo = ClosingKey Sales (Tagged 2 "side-dependent sales")
+    purchasesThree = ClosingKey Purchases (Tagged 3 "purchases")
+    notSalesTwo = Not :< salesTwo
+    hatSalesTwo = Hat :< salesTwo
+    salesDestination = setAccountTitle (Not :< salesOne) RetainedEarnings
+    purchasesDestination = setAccountTitle (Not :< purchasesOne) RetainedEarnings
+    inputKeys = List.nub (map (EA.base . snd) (concat singleBatch))
+    large :: Double
+    large = 9007199254740992
+    exactSales = 2 * toRational large + 10
+    pieces = [2 * large + 8, 2]
+    singleBatch =
+        [ [ (amount, Not :< salesOne)
+          , (amount, Not :< purchasesOne)
+          , (amount, notSalesTwo)
+          , (amount, hatSalesTwo)
+          , (1, Hat :< purchasesThree)
+          ]
+        | amount <- large : replicate 5 1
+        ]
+    buildBatch rows = EA.sigma rows (List.foldl' append I.Zero)
+    append ledger (amount, basis) = ledger .+ amount .@ basis
+    packed = buildBatch singleBatch .+ buildBatch (reverse singleBatch)
+    mapBatch rows = Core.sigmaMap rows (I.unionsMerge . map (uncurry (.@)))
+    reference = mapBatch singleBatch .+ mapBatch (reverse singleBatch)
+    isLiner (I.Liner {}) = True
+    isLiner _ = False
+
 -- Match the map's surviving label before summing either side. Filtering
 -- each of these batches first would split one full base into two balances.
 checkSupplementaryQuery :: IO ()
@@ -820,6 +898,7 @@ runTests = do
     checkCoverageOfResults
     checkCoverageOfGenericRows
     checkDirectReads
+    checkClosingSplit
     checkDirectJournalReads
     checkSupplementaryQuery
     checkDirectToAlgShape

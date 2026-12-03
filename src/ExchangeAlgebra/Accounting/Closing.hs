@@ -133,6 +133,8 @@ import Data.Binary (Binary(..))
 import qualified Data.Foldable as Foldable
 import Data.Hashable (Hashable)
 import Data.List (sortBy)
+import qualified Data.HashMap.Strict as HashMap
+import qualified Data.Sequence as Seq
 import Data.Ord (comparing)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
@@ -319,7 +321,7 @@ closingEntries ledger = case closingTargetViolation target of
       where
         run !s ((k,t):ts) | compare k key == EQ = run (addTotals s t) ts
         run s ts = do
-            next <- close (Right entries) key s
+            next <- closeUsing True (Right entries) key s
             closeGroups next ts
 
     collectPair table key pair = case (hats, nots) of
@@ -365,28 +367,47 @@ closingEntries ledger = case closingTargetViolation target of
           -> b
           -> (Bool, Accum v, Accum v)
           -> Either (TransferApplyError v b) (Alg v b)
-    close result source (invalid, hatTotal, notTotal) = do
+    close = closeUsing False
+
+    closeUsing columnar result source (invalid, hatTotal, notTotal) = do
         entries   <- result
-        additions <- netEntries source invalid (mergeAccum notTotal (negateAccum hatTotal))
+        additions <- netEntries columnar source invalid (mergeAccum notTotal (negateAccum hatTotal))
         pure (entries .+ additions)
 
-    netEntries :: b -> Bool -> Accum v -> Either (TransferApplyError v b) (Alg v b)
-    netEntries source invalid amount
+    netEntries :: Bool -> b -> Bool -> Accum v -> Either (TransferApplyError v b) (Alg v b)
+    netEntries columnar source invalid amount
         | invalid = Left (NonFiniteBalance source)
         | otherwise = case signAccum amount of
             Just EQ -> Right Zero
-            Just LT -> splitPairs source (toHat source) (negateAccum amount)
-            Just GT -> splitPairs source source amount
+            Just LT -> splitPairs columnar source (toHat source) (negateAccum amount)
+            Just GT -> splitPairs columnar source source amount
             Nothing -> Left (NonFiniteBalance source)
 
-    splitPairs :: b -> b -> Accum v -> Either (TransferApplyError v b) (Alg v b)
-    splitPairs source balanceBase amount = case splitAccum amount of
+    splitPairs :: Bool -> b -> b -> Accum v -> Either (TransferApplyError v b) (Alg v b)
+    splitPairs columnar source balanceBase amount = case splitAccum amount of
         Nothing -> Left (NonFiniteBalance source)
         Just values -> case closingSide (getAccountTitle balanceBase) of
-            Nothing   -> Right Zero
-            Just side -> Right $ mconcat
-                [ closingPairBy (targetSide side) target value balanceBase
-                | value <- values ]
+            Nothing -> Right Zero
+            Just side -> Right (emitPairs columnar side balanceBase values)
+
+    emitPairs columnar side balanceBase (first : rest@(_ : _))
+        | columnar
+        , Core.Liner seed _ <- pair first
+        , HashMap.size seed == 2 =
+            -- The two validated bases are distinct and unchanged for all pieces.
+            -- Reuse the order and key representatives of the first pair.
+            let amounts = Seq.fromList (first : mapMaybe checkedPiece rest)
+            in Core.linerFromMap (HashMap.map (reuse amounts) seed)
+      where
+        pair value = closingPairBy (targetSide side) target value balanceBase
+        checkedPiece v = case v .@ revHat balanceBase of
+            checked :@ _ -> Just checked
+            _ -> Nothing
+        reuse amounts (Core.HatOne _) = Core.mkPair amounts Seq.empty
+        reuse amounts (Core.NotOne _) = Core.mkPair Seq.empty amounts
+        reuse _ original = original
+    emitPairs _ side balanceBase values =
+        mconcat [closingPairBy (targetSide side) target value balanceBase | value <- values]
 
     targetSide :: ClosingSide -> b -> b
     targetSide side = case side of
