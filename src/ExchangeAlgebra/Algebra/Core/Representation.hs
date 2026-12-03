@@ -1382,23 +1382,28 @@ fromList = mconcat
 
 {-# INLINABLE sigma #-}
 sigma :: forall v b a. (HatVal v, HatBaseClass b) => [a] -> (a -> Alg v b) -> Alg v b
-sigma xs f = collect [] xs
+sigma xs f = case rows xs of
+    C.End suffix -> finish Zero suffix
+    C.Row origin r rs -> case rs of
+        C.End suffix | V.length r == 1 ->
+            let (side, bp, v) = V.head r in finish (Single v (merge side bp)) suffix
+        _ -> case C.buildBatch origin r rs of
+            (batch, suffix) -> finish (Blocks (Packed batch)) suffix
   where
-    collect rev [] = finish (reverse rev)
-    collect rev (!x : rest) = case f x of
-        Zero -> collect rev rest
-        v :@ b | isZeroValue v -> collect rev rest
-               | otherwise -> collect ((Just C.Leaf, V.singleton (entry v b)) : rev) rest
-        Small tree terms -> collect ((Just tree, V.map (\(C.Term v b) -> entry v b) terms) : rev) rest
-        alg@(Liner pairs _)
-            | any legacyPair pairs ->
-                -- Internal maps may contain empty or literal zero pairs.
-                -- Preserve their wire shape through the original merge.
-                let prior = mergeAlgMap Map.empty (finish (reverse rev))
-                    start = mergeAlgMap prior alg
-                in mkAlgFromMap (L.foldl' (\m !y -> mergeAlgMapIfNonZero m (f y)) start rest)
+    rows [] = C.End Nothing
+    rows (!x : rest) = case f x of
+        Zero -> rows rest
+        v :@ b | isZeroValue v -> rows rest
+               | otherwise -> C.Row (Just C.Leaf) (V.singleton (entry v b)) (rows rest)
+        Small tree terms -> C.Row (Just tree) (V.map (\(C.Term v b) -> entry v b) terms) (rows rest)
+        alg@(Liner pairs _) | any legacyPair pairs -> C.End (Just (alg, rest))
         alg -> let !r = V.fromList (reverse (foldPairsWith Map.foldlWithKey' copy [] alg))
-               in collect (if V.null r then rev else (Nothing, r) : rev) rest
+               in if V.null r then rows rest else C.Row Nothing r (rows rest)
+
+    finish prior Nothing = prior
+    finish prior (Just (alg, rest)) =
+        let start = mergeAlgMap (mergeAlgMap Map.empty prior) alg
+        in mkAlgFromMap (L.foldl' (\m !y -> mergeAlgMapIfNonZero m (f y)) start rest)
 
     copy acc bp = foldPair (save Hat) (save Not) acc
       where
@@ -1409,12 +1414,6 @@ sigma xs f = collect [] xs
     legacyPair (HatOne v) = isZeroValue v
     legacyPair (NotOne v) = isZeroValue v
     zero found v = found || isZeroValue v
-
-    finish :: [(Maybe C.Association, V.Vector (Hat, BasePart b, v))] -> Alg v b
-    finish [] = Zero
-    finish [(_, r)] | V.length r == 1 =
-        let (side, bp, v) = V.head r in Single v (merge side bp)
-    finish rows = Blocks (Packed (C.buildBatch rows))
 
     entry v b = let !bp = base b
                     !side = if isHat b then Hat else Not

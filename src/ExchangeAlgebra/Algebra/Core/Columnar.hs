@@ -13,6 +13,7 @@ module ExchangeAlgebra.Algebra.Core.Columnar
     , Term(..)
     , Association(..)
     , maxRowWidth
+    , Rows(..)
     , buildBatch
     , foldBatch
     , foldRows
@@ -23,13 +24,18 @@ import Control.Monad.ST (ST, runST)
 import Data.Text (Text)
 import GHC.Float (castDoubleToWord64)
 import qualified Data.HashMap.Strict as H
-import qualified Data.IntMap.Strict as IM
-import Data.List (findIndex, foldl')
+import Control.Monad (when)
+import Data.Bits (shiftL, shiftR, setBit, testBit)
+import Data.Hashable (hash)
+import Data.List (find)
+import qualified Data.Vector.Generic.Mutable as GM
+import qualified Data.Vector.Strict.Mutable as MV
+import qualified Data.Vector.Unboxed.Mutable as UM
 import Data.STRef
 import Type.Reflection (typeRep, eqTypeRep, (:~~:)(HRefl))
 import qualified Data.Vector.Strict as V
 import qualified Data.Vector.Unboxed as U
-import Data.Word (Word8, Word32)
+import Data.Word (Word8, Word32, Word64)
 import GHC.Exts (isTrue#, reallyUnsafePtrEquality#)
 
 import ExchangeAlgebra.Algebra.Base.Representation (Hat(..))
@@ -68,30 +74,24 @@ batchSize (Batch n _ _) = n
 -- | Fold scalar terms in the input order without constructing a map.
 {-# INLINABLE foldBatch #-}
 foldBatch :: (a -> Hat -> bp -> v -> a) -> a -> Batch v bp -> a
-foldBatch step = foldRows consume
+foldBatch step = foldScheduled row
   where
-    consume acc _ width term = loop 0 acc
+    row acc Unused _ = acc
+    row acc (Shaped _ terms) i = V.foldl' visit acc terms
       where
-        loop i !a
-            | i == width = a
-            | otherwise = case term i of
-                (side, bp, value) -> loop (i + 1) (step a side bp value)
+        visit a (side, basis, value) = step a side (basis i) (value i)
+    row acc (Generic _ offsets hats bases values) i = loop (offsets U.! i) acc
+      where
+        !end = offsets U.! (i + 1)
+        loop j !a
+            | j == end = a
+            | otherwise = loop (j + 1) (step a (if hats U.! j then Hat else Not) (bases j) (values j))
 
 -- | Read complete rows, retaining the order and grouping of their short sums.
 {-# INLINABLE foldRows #-}
 foldRows :: (a -> Maybe Association -> Int -> (Int -> (Hat, bp, v)) -> a)
          -> a -> Batch v bp -> a
-foldRows visit start (Batch _ schedule tables) = case schedule of
-    Uniform 0 -> start
-    Uniform n -> loop 0 start
-      where
-        !table = V.head tables
-        loop i !acc
-            | i == n = acc
-            | otherwise = loop (i + 1) (row acc table i)
-    Mixed slots -> U.foldl' next start slots
-      where
-        next acc (tag, i) = row acc (tables V.! fromIntegral tag) i
+foldRows visit = foldScheduled row
   where
     row acc Unused _ = acc
     row acc (Generic origins offsets hats bases values) i =
@@ -104,6 +104,21 @@ foldRows visit start (Batch _ schedule tables) = case schedule of
       where
         term k = case terms V.! k of
             (side, bp, value) -> (side, bp i, value i)
+
+-- | Visit each row with its table-local offset.
+{-# INLINE foldScheduled #-}
+foldScheduled :: (a -> Table v bp -> Int -> a) -> a -> Batch v bp -> a
+foldScheduled row start (Batch _ schedule tables) = case schedule of
+    Uniform 0 -> start
+    Uniform n -> loop 0 start
+      where
+        !table = V.head tables
+        loop i !acc
+            | i == n = acc
+            | otherwise = loop (i + 1) (row acc table i)
+    Mixed slots -> U.foldl' next start slots
+      where
+        next acc (tag, i) = row acc (tables V.! fromIntegral tag) i
 
 -- | A positive pointer test proves identity. A negative result is inconclusive.
 sameObject :: a -> a -> Bool
@@ -190,22 +205,47 @@ elementColumn pools previous values = readSTRef previous >>= choose
     choose [] = do
         let !first = V.head values
             limit = V.length values `div` 2
-            many i seen
-                | H.size seen > limit = True
+            many i !distinct seen
+                | distinct > limit = True
                 | i == V.length values = False
                 | otherwise =
                     let x = values V.! i
                     in case H.lookup x seen of
-                        Just old | sameElement x old -> many (i + 1) seen
+                        Just old | sameElement x old -> many (i + 1) distinct seen
                                  | otherwise -> True
-                        Nothing -> many (i + 1) (H.insert x x seen)
+                        Nothing -> many (i + 1) (distinct + 1) (H.insert x x seen)
         reader <- if V.all (equal first) values
             then pure (pure (const first))
-            else if many 0 H.empty
-                then pure (pure (values V.!))
-                else dictionary pools values
+            else do
+                dense <- highCardinality values
+                if dense || many 0 0 H.empty
+                    then pure (pure (values V.!))
+                    else dictionary pools values
         modifySTRef' previous (Previous values reader :)
         pure reader
+
+-- | Occupied hash buckets give a lower bound on distinct elements. A
+-- collision can only leave the decision to the exact check. This avoids
+-- building a temporary map of half a large column of distinct bases.
+highCardinality :: Element a => V.Vector a -> ST s Bool
+highCardinality values
+    | n < 128 = pure False
+    | otherwise = do
+        bits <- UM.replicate wordsNeeded (0 :: Word64)
+        let loop !i !occupied
+                | occupied > n `quot` 2 = pure True
+                | occupied + (n - i) <= n `quot` 2 = pure False
+                | otherwise = do
+                    let bucket = hash (values V.! i) `mod` (wordsNeeded * 64)
+                        word = bucket `shiftR` 6
+                        bit = bucket `rem` 64
+                    mask <- UM.read bits word
+                    if testBit mask bit then loop (i + 1) occupied
+                    else UM.write bits word (setBit mask bit) >> loop (i + 1) (occupied + 1)
+        loop 0 0
+  where
+    n = V.length values
+    wordsNeeded = 1 + n `quot` 32
 
 -- | Recover the tuple type from the first row's class dictionaries. Once
 -- established, every projection below operates on the actual tuple.
@@ -264,18 +304,6 @@ basisLayout first = case toElementKeys first of
                 :$ (\(_, _, _, _, _, _, x) -> x)
     _ -> Constant id :$ id
 
--- | Compose the frozen field readers with the original tuple constructor.
-compileBasis :: STRef s [Pool s] -> STRef s [Previous s]
-             -> V.Vector bp -> Layout bp r -> ST s (Freeze s r)
-compileBasis _ _ _ (Constant result) = pure (pure (const result))
-compileBasis pools previous bases (fn :$ project) = do
-    left <- compileBasis pools previous bases fn
-    right <- elementColumn pools previous (V.map project bases)
-    pure $ do
-        f <- left
-        x <- right
-        pure (\i -> f i (x i))
-
 -- | Select the boxed or unboxed executable at compile time.
 unboxValues :: Bool
 #ifdef EA_UNBOXED_COLUMNS
@@ -301,77 +329,201 @@ valueReader !values = case valueStorage of
 -- | Nonempty checked terms in the order supplied by the row builder.
 type Row v bp = V.Vector (Hat, bp, v)
 
--- | Register the columns for the rows of one recurring shape.
-compileTable :: (HatVal v, HasElementKeys bp) => Maybe Association -> Layout bp bp
-             -> STRef s [Pool s]
-             -> V.Vector (Row v bp) -> ST s (ST s (Table v bp))
-compileTable origin layout pools rows = do
+-- | Checked rows in input order. The end carries any legacy-map suffix.
+data Rows v bp end = End end | Row !(Maybe Association) !(Row v bp) (Rows v bp end)
+
+-- | Grow an array geometrically and return its current writable storage.
+ensure :: GM.MVector m a => STRef s (m s a) -> Int -> ST s (m s a)
+ensure ref i = do
+    old <- readSTRef ref
+    let capacity = GM.length old
+    if i < capacity then pure old else do
+        grown <- GM.grow old (max (i + 1 - capacity) (max 8 capacity))
+        writeSTRef ref grown
+        pure grown
+
+-- | A constant column needs no array until its first differing row.
+data Samples s a = EmptyColumn | ConstantColumn !a | ArrayColumn !(MV.MVector s a)
+
+type WriteAt s a = Int -> a -> ST s ()
+
+-- | Store each distinct position in a dense prefix once a constant splits.
+newColumn :: (a -> a -> Bool)
+          -> ST s (WriteAt s a, Int -> ST s (Either a (V.Vector a)))
+newColumn same = do
+    ref <- newSTRef EmptyColumn
+    let put i !x = readSTRef ref >>= \state -> case state of
+            EmptyColumn -> writeSTRef ref (ConstantColumn x)
+            ConstantColumn first -> when (not (same first x)) $ do
+                buffer <- MV.new (max 8 (i + 1))
+                MV.set (MV.take i buffer) first
+                MV.write buffer i x
+                writeSTRef ref (ArrayColumn buffer)
+            ArrayColumn buffer -> do
+                target <- if i < MV.length buffer then pure buffer else do
+                    grown <- MV.grow buffer (MV.length buffer)
+                    writeSTRef ref (ArrayColumn grown)
+                    pure grown
+                MV.write target i x
+        freeze n = readSTRef ref >>= \state -> case state of
+            EmptyColumn -> pure (Right V.empty)
+            ConstantColumn first -> pure (Left first)
+            ArrayColumn buffer -> Right <$> V.freeze (MV.take n buffer)
+    pure (put, freeze)
+
+-- | Project a basis directly into its component columns while its row is live.
+basisWriter :: STRef s [Pool s] -> STRef s [Previous s] -> Layout bp r
+            -> ST s (WriteAt s bp, Int -> ST s (Freeze s r))
+basisWriter _ _ (Constant result) = pure (\_ _ -> pure (), \_ -> pure (pure (const result)))
+basisWriter pools previous (fn :$ project) = do
+    (putLeft, endLeft) <- basisWriter pools previous fn
+    (putRight, endRight) <- newColumn sameElement
+    let put i bp = putLeft i bp >> putRight i (project bp)
+        end n = do
+            left <- endLeft n
+            field <- endRight n
+            right <- either (pure . pure . const) (elementColumn pools previous) field
+            pure $ do
+                f <- left
+                x <- right
+                pure (\i -> f i (x i))
+    pure (put, end)
+
+-- | Each table writes incoming rows and registers its columns in the shared pools.
+data Writer s v bp = Writer
+    (Int -> Maybe Association -> Row v bp -> ST s ())
+    (Int -> ST s (ST s (Table v bp)))
+
+shapedWriter :: (HatVal v, HasElementKeys bp) => Maybe Association -> Layout bp bp
+             -> STRef s [Pool s] -> Row v bp -> ST s (Writer s v bp)
+shapedWriter origin layout pools first = do
     previous <- newSTRef []
     amounts <- newSTRef []
-    let term k = do
-            let !(side, _, _) = V.head rows V.! k
-                bases  = V.map (\r -> let (_, b, _) = r V.! k in b) rows
-                values = V.map (\r -> let (_, _, v) = r V.! k in v) rows
-            bp <- compileBasis pools previous bases layout
-            old <- readSTRef amounts
-            let get [] = let !reader = valueReader values in reader
-                get ((other, reader) : rest)
-                    | V.and (V.zipWith sameAmount values other) = reader
-                    | otherwise = get rest
-                !amount = get old
-            modifySTRef' amounts ((values, amount) :)
-            pure $ do
-                basis <- bp
-                pure (side, basis, amount)
-    pending <- V.generateM (V.length (V.head rows)) term
-    pure (Shaped origin <$> V.mapM id pending)
+    let position (side, _, _) = do
+            (putBase, endBase) <- basisWriter pools previous layout
+            (putValue, endValue) <- newColumn sameAmount
+            let put i (_, bp, value) = putBase i bp >> putValue i value
+                end n = do
+                    basis <- endBase n
+                    field <- endValue n
+                    amount <- case field of
+                        Left x -> pure (const x)
+                        Right values -> do
+                            readers <- readSTRef amounts
+                            case find (V.and . V.zipWith sameAmount values . fst) readers of
+                                Just (_, reader) -> pure reader
+                                Nothing -> do
+                                    let !reader = valueReader values
+                                    modifySTRef' amounts ((values, reader) :)
+                                    pure reader
+                    pure $ do
+                        bp <- basis
+                        pure (side, bp, amount)
+            pure (put, end)
+    columns <- V.mapM position first
+    let put i _ terms = V.imapM_ (\k (write, _) -> write i (terms V.! k)) columns
+        end n = do
+            pending <- V.mapM (\(_, finish) -> finish n) columns
+            pure (Shaped origin <$> V.mapM id pending)
+    pure (Writer put end)
 
--- | A row outside the four templates keeps its own boundaries and side bits.
-compileGeneric :: (HatVal v, Element bp) => STRef s [Pool s]
-               -> V.Vector (Maybe Association) -> V.Vector (Row v bp) -> ST s (ST s (Table v bp))
-compileGeneric pools origins rows = do
+-- | Append variable-width rows directly to flat term columns.
+genericWriter :: (HatVal v, Element bp) => STRef s [Pool s] -> ST s (Writer s v bp)
+genericWriter pools = do
     previous <- newSTRef []
-    let !flat = V.concat (V.toList rows)
-        !offsets = U.scanl' (+) 0 (U.generate (V.length rows) (V.length . (rows V.!)))
-        !sides = U.generate (V.length flat) (\i -> let (h, _, _) = flat V.! i in h == Hat)
-        !amount = valueReader (V.map (\(_, _, v) -> v) flat)
-    basis <- elementColumn pools previous (V.map (\(_, b, _) -> b) flat)
-    pure $ do
-        readBasis <- basis
-        pure (Generic origins offsets sides readBasis amount)
+    origins <- MV.new 0 >>= newSTRef
+    offsets <- UM.replicate 1 (0 :: Int) >>= newSTRef
+    hats <- UM.new 0 >>= newSTRef
+    (putBase, endBase) <- newColumn sameElement
+    (putValue, endValue) <- newColumn sameAmount
+    let put i origin terms = do
+            os <- ensure origins i
+            MV.write os i origin
+            ends <- ensure offsets (i + 1)
+            start <- UM.read ends i
+            let !next = start + V.length terms
+            UM.write ends (i + 1) next
+            bits <- ensure hats (next - 1)
+            V.imapM_ (\k (side, bp, v) -> do
+                let j = start + k
+                UM.write bits j (side == Hat)
+                putBase j bp
+                putValue j v) terms
+        end n = do
+            os <- readSTRef origins >>= V.freeze . MV.take n
+            ends <- readSTRef offsets >>= U.freeze . UM.take (n + 1)
+            let total = U.last ends
+            bits <- readSTRef hats >>= U.freeze . UM.take total
+            field <- endBase total
+            basis <- either (pure . pure . const) (elementColumn pools previous) field
+            amount <- either const valueReader <$> endValue total
+            pure $ do
+                bp <- basis
+                pure (Generic os ends bits bp amount)
+    pure (Writer put end)
 
--- | The first four side sequences of at most eight terms get templates.
--- Grouping is local to the build. The schedule recovers original row order.
+-- | Encode the width and sides of a short row without allocating a side vector.
+shapeCode :: Row v bp -> Int
+shapeCode = V.foldl' (\bits (h, _, _) -> (bits `shiftL` 1) + fromEnum (h == Hat)) 1
+
+-- | Consume the input once. Table-local offsets retain the order of interleaved rows.
 {-# INLINABLE buildBatch #-}
-buildBatch :: (HatVal v, HasElementKeys bp) => [(Maybe Association, Row v bp)] -> Batch v bp
-buildBatch [] = Batch 0 (Uniform 0) V.empty
-buildBatch rows@((_, firstRow) : _) = runST $ do
+buildBatch :: (HatVal v, HasElementKeys bp) => Maybe Association -> Row v bp -> Rows v bp end
+           -> (Batch v bp, end)
+buildBatch origin first rest = runST $ do
     pools <- newSTRef []
-    let (_, first, _) = V.head firstRow
-        !layout = basisLayout first
-        add (!shapes, !groups, !slots, !total) tagged@(origin, terms) =
-            let shape = (origin, V.map (\(h, _, _) -> h) terms)
-                (tag, shapes')
-                    | V.length terms > maxRowWidth = (4, shapes)
-                    | Just i <- findIndex (== shape) shapes = (i, shapes)
-                    | length shapes < 4 = (length shapes, shapes ++ [shape])
-                    | otherwise = (4, shapes)
-                (n, rev) = IM.findWithDefault (0, []) tag groups
-                !n' = n + 1
-                !groups' = IM.insert tag (n', tagged : rev) groups
-            in (shapes', groups', (fromIntegral tag, n) : slots, total + V.length terms)
-        (_, groups, slots, count) = foldl' add ([], IM.empty, [], 0) rows
-        compile tag = case IM.lookup tag groups of
-            Nothing -> pure (pure Unused)
-            Just (_, rev) ->
-                let !tagged = V.fromList (reverse rev)
-                    !ordered = V.map snd tagged
-                    !origin = fst (V.head tagged)
-                in if tag == 4 then compileGeneric pools (V.map fst tagged) ordered
-                   else compileTable origin layout pools ordered
-        !schedule = case IM.toList groups of
-            [(0, (n, _))] -> Uniform n
-            _ -> Mixed (U.fromList (reverse slots))
-    pending <- V.generateM (fst (IM.findMax groups) + 1) compile
-    tables <- V.mapM id pending
-    pure (Batch count schedule tables)
+    let (_, bp, _) = V.head first
+        !layout = basisLayout bp
+    shapes <- newSTRef []
+    writers <- MV.replicate 5 Nothing
+    counts <- UM.replicate 5 (0 :: Int)
+    slots <- UM.new 0 >>= newSTRef
+    let register tag action = do
+            writer <- action
+            MV.write writers tag (Just writer)
+            pure (tag, writer)
+        choose assoc terms
+            | V.length terms > maxRowWidth = generic
+            | otherwise = do
+                known <- readSTRef shapes
+                let !code = shapeCode terms
+                case find (\(c, a, _, _) -> code == c && assoc == a) known of
+                    Just (_, _, tag, writer) -> pure (tag, writer)
+                    Nothing | length known < 4 -> do
+                        (tag, writer) <- register (length known) (shapedWriter assoc layout pools terms)
+                        writeSTRef shapes ((code, assoc, tag, writer) : known)
+                        pure (tag, writer)
+                    Nothing -> generic
+        generic = MV.read writers 4 >>= maybe (register 4 (genericWriter pools)) (pure . (,) 4)
+        add !n !total assoc terms tailRows = do
+            (tag, Writer put _) <- choose assoc terms
+            i <- UM.read counts tag
+            put i assoc terms
+            UM.write counts tag (i + 1)
+            when (tag /= 0 || i /= n) $ do
+                old <- readSTRef slots
+                target <- ensure slots n
+                when (UM.null old) $
+                    let fill j | j == n = pure ()
+                               | otherwise = UM.write target j (0, j) >> fill (j + 1)
+                    in fill 0
+                UM.write target n (fromIntegral tag, i)
+            let !total' = total + V.length terms
+            case tailRows of
+                Row a r rs -> add (n + 1) total' a r rs
+                End result -> do
+                    stored <- readSTRef slots
+                    schedule <- if UM.null stored then pure (Uniform (n + 1))
+                                else Mixed <$> U.freeze (UM.take (n + 1) stored)
+                    usedGeneric <- UM.read counts 4
+                    numShapes <- length <$> readSTRef shapes
+                    let numTables = if usedGeneric == 0 then numShapes else 5
+                    pending <- V.generateM numTables $ \t -> do
+                        table <- MV.read writers t
+                        size <- UM.read counts t
+                        case table of
+                            Nothing -> pure (pure Unused)
+                            Just (Writer _ finish) -> finish size
+                    tables <- V.mapM id pending
+                    pure (Batch total' schedule tables, result)
+    add 0 0 origin first rest

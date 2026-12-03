@@ -31,9 +31,9 @@ def max_residency(log):
     return int(match[1].replace(",", ""))
 
 
-def model_sample(log):
-    if not re.search(r"^validated sparse-trade-model N=10000 .* T=4 ", log, re.MULTILINE):
-        raise ValueError("successful validation of the 10000-company model missing")
+def model_sample(log, companies):
+    if not re.search(rf"^validated sparse-trade-model N={companies} .* T=4 ", log, re.MULTILINE):
+        raise ValueError(f"successful validation of the {companies}-company model missing")
     metrics = {term: {} for term in TERMS}
     for line in log.splitlines():
         match = TERM_METRIC.fullmatch(line)
@@ -123,7 +123,7 @@ def read_runs(directory):
                 for condition, metrics in digest_sample(log).items():
                     digests[condition][variant] = metrics
             elif case.startswith("model"):
-                samples[case, variant].append(model_sample(log))
+                samples[case, variant].append(model_sample(log, CASES[case].arguments[0]))
             elif case.endswith("-counts"):
                 counts[case.removesuffix("-counts"), variant] = shape_counts(log)
             else:
@@ -210,7 +210,8 @@ def digest_table(title, digests, outcomes):
 
 
 def default_baseline_table(samples):
-    cases = (case for case in CASES if case.startswith("model"))
+    cases = (case for case in CASES if case.startswith("model")
+             and CASES[case].arguments[0] == CASES["model"].arguments[0])
     baselines = samples["model", "dev"]
     if not baselines:
         return ""

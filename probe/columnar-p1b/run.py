@@ -41,6 +41,8 @@ class Case:
 
 CASES = {
     "model": Case("Model", ("10000",), 3, 6),
+    "model-n1000": Case("Model", ("1000",), 1, 1),
+    "model-n3000": Case("Model", ("3000",), 1, 2),
     "model-1g": Case("Model", ("10000",), 2, 8, rts=("-A1g",)),
     "model-shared": Case("Model", ("10000", "--shared-columns"), 2, 6),
     "model-bulk-shared": Case("Model", ("10000", "--bulk-query", "--shared-columns"),
