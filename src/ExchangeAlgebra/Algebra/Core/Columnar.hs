@@ -17,8 +17,10 @@ module ExchangeAlgebra.Algebra.Core.Columnar
     , buildBatch
     , foldBatch
     , foldPreparedGroups
+    , foldPreparedGroupsST
     , supplementaryQuery
     , hasSupplementaryCoordinates
+    , foldExact
     , foldSelected
     , foldAmounts
     , foldRows
@@ -38,7 +40,8 @@ import qualified Data.Vector.Generic.Mutable as GM
 import qualified Data.Vector.Strict.Mutable as MV
 import qualified Data.Vector.Unboxed.Mutable as UM
 import Data.STRef
-import Type.Reflection (typeRep, eqTypeRep, (:~~:)(HRefl))
+import Type.Reflection
+    ( SomeTypeRep(..), TyCon, eqTypeRep, splitApps, typeRep, typeRepTyCon, (:~~:)(HRefl) )
 import qualified Data.Vector.Strict as V
 import qualified Data.Vector.Unboxed as U
 import Data.Word (Word8, Word32, Word64)
@@ -182,29 +185,34 @@ groupOrder n digits = runST $ do
 {-# INLINE foldPreparedGroups #-}
 foldPreparedGroups :: Element bp => Maybe [bp] -> (Hat -> bp -> Maybe k) -> (s -> v -> s) -> s
                    -> (a -> k -> s -> a) -> a -> Batch v bp -> a
-foldPreparedGroups patterns prepare add zero emit start (Batch _ _ tables) = V.foldl' table start tables
+foldPreparedGroups patterns prepare add zero emit start batch = runST $
+    foldPreparedGroupsST patterns prepare add zero (\z k s -> pure $! emit z k s) start batch
+
+-- | Consume completed groups in order, sharing the caller's mutable state.
+{-# INLINE foldPreparedGroupsST #-}
+foldPreparedGroupsST :: Element bp => Maybe [bp] -> (Hat -> bp -> Maybe k) -> (s -> v -> s) -> s
+                     -> (a -> k -> s -> ST t a) -> a -> Batch v bp -> ST t a
+foldPreparedGroupsST patterns prepare add zero emit start (Batch _ _ tables) = V.foldM' table start tables
   where
-    table a Unused = a
-    table a (Shaped _ n positions) = V.foldl' (position n) a positions
-    table a (Generic _ _ hats col axis at) = foldl' each a [Hat, Not]
+    table a Unused = pure a
+    table a (Shaped _ n positions) = V.foldM' (position n) a positions
+    table a (Generic _ _ hats col axis at) = each a Hat >>= \z -> each z Not
       where
         each acc side = groups acc side (U.length hats) (readColumn col) [axis] at
             (\i -> hats U.! i == (side == Hat))
     position n a (Position side base axes at) =
         groups a side n base axes at (const True)
     groups a side n base axes at keep
-        | Just [] <- viable = a
+        | Just [] <- viable = pure a
         | otherwise = case digits of
             [] -> fixed 0
               where
-                fixed i | i == n = a
+                fixed i | i == n = pure a
                         | not (keep i) = fixed (i+1)
                         | otherwise = case target i of
-                            Nothing -> a
+                            Nothing -> pure a
                             Just k -> emit a k (rangeFold amount zero n)
-            [Codes width code] | dense width -> runST $ do
-                -- Keep the numeric state in its own array. A rejected key has
-                -- a negative marker, so subsequent rows skip its value.
+            [Codes width code] | dense width -> do
                 firstRows <- UM.replicate width (-1 :: Int)
                 keys <- MV.new width
                 sums <- MV.new width
@@ -231,18 +239,28 @@ foldPreparedGroups patterns prepare add zero emit start (Batch _ _ tables) = V.f
                             if first < 0 then flush (k + 1) z else do
                                 key <- MV.read keys k
                                 total <- MV.read sums k
-                                flush (k + 1) (emit z key total)
+                                emit z key total >>= flush (k+1)
                 gather 0
                 flush 0 a
             [Codes w x, Codes u y] | dense w && dense u ->
                 runs (\i j -> digit x i == digit x j && digit y i == digit y j) (groupOrder n digits)
             _ | all (\(Codes width _) -> dense width) digits ->
                     runs (\i j -> all (\(Codes _ code) -> digit code i == digit code j) digits) (groupOrder n digits)
-              | otherwise -> H.foldl' (\z (first,s) -> finish z first s) a $
-                    rangeFold (\m i -> if keep i then H.alter (update i) [digit code i | Codes _ code <- digits] m else m) H.empty n
+              | otherwise -> H.foldr (\(first,s) rest z -> finish z first s >>= rest) pure buckets a
+              where
+                buckets = rangeFold (\m i -> if keep i then H.alter (update i) [digit code i | Codes _ code <- digits] m else m) H.empty n
       where
         viable = Prelude.filter (compatible axes) <$> patterns
-        digits = axisDigits axes
+        digits
+            | all (\(Codes width _) -> dense width) columns = foldr distinct [] columns
+            | otherwise = columns
+          where
+            columns = axisDigits axes
+            -- Keep the last occurrence to preserve the radix ordering. A
+            -- column shared by two fields supplies the same label each time.
+            distinct codes rest
+                | any (sameObject codes) rest = rest
+                | otherwise = codes : rest
         target i = let key = base i in
             if maybe True (any (\q -> matchesQuery q key)) viable then prepare side key else Nothing
         amount z i | keep i = add z (at i)
@@ -251,7 +269,7 @@ foldPreparedGroups patterns prepare add zero emit start (Batch _ _ tables) = V.f
         runs equal order = nextGroup 0 a
           where
             nextGroup j !z
-                | j == n = z
+                | j == n = pure z
                 | not (keep first) = nextGroup (j+1) z
                 | otherwise = case target first of
                     Nothing -> skip (j+1)
@@ -261,12 +279,41 @@ foldPreparedGroups patterns prepare add zero emit start (Batch _ _ tables) = V.f
                 skip i | i == n || not (equal first (order U.! i)) = nextGroup i z
                        | otherwise = skip (i+1)
                 gather key i !total
-                    | i == n || not (equal first row) = nextGroup i (emit z key total)
+                    | i == n || not (equal first row) = emit z key total >>= nextGroup i
                     | otherwise = gather key (i+1) (amount total row)
                   where row = order U.! i
         update i Nothing = let !s = add zero (at i) in Just (i, s)
         update i (Just (first,s)) = let !next = add s (at i) in Just (first,next)
-        finish z first s = maybe z (\key -> emit z key s) (target first)
+        finish z first s = maybe (pure z) (\key -> emit z key s) (target first)
+
+-- | Fold both sides of one complete key with the batch's existing row index.
+-- Each candidate still has to match the whole key when other columns vary.
+{-# INLINE foldExact #-}
+foldExact :: Element bp => bp -> (a -> Hat -> v -> a) -> a -> Batch v bp -> a
+foldExact key step start (Batch _ _ tables) = V.foldl' table start tables
+  where
+    table z Unused = z
+    table z (Shaped _ n positions) = V.foldl' (position n) z positions
+    table z (Generic _ _ hats bases _ amount) = case bases of
+        Fixed actual | key == actual -> rangeFold row z (U.length hats)
+                     | otherwise -> z
+        Varying _ _ index -> foldCandidates row z (lookupRows key index)
+      where
+        row acc i = step acc (if hats U.! i then Hat else Not) (amount i)
+
+    position n z (Position side base axes amount)
+        | not (compatible axes key) = z
+        | otherwise = choose axes
+      where
+        row acc i = step acc side (amount i)
+        checked acc i | key == base i = row acc i
+                      | otherwise = acc
+        choose [] = rangeFold checked z n
+        choose (Axis field (Varying _ _ index) : _) =
+            foldCandidates checked z (lookupRows (field key) index)
+        choose (Whole (Varying _ _ index) _ : _) =
+            foldCandidates row z (lookupRows key index)
+        choose (_ : more) = choose more
 
 -- | Select rows using the first constrained varying column. Check the full
 -- pattern on candidates; union row offsets for overlapping patterns.
@@ -620,12 +667,39 @@ basisLayout first = case toElementKeys first of
 -- | An opaque base may expose a component that its Eq instance ignores.
 -- Such a wildcard must inspect the representative of the complete base.
 supplementaryQuery :: HasElementKeys bp => bp -> Bool
-supplementaryQuery q = haveWildcard q && hasSupplementaryCoordinates q && not (null (concreteKeys q))
+supplementaryQuery q =
+    haveWildcard q && supplementaryCoordinates q keys && any isConcrete keys
+  where
+    keys = toElementKeys q
+    isConcrete (ElementKey x) = not (haveWildcard x)
 
+-- | Test for supplementary components before coalescing a repeated key.
 hasSupplementaryCoordinates :: HasElementKeys bp => bp -> Bool
-hasSupplementaryCoordinates q = case basisLayout q of
-    Opaque -> toElementKeys q /= [ElementKey q]
-    _ -> False
+hasSupplementaryCoordinates q = supplementaryCoordinates q (toElementKeys q)
+
+-- Match the same tuple shape as basisLayout by comparing the types already
+-- stored in the dictionaries. The caller needs neither a reconstructed tuple
+-- TypeRep nor the Layout's projection and reconstruction functions.
+supplementaryCoordinates :: forall bp. HasElementKeys bp => bp -> [ElementKey] -> Bool
+supplementaryCoordinates q keys = case keys of
+    [key] -> key /= ElementKey q
+    _ -> constructor `notElem` tupleConstructors || not (sameTypes arguments keys)
+  where
+    (constructor, arguments) = splitApps (typeRep @bp)
+    sameTypes [] [] = True
+    sameTypes (argument : rest) (ElementKey (_ :: a) : fields) =
+        argument == SomeTypeRep (typeRep @a) && sameTypes rest fields
+    sameTypes _ _ = False
+
+tupleConstructors :: [TyCon]
+tupleConstructors =
+    [ typeRepTyCon (typeRep @(,))
+    , typeRepTyCon (typeRep @(,,))
+    , typeRepTyCon (typeRep @(,,,))
+    , typeRepTyCon (typeRep @(,,,,))
+    , typeRepTyCon (typeRep @(,,,,,))
+    , typeRepTyCon (typeRep @(,,,,,,))
+    ]
 
 -- | Select the boxed or unboxed executable at compile time.
 unboxValues :: Bool
@@ -695,20 +769,42 @@ newColumn same = do
     pure (put, freeze)
 
 -- Assemble tuple readers once, so reading a row supplies its fields in a
--- single call instead of allocating a partial application for every field.
+-- single call. Fields are already forced by newColumn, so reading them now
+-- avoids retaining per-coordinate thunks that close over the columns.
 data RowReader a where
     Plain :: ReadAt a -> RowReader a
     Apply :: RowReader (a -> b) -> ReadAt a -> RowReader b
 
 rowReader :: RowReader a -> ReadAt a
 rowReader (Plain at) = at
-rowReader (Apply (Apply (Apply (Apply f a) b) c) d) =
-    let at = rowReader f in \i -> at i (a i) (b i) (c i) (d i)
-rowReader (Apply (Apply (Apply f a) b) c) =
-    let at = rowReader f in \i -> at i (a i) (b i) (c i)
-rowReader (Apply (Apply f a) b) =
-    let at = rowReader f in \i -> at i (a i) (b i)
-rowReader (Apply f a) = let at = rowReader f in \i -> at i (a i)
+rowReader (Apply (Apply (Apply (Apply f a) b) c) d) = readFour
+  where
+    at = rowReader f
+    readFour i =
+        let !x1 = a i
+            !x2 = b i
+            !x3 = c i
+            !x4 = d i
+        in at i x1 x2 x3 x4
+rowReader (Apply (Apply (Apply f a) b) c) = readThree
+  where
+    at = rowReader f
+    readThree i =
+        let !x1 = a i
+            !x2 = b i
+            !x3 = c i
+        in at i x1 x2 x3
+rowReader (Apply (Apply f a) b) = readTwo
+  where
+    at = rowReader f
+    readTwo i =
+        let !x1 = a i
+            !x2 = b i
+        in at i x1 x2
+rowReader (Apply f a) = readOne
+  where
+    at = rowReader f
+    readOne i = let !x = a i in at i x
 
 -- | Project a basis directly into its component columns while its row is live.
 basisWriter :: STRef s [Pool s] -> STRef s [Previous s] -> Layout bp r

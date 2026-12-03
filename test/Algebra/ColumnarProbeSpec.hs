@@ -739,6 +739,21 @@ checkDirectJournalReads = do
     combined = EJ.toAlg journal
     (_, purchases) = posting 0 Not Purchases 1
 
+-- The pre-streaming residual fold prepended groups and retained the first
+-- representative in reverse order. Labels distinguish equal keys here.
+checkBarRepresentative :: IO ()
+checkBarRepresentative = do
+    let batch label = EA.sigma [1,2] $ \i ->
+            (fromIntegral i :: Double) .@ Not :< (Cash, Tagged i label, 1 :: Int, Yen)
+        loose = directMapReference [[(2, Not :< (Cash, Tagged 1 "loose", 1, Yen))]]
+        joined = batch "left" .+ loose .+ batch "right" .+ loose
+        groups = Core.foldColumnGroups Nothing (\_ _ -> True) (+) 0
+            (\xs _ k _ -> k:xs) [] joined
+        expected = List.sort (map show (List.nub groups))
+        actual = List.sort [show (EA.base b) | (_,b) <- foldPostings (EA.bar joined)]
+    check "streaming bar preserves the previous label for each colliding key" expected actual
+    check "streaming bar has two packed operands in the label fixture" 2 (length (Core.columnarBatches joined))
+
 checkDirectToAlgShape :: IO ()
 checkDirectToAlgShape = do
     check "direct toAlg reduces a single nonzero note to Single" (Just (value, basis)) $
@@ -808,4 +823,5 @@ runTests = do
     checkDirectJournalReads
     checkSupplementaryQuery
     checkDirectToAlgShape
+    checkBarRepresentative
     checkDirectUpdateRead

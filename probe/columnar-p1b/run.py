@@ -57,19 +57,24 @@ CASES = {
     "fixed-price": Case("FixedPriceIO", ("--time",), 2, 5),
     "fixed-price-digest": Case("FixedPriceIO", ("--digest",), 1, 5),
     **{
-        f"exact-{rows}-{chunks}-{direction}-{key}": Case(
-            "ExactUpdate", (str(rows), str(chunks), str(EXACT_UPDATES), direction, key),
-            2, 5,
+        f"exact-{rows}-{chunks}-{direction}-{key}{suffix}": Case(
+            "ExactUpdate",
+            (str(rows), str(chunks), str(EXACT_UPDATES), direction, key, *preparation),
+            2,
+            5,
         )
         for rows in EXACT_ROWS
         for chunks in EXACT_CHUNKS
         for direction in ("prepend", "append")
         for key in ("existing", "new")
+        for suffix, preparation in (("", ()), ("-prepared", ("prepared",)))
     },
     **{shape: Case("Adverse", (shape, "100000"), 2, 5) for shape in SHAPES},
     **{f"{shape}-counts": Case("Adverse", (shape, "100000", "--counts"), 1, 5)
        for shape in SHAPES},
     **{update: Case("Adverse", (update, "100000"), 2, 5) for update in UPDATES},
+    **{f"{update}-10000": Case("Adverse", (update, "10000"), 2, 5)
+       for update in ("prepend", "append", "fork")},
 }
 
 
@@ -192,8 +197,10 @@ def measurement_lock(deadline, recovery_log):
                 signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
         WAIT_MARK.unlink(missing_ok=True)
         if locked and others_waiting():
-            print("another session is waiting; yielding the lock for 90 s", flush=True)
-            time.sleep(90)
+            cooldown = min(90, deadline - time.monotonic())
+            if cooldown > 0:
+                print(f"another session is waiting; yielding the lock for {cooldown:.0f} s", flush=True)
+                time.sleep(cooldown)
 
 
 WAIT_DIR = Path.home() / ".ea-measure.wait"

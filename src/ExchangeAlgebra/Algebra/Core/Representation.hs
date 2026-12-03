@@ -120,7 +120,9 @@ import ExchangeAlgebra.Algebra.Value (MoneyDouble, MoneyDecimal)
 import ExchangeAlgebra.Algebra.Value.Class
 
 import qualified ExchangeAlgebra.Algebra.Core.Columnar as C
+import Control.Monad (when)
 import Control.Monad.ST (runST)
+import Data.STRef (newSTRef, readSTRef, writeSTRef)
 import qualified Data.Vector.Mutable as MV
 import qualified Data.Vector.Strict as V
 import qualified Data.List as L (foldl', sort, sortOn, any)
@@ -1418,8 +1420,10 @@ barColumns algebra
     | Map.null reduced = Zero
     | otherwise = linerFromMap reduced
   where
-    groups = foldColumnGroups Nothing (\_ _ -> True) (flip addAccum) emptyAccum residualGroup [] algebra
-    reduced = Map.fromList (foldResiduals keep [] groups)
+    reduced = Map.fromList $ case algebra of
+        Blocks parts -> foldBarGroups keep [] parts
+        _ -> foldResiduals keep [] $
+            foldColumnGroups Nothing (\_ _ -> True) (flip addAccum) emptyAccum residualGroup [] algebra
     keep pairs bp amount = maybe pairs (\p -> (bp,p) : pairs) (settle bp amount)
     settle bp amount
         | isErrorValue v && hasNonfiniteState amount = Just (original bp)
@@ -1438,6 +1442,65 @@ barColumns algebra
         loose a (IndexedPairs m _) = maybe a (pairAppend a) (Map.lookup key m)
         save a h bp v | bp == key = pairAppend a (if h == Hat then HatOne v else NotOne v)
                       | otherwise = a
+
+-- | Flush each local group to the residual table before reading the next.
+{-# INLINE foldBarGroups #-}
+foldBarGroups :: (HatBaseClass b, HatVal v)
+              => (a -> BasePart b -> Accum v -> a) -> a -> Part v b -> a
+foldBarGroups emit start parts = runST $ do
+    -- Size the first table from a map already present in the ledger. Batches
+    -- with many repeated rows only grow the table when a distinct base arrives.
+    let known = foldParts const const (\n (IndexedPairs pairs _) -> max n (Map.size pairs)) 0 parts
+    initial <- MV.replicate (max 32 (known + known `quot` 2 + 1)) Vacant
+    state <- newSTRef (0 :: Int, initial)
+    let place cells key amount = probe (hash key `mod` capacity)
+          where
+            capacity = MV.length cells
+            probe i = do
+                slot <- MV.read cells i
+                case slot of
+                    Vacant -> do
+                        MV.write cells i $! Occupied key amount
+                        pure True
+                    Occupied old total
+                        | old == key -> do
+                            MV.write cells i $! Occupied key (mergeAccum total amount)
+                            pure False
+                        | otherwise -> probe (if i + 1 == capacity then 0 else i + 1)
+        walk cells visit = loop 0
+          where
+            loop i !z
+                | i == MV.length cells = pure z
+                | otherwise = do
+                    slot <- MV.read cells i
+                    case slot of
+                        Vacant -> loop (i + 1) z
+                        Occupied k s -> visit z k s >>= loop (i + 1)
+        insert key amount = do
+            (used,cells) <- readSTRef state
+            fresh <- place cells key amount
+            when fresh $ do
+                let next = used + 1
+                if next < MV.length cells - MV.length cells `quot` 4
+                    then writeSTRef state $! (next,cells)
+                    else do
+                        bigger <- MV.replicate (2 * MV.length cells + 1) Vacant
+                        walk cells (\() k s -> place bigger k s >> pure ()) ()
+                        writeSTRef state $! (next,bigger)
+        group () (h,k) s = insert k (if h == Hat then negateAccum s else s)
+        visit (Packed batch) = C.foldPreparedGroupsST Nothing (\h k -> Just (h,k))
+            (flip addAccum) emptyAccum group () batch
+        visit (Short _ xs) = V.mapM_ (\(C.Term v b) -> group () (hat b,base b) (addAccum v emptyAccum)) xs
+        visit (Joined left right) = visit left >> visit right
+        visit (Loose pairs) = loose pairs
+        visit (Updated parent before after _) = loose before >> visit parent >> loose after
+        loose (IndexedPairs pairs _) = Map.foldrWithKey write (pure ()) pairs
+          where
+            write k p ~rest | pairNull p = rest
+                            | otherwise = insert k (netPairState p) >> rest
+    visit parts
+    (_,cells) <- readSTRef state
+    walk cells (\z k s -> pure $! emit z k s) start
 
 -- | Visit full-base pairs without rebuilding every posting's base.
 -- The fold visits keys with the same hash in 'Ord' order.
@@ -2169,8 +2232,14 @@ projWildMap
     -> Map.HashMap (BasePart b) (Pair v)
     -> AxisIndex (BasePart b)
     -> Map.HashMap (BasePart b) (Pair v)
-projWildMap b m ~idx = case concrete of
-    [] -> Map.foldlWithKey' scan Map.empty m
+projWildMap = foldWildPairs (\acc key pair -> Map.insert key pair acc) Map.empty
+
+{-# INLINE foldWildPairs #-}
+foldWildPairs :: HatBaseClass b
+              => (a -> BasePart b -> Pair v -> a) -> a -> b
+              -> Map.HashMap (BasePart b) (Pair v) -> AxisIndex (BasePart b) -> a
+foldWildPairs emit start b m ~idx = case concrete of
+    [] -> Map.foldlWithKey' scan start m
     first : rest ->
         let (position, (_, candidates)) = choose (bucket first) rest
             others = [(i, key) | (i, key) <- concrete, i /= position]
@@ -2179,7 +2248,7 @@ projWildMap b m ~idx = case concrete of
                 , matchesQuery bp entry
                 , Just pair <- Map.lookup entry m = insertSides acc entry pair
                 | otherwise = acc
-        in L.foldl' visit Map.empty candidates
+        in L.foldl' visit start candidates
   where
     bp = base b
     concrete = [(i, key) | (i, key@(ElementKey value)) <- zip [0 ..] (toElementKeys bp),
@@ -2203,7 +2272,7 @@ projWildMap b m ~idx = case concrete of
 
     insertSides acc entry pair = case choosePairByHat (hat b) pair of
         selected | pairNull selected -> acc
-                 | otherwise -> Map.insert entry selected acc
+                 | otherwise -> emit acc entry selected
 
 -- | Compare concrete components in position order, traversing the entry once.
 componentsMatch :: [(Int, ElementKey)] -> [ElementKey] -> Bool
@@ -2282,6 +2351,12 @@ projectedNetState bs (Blocks parts) = foldResiduals addMagnitude emptyAccum $
     entry acc h bp v = residualGroup acc h bp (addAccum v emptyAccum)
     short = V.foldl' (\a (C.Term v b) -> if any (\q -> matchesShort q b) bs
                     then entry a (hat b) (base b) v else a)
+    loose acc (IndexedPairs m ~idx) | [q] <- bs =
+        if haveWildcard (base q) then foldWildPairs combine acc q m idx
+        else case Map.lookup (base q) m of
+            Nothing -> acc
+            Just p -> let selected = choosePairByHat (hat q) p
+                      in if pairNull selected then acc else combine acc (base q) selected
     loose acc (IndexedPairs m ~idx) = Map.foldlWithKey' combine acc $
         L.foldl' (\a q -> Map.unionWith pairUnion a $
             if haveWildcard (base q) then projWildMap q m idx else projExactMap q m) Map.empty bs
@@ -2429,6 +2504,23 @@ barNormPair pair = case signAccum state of
 {-# SPECIALIZE balanceBy :: HatBaseClass b => [b] -> [b] -> Alg MoneyDouble b -> MoneyDouble #-}
 {-# SPECIALIZE balanceBy :: HatBaseClass b => [b] -> [b] -> Alg MoneyDecimal b -> MoneyDecimal #-}
 balanceBy :: (HatVal n, HatBaseClass b) => [b] -> [b] -> Alg n b -> n
+balanceBy [plus] [minus] (Blocks parts)
+    | hat plus == Not, hat minus == Hat
+    , not (haveWildcard key), not (haveWildcard (base minus)), key == base minus =
+        let (h,n) = foldParts packed short loose (emptyAccum, emptyAccum) parts
+        in roundAccum (mergeAccum (addMagnitude emptyAccum () n)
+                          (negateAccum (addMagnitude emptyAccum () (negateAccum h))))
+  where
+    key = base plus
+    packed = C.foldExact key entry
+    entry (h,n) mark value
+        | mark == Hat = let !total = addAccum value h in (total,n)
+        | otherwise = let !total = addAccum value n in (h,total)
+    short = V.foldl' (\z (C.Term amount b) -> if hat b /= HatNot && base b == key
+        then entry z (hat b) amount else z)
+    loose z (IndexedPairs m _) = case Map.lookup key m of
+        Just pair -> mergeSides z (pairStates pair)
+        Nothing -> z
 balanceBy plusBases minusBases alg =
     roundAccum (mergeAccum (projectedNetState plusBases alg)
         (negateAccum (projectedNetState minusBases alg)))

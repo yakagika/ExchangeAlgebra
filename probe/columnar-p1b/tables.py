@@ -109,13 +109,25 @@ def model_peak(log, companies):
     return sample
 
 
-def exact_sample(log, updates):
+def exact_sample(log, updates, prepared=False):
     values = {match[1]: int(match[2]) for line in log.splitlines()
               if (match := SINGLE_METRIC.fullmatch(line))}
-    if values["warm_operations"] != int(updates) - 1:
+    warm = values["warm_operations"]
+    if warm != int(updates) - 1:
         raise ValueError("unexpected number of warm queries")
-    return {"初回 (µs)": values["first_ns"] / 1e3,
-            "2 回目以降 (µs/回)": values["warm_ns"] / 1e3 / values["warm_operations"]}
+    sample = {}
+    if prepared:
+        sample["追加前の照会 (µs)"] = values["prepare_ns"] / 1e3
+        sample["追加前の照会 (B)"] = values["prepare_query_bytes"]
+    sample["初回 (µs)"] = values["first_ns"] / 1e3
+    sample["2 回目以降 (µs/回)"] = values["warm_ns"] / 1e3 / warm
+    # Historical cold logs recorded the combined time only.
+    if prepared or "first_add_bytes" in values:
+        sample["初回の追加 (B)"] = values["first_add_bytes"]
+        sample["初回の照会 (B)"] = values["first_query_bytes"]
+        sample["2 回目以降の追加 (B/回)"] = values["warm_add_bytes"] / warm
+        sample["2 回目以降の照会 (B/回)"] = values["warm_query_bytes"] / warm
+    return sample
 
 
 def fixed_time_sample(log):
@@ -245,7 +257,9 @@ def read_runs(directory):
             elif case.startswith("model"):
                 samples[case, variant].append(model_sample(log, CASES[case].arguments[0]))
             elif case.startswith("exact-"):
-                samples[case, variant].append(exact_sample(log, CASES[case].arguments[2]))
+                samples[case, variant].append(
+                    exact_sample(log, CASES[case].arguments[2], case.endswith("-prepared"))
+                )
             elif case == "fixed-price":
                 samples[case, variant].append(fixed_time_sample(log))
             elif case == "fixed-price-digest":
@@ -253,7 +267,7 @@ def read_runs(directory):
             elif case.endswith("-counts"):
                 counts[case.removesuffix("-counts"), variant] = shape_counts(log)
             else:
-                sample = adverse_sample(log, case, counts.get((case, variant)))
+                sample = adverse_sample(log, CASES[case].arguments[0], counts.get((case, variant)))
                 samples[case, variant].append(sample)
         except (ValueError, KeyError, ArithmeticError, OSError) as error:
             errors.append(f"{path.name} — {error}")
@@ -368,8 +382,8 @@ def exact_table(samples, outcomes):
     for case, config in CASES.items():
         if config.program != "ExactUpdate":
             continue
-        size, chunks, _, direction, key = config.arguments
-        condition = [f"{int(size):,}", chunks, direction, key]
+        size, chunks, _, direction, key, *preparation = config.arguments
+        condition = [f"{int(size):,}", chunks, direction, key, "あり" if preparation else "なし"]
         rows.extend([*condition, *row] for row in sample_rows(case, samples))
         if any(outcomes[case, variant] for variant in VARIANTS):
             rows.append([*condition, "省略・異常終了",
@@ -379,8 +393,8 @@ def exact_table(samples, outcomes):
     return "\n".join([
         "### 1 件追加後の完全一致照会",
         "",
-        "| 初期 posting 数 | 塊 | 追加方向 | 基底 | 指標 | dev | boxed | unboxed |",
-        "|---:|---:|---|---|---|---:|---:|---:|",
+        "| 初期 posting 数 | 塊 | 追加方向 | 基底 | 追加前照会 | 指標 | dev | boxed | unboxed |",
+        "|---:|---:|---|---|---|---|---:|---:|---:|",
         *("| " + " | ".join(row) + " |" for row in rows),
     ])
 
