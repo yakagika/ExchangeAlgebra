@@ -40,6 +40,7 @@ module ExchangeAlgebra.Algebra.Core.Representation
     , finishNotes
     , appendNote
     , foldColumnGroups
+    , foldPreparedGroups
 #ifdef EA_COUNT_MATERIALIZE
     , readMaterializeCount
 #endif
@@ -119,6 +120,8 @@ import ExchangeAlgebra.Algebra.Value (MoneyDouble, MoneyDecimal)
 import ExchangeAlgebra.Algebra.Value.Class
 
 import qualified ExchangeAlgebra.Algebra.Core.Columnar as C
+import Control.Monad.ST (runST)
+import qualified Data.Vector.Mutable as MV
 import qualified Data.Vector.Strict as V
 import qualified Data.List as L (foldl', sort, sortOn, any)
 import Prelude hiding (map, head, filter, tail, traverse, mapM)
@@ -1365,40 +1368,59 @@ normAccum initial other = foldPairsWith Map.foldlWithKey'
 
 -- | Supply one summary per side and local code group. Consumers merge these
 -- summaries across operands before interpreting the complete base.
-{-# INLINABLE foldColumnGroups #-}
+{-# INLINE foldColumnGroups #-}
 foldColumnGroups :: (HatVal v, HatBaseClass b)
                  => Maybe [BasePart b] -> (Hat -> BasePart b -> Bool) -> (s -> v -> s) -> s
                  -> (a -> Hat -> BasePart b -> s -> a) -> a -> Alg v b -> a
-foldColumnGroups patterns eligible add initial emit start algebra = case algebra of
-    Blocks parts -> foldParts (C.foldGroups patterns eligible add initial emit) short loose start parts
+foldColumnGroups patterns eligible add initial emit = groupsWith patterns prepare add initial apply
+  where
+    prepare h bp | eligible h bp = Just (h,bp)
+                 | otherwise = Nothing
+    apply z (h,bp) = emit z h bp
+
+-- | Prepare the destination key once for each emitted group.
+{-# INLINE foldPreparedGroups #-}
+foldPreparedGroups :: (HatVal v, HatBaseClass b)
+                   => (Hat -> BasePart b -> Maybe k) -> (s -> v -> s) -> s
+                   -> (a -> k -> s -> a) -> a -> Alg v b -> a
+foldPreparedGroups = groupsWith Nothing
+
+{-# INLINE groupsWith #-}
+groupsWith :: (HatVal v, HatBaseClass b)
+           => Maybe [BasePart b] -> (Hat -> BasePart b -> Maybe k) -> (s -> v -> s) -> s
+           -> (a -> k -> s -> a) -> a -> Alg v b -> a
+groupsWith patterns prepare add initial emit start algebra = case algebra of
+    Blocks parts -> foldParts (C.foldPreparedGroups patterns prepare add initial emit) short loose start parts
     Small _ terms -> short start terms
     _ -> foldPairsWith Map.foldlWithKey' pair start algebra
   where
-    short = V.foldl' (\a (C.Term v b) -> if selected (base b) && eligible (hat b) (base b)
-                then emit a (hat b) (base b) (add initial v) else a)
+    short = V.foldl' (\a (C.Term v b) -> side a (hat b) (base b) (add initial v))
     loose a (IndexedPairs m _) = Map.foldlWithKey' pair a m
-    selected bp = maybe True (any (\q -> matchesQuery q bp)) patterns
-    pair a bp p
-        | not (selected bp) = a
-        | otherwise = case p of
-            HatOne v -> emit a Hat bp (add initial v)
-            NotOne v -> emit a Not bp (add initial v)
-            PairSeq hs ns -> side Not ns (side Hat hs a)
+    side a h bp ~s
+        | maybe True (any (\q -> matchesQuery q bp)) patterns
+        , Just k <- prepare h bp = emit a k s
+        | otherwise = a
+    pair a bp p = case p of
+        HatOne v -> side a Hat bp (add initial v)
+        NotOne v -> side a Not bp (add initial v)
+        PairSeq hs ns -> sequenceSide Not ns (sequenceSide Hat hs a)
       where
-        side h xs z | Seq.null xs = z
-                    | otherwise = emit z h bp (Foldable.foldl' add initial xs)
+        sequenceSide h xs z | Seq.null xs = z
+                            | otherwise = side z h bp (Foldable.foldl' add initial xs)
 
 -- | Net the unrounded side totals of all operands. For a nonfinite input
 -- the original bar retains the whole pair, including its order and zeroes.
+{-# SPECIALIZE barColumns :: HatBaseClass b => Alg MoneyDouble b -> Alg MoneyDouble b #-}
+{-# SPECIALIZE barColumns :: HatBaseClass b => Alg Double b -> Alg Double b #-}
+{-# SPECIALIZE barColumns :: HatBaseClass b => Alg MoneyDecimal b -> Alg MoneyDecimal b #-}
 barColumns :: (HatVal v, HatBaseClass b) => Alg v b -> Alg v b
 barColumns algebra
     | Map.null reduced = Zero
     | otherwise = linerFromMap reduced
   where
-    totals = foldColumnGroups Nothing (\_ _ -> True) (flip addAccum) emptyAccum collect Map.empty algebra
-    collect a side bp amount = Map.insertWith mergeAccum bp
-        (if side == Hat then negateAccum amount else amount) a
-    reduced = Map.mapMaybeWithKey settle totals
+    groups = foldColumnGroups Nothing (\_ _ -> True) (flip addAccum) emptyAccum residualGroup [] algebra
+    reduced = Map.fromList (foldResiduals keep [] groups)
+    keep pairs bp amount = maybe pairs (\p -> (bp,p) : pairs) (settle bp amount)
     settle bp amount
         | isErrorValue v && hasNonfiniteState amount = Just (original bp)
         | isZeroValue v = Nothing
@@ -2253,22 +2275,20 @@ projectedNetState bs (Blocks parts)
 projectedNetState bs (Small origin terms)
     | any (C.supplementaryQuery . base) bs = representativeProjection bs $
         shortMapWith mergeSides singletonSides origin terms
-projectedNetState bs (Blocks parts) = finishProjected $
-    foldParts (C.foldSelected patterns (flip addAccum) emptyAccum group) short loose Map.empty parts
+projectedNetState bs (Blocks parts) = foldResiduals addMagnitude emptyAccum $
+    foldParts (C.foldSelected patterns (flip addAccum) emptyAccum residualGroup) short loose [] parts
   where
     patterns = [(hat b, base b) | b <- bs]
-    group acc h bp amount = Map.insertWith mergeAccum bp
-        (if h == Hat then negateAccum amount else amount) acc
-    entry acc h bp v = insertResidual acc bp h v
+    entry acc h bp v = residualGroup acc h bp (addAccum v emptyAccum)
     short = V.foldl' (\a (C.Term v b) -> if any (\q -> matchesShort q b) bs
                     then entry a (hat b) (base b) v else a)
     loose acc (IndexedPairs m ~idx) = Map.foldlWithKey' combine acc $
         L.foldl' (\a q -> Map.unionWith pairUnion a $
             if haveWildcard (base q) then projWildMap q m idx else projExactMap q m) Map.empty bs
-    combine a bp p = Map.insertWith mergeAccum bp (netPairState p) a
-projectedNetState bs (Small _ terms) = finishProjected $
+    combine a bp p = (bp,netPairState p) : a
+projectedNetState bs (Small _ terms) = foldResiduals addMagnitude emptyAccum $
     V.foldl' (\a (C.Term v b) -> if any (\q -> matchesShort q b) bs
-                    then insertResidual a (base b) (hat b) v else a) Map.empty terms
+                    then residualGroup a (hat b) (base b) (addAccum v emptyAccum) else a) [] terms
 -- Index field bound lazily (@~@); a concrete base uses 'projExactMap' (a plain
 -- 'Map.lookup') and never forces the component index. See 'projExactMap'.
 projectedNetState [b] (AsMap m ~idx) =
@@ -2321,17 +2341,49 @@ matchesShort q b
     entry = base b
     concrete = [(i,k) | (i,k@(ElementKey x)) <- zip [0..] (toElementKeys query), not (haveWildcard x)]
 
-insertResidual :: (Eq bp, Hashable bp, HatVal n)
-               => Map.HashMap bp (Accum n) -> bp -> Hat -> n -> Map.HashMap bp (Accum n)
-insertResidual acc bp side v = Map.insertWith mergeAccum bp signed acc
-  where
-    amount = addAccum v emptyAccum
-    signed | side == Hat = negateAccum amount
-           | otherwise = amount
+{-# INLINE residualGroup #-}
+residualGroup :: HatVal n => [(bp, Accum n)] -> Hat -> bp -> Accum n -> [(bp, Accum n)]
+residualGroup groups side bp amount = (bp, signed) : groups
+  where signed = if side == Hat then negateAccum amount else amount
 
-finishProjected :: HatVal n => Map.HashMap bp (Accum n) -> Accum n
-finishProjected = Map.foldl' (\a state -> mergeAccum a $
-    if signAccum state == Just LT then negateAccum state else state) emptyAccum
+data ResidualSlot k v = Vacant | Occupied !k !v
+
+-- A single matching base needs only its exact sum. For multiple bases,
+-- accumulate in private mutable slots and resolve hash collisions by equality.
+{-# INLINABLE foldResiduals #-}
+foldResiduals :: (Eq k, Hashable k, HatVal n)
+              => (a -> k -> Accum n -> a) -> a -> [(k,Accum n)] -> a
+foldResiduals emit start [] = start
+foldResiduals emit start ((k,s):rest)
+    | all ((== k) . fst) rest = emit start k (L.foldl' (\z (_,v) -> mergeAccum z v) s rest)
+    | otherwise = runST $ do
+        -- At most one new slot per remaining group; one empty slot always remains.
+        let n = length rest
+            slots = n + n `quot` 2 + 2
+        cells <- MV.replicate slots Vacant
+        let insert key amount = probe (hash key `mod` slots)
+              where
+                probe i = do
+                    slot <- MV.read cells i
+                    case slot of
+                        Vacant -> MV.write cells i $! Occupied key amount
+                        Occupied old total
+                            | old == key -> MV.write cells i $! Occupied old (mergeAccum total amount)
+                            | otherwise -> probe (if i+1 == slots then 0 else i+1)
+            visit i !z
+                | i == slots = pure z
+                | otherwise = do
+                    slot <- MV.read cells i
+                    case slot of
+                        Vacant -> visit (i+1) z
+                        Occupied key amount -> visit (i+1) (emit z key amount)
+        insert k s
+        mapM_ (uncurry insert) rest
+        visit 0 start
+
+{-# INLINE addMagnitude #-}
+addMagnitude :: HatVal n => Accum n -> k -> Accum n -> Accum n
+addMagnitude z _ s = mergeAccum z (if signAccum s == Just LT then negateAccum s else s)
 
 {-# INLINE foldProjectedNorm #-}
 -- | Complexity: O(k), where k is the number of projected base keys.

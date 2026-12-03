@@ -568,6 +568,8 @@ checkDirectReads = do
         [(Sales, wildcard, wildcard, Yen) .-> target |% Relabel])
     check "direct left batch stores all six postings" (6, 6) (columnarCounts left)
     check "direct right batch stores all four postings" (4, 4) (columnarCounts right)
+    check "direct map reference is a thirteen-posting Liner" (True, (0, 13))
+        (case reference of { I.Liner {} -> True; _ -> False }, columnarCounts reference)
     check "direct map part stores three unpacked postings" (0, 3) (columnarCounts loose)
     check "direct mixed ledger retains both batches and map part" (10, 13)
         (columnarCounts mixed)

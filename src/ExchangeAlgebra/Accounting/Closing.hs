@@ -132,6 +132,8 @@ module ExchangeAlgebra.Accounting.Closing ( ClosingSide(..)
 import Data.Binary (Binary(..))
 import qualified Data.Foldable as Foldable
 import Data.Hashable (Hashable)
+import Data.List (sortBy)
+import Data.Ord (comparing)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (mapMaybe)
@@ -274,15 +276,19 @@ deriving instance (Show v, Show b, Show (TitleOf b)) => Show (ClosingError v b)
 -- the exact net of @x .+ c@ is zero, where @Right c = closingEntries x@;
 -- the entries of @c@ have equal exact debit and credit sums; and
 -- @closingEntries (x .+ c)@ returns @Right z@ with @isZero z@.
--- Balance collection takes O(s + b log(b + 1)) for s postings and b distinct
--- base parts, including the ordering of keys with equal hashes.
+-- For a map, collecting balances takes O(s + b log(b + 1)) for s postings
+-- and b distinct base parts. The columnar path sorts g local side summaries
+-- in O(g log(g + 1)) after grouping the postings by dictionary code.
 {-# INLINABLE closingEntries #-}
 closingEntries :: forall v b. (HatVal v, ExBaseClass b)
                => Alg v b -> Either (ClosingError v b) (Alg v b)
 closingEntries ledger = case closingTargetViolation target of
     Just violation -> Left (InvalidClosingTarget target violation)
     Nothing -> either (Left . ClosingTransferError) Right
-        (Map.foldlWithKey' close (Right Zero) balances)
+        (case ledger of
+            Core.Blocks _ -> closeGroups Zero ordered
+            Core.Small _ _ -> closeGroups Zero ordered
+            _ -> Map.foldlWithKey' close (Right Zero) balances)
   where
     target :: TitleOf b
     target = closingTarget
@@ -292,23 +298,29 @@ closingEntries ledger = case closingTargetViolation target of
         value :@ source
             | isZeroValue value -> Map.empty
             | otherwise         -> insertSide (summarize source (Just value)) Map.empty
-        Core.Blocks _ -> columns
-        Core.Small _ _ -> columns
         _ -> Core.foldPairs collectPair Map.empty ledger
 
-    columns = Core.foldColumnGroups Nothing eligible addValue (False, False, emptyAccum)
-        insertGroup Map.empty ledger
-    eligible :: Hat -> BasePart b -> Bool
-    eligible side key = case closingSide (getAccountTitle (merge side key :: b)) of
-        Just _ -> True
-        Nothing -> False
-    insertGroup table _ _ (False, _, _) = table
-    insertGroup table side key (True, invalid, amount) =
-        case (hat source, closingSide (getAccountTitle source)) of
-            (Hat, Just _) -> Map.insertWith addTotals (toNot source) (invalid, amount, emptyAccum) table
-            (Not, Just _) -> Map.insertWith addTotals source (invalid, emptyAccum, amount) table
-            _ -> table
-      where source = merge side key
+    -- Stable sorting the prepended groups retains the last inserted key as
+    -- the representative, including for equal keys with distinct labels.
+    ordered = sortBy (comparing fst) $
+        Core.foldPreparedGroups prepare addValue (False, False, emptyAccum) insertGroup [] ledger
+    prepare :: Hat -> BasePart b -> Maybe (Hat,b)
+    prepare side key =
+        let source = merge side key in case (hat source, closingSide (getAccountTitle source)) of
+            (Hat, Just _) -> Just (Hat, toNot source)
+            (Not, Just _) -> Just (Not, source)
+            _ -> Nothing
+    insertGroup acc _ (False, _, _) = acc
+    insertGroup acc (side,key) (True,invalid,total)
+        | side == Hat = (key,(invalid,total,emptyAccum)) : acc
+        | otherwise = (key,(invalid,emptyAccum,total)) : acc
+    closeGroups entries [] = Right entries
+    closeGroups entries ((key,total):rest) = run total rest
+      where
+        run !s ((k,t):ts) | compare k key == EQ = run (addTotals s t) ts
+        run s ts = do
+            next <- close (Right entries) key s
+            closeGroups next ts
 
     collectPair table key pair = case (hats, nots) of
         (Just (h, hs), Just (n, ns)) | h == n ->

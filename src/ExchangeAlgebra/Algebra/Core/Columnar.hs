@@ -16,7 +16,7 @@ module ExchangeAlgebra.Algebra.Core.Columnar
     , Rows(..)
     , buildBatch
     , foldBatch
-    , foldGroups
+    , foldPreparedGroups
     , supplementaryQuery
     , hasSupplementaryCoordinates
     , foldSelected
@@ -157,7 +157,7 @@ groupOrder n digits = runST $ do
         sortByCode src dst (Codes width code : more) = do
             ends <- UM.replicate width (0 :: Int)
             let count i | i == n = pure ()
-                        | otherwise = UM.modify ends (+1) (code i) >> count (i + 1)
+                        | otherwise = UM.modify ends (+1) (digit code i) >> count (i + 1)
                 offsets i !end | i == width = pure ()
                                | otherwise = do
                                    k <- UM.read ends i
@@ -166,7 +166,7 @@ groupOrder n digits = runST $ do
                 copy i | i == n = pure ()
                        | otherwise = do
                            row <- UM.read src i
-                           let k = code row
+                           let k = digit code row
                            at <- UM.read ends k
                            UM.write dst at row
                            UM.write ends k (at + 1)
@@ -179,10 +179,10 @@ groupOrder n digits = runST $ do
 
 -- | Group a position by its dictionary labels. For sparse shared dictionaries
 -- the tuple-key fallback bounds scratch space by the number of local rows.
-{-# INLINABLE foldGroups #-}
-foldGroups :: Element bp => Maybe [bp] -> (Hat -> bp -> Bool) -> (s -> v -> s) -> s
-           -> (a -> Hat -> bp -> s -> a) -> a -> Batch v bp -> a
-foldGroups patterns accepts add zero emit start (Batch _ _ tables) = V.foldl' table start tables
+{-# INLINE foldPreparedGroups #-}
+foldPreparedGroups :: Element bp => Maybe [bp] -> (Hat -> bp -> Maybe k) -> (s -> v -> s) -> s
+                   -> (a -> k -> s -> a) -> a -> Batch v bp -> a
+foldPreparedGroups patterns prepare add zero emit start (Batch _ _ tables) = V.foldl' table start tables
   where
     table a Unused = a
     table a (Shaped _ n positions) = V.foldl' (position n) a positions
@@ -194,58 +194,79 @@ foldGroups patterns accepts add zero emit start (Batch _ _ tables) = V.foldl' ta
         groups a side n base axes at (const True)
     groups a side n base axes at keep
         | Just [] <- viable = a
-        | not (anyRow 0) = a
         | otherwise = case digits of
-            [] -> finish a 0 (rangeFold (\z i -> if keep i then add z (at i) else z) zero n)
+            [] -> fixed 0
+              where
+                fixed i | i == n = a
+                        | not (keep i) = fixed (i+1)
+                        | otherwise = case target i of
+                            Nothing -> a
+                            Just k -> emit a k (rangeFold amount zero n)
             [Codes width code] | dense width -> runST $ do
-                buckets <- MV.replicate width Nothing
+                -- Keep the numeric state in its own array. A rejected key has
+                -- a negative marker, so subsequent rows skip its value.
+                firstRows <- UM.replicate width (-1 :: Int)
+                keys <- MV.new width
+                sums <- MV.new width
                 let gather i
                         | i == n = pure ()
                         | otherwise = do
                             when (keep i) $ do
-                                let k = code i
-                                old <- MV.read buckets k
-                                MV.write buckets k (update i old)
+                                let k = digit code i
+                                first <- UM.read firstRows k
+                                case first of
+                                    -1 -> case target i of
+                                        Nothing -> UM.write firstRows k (-2)
+                                        Just key -> do
+                                            UM.write firstRows k i
+                                            MV.write keys k key
+                                            MV.write sums k (add zero (at i))
+                                    -2 -> pure ()
+                                    _ -> MV.modify sums (\old -> add old (at i)) k
                             gather (i + 1)
                     flush k !z
                         | k == width = pure z
                         | otherwise = do
-                            entry <- MV.read buckets k
-                            flush (k + 1) $ case entry of
-                                Just (first,s) -> finish z first s
-                                Nothing -> z
+                            first <- UM.read firstRows k
+                            if first < 0 then flush (k + 1) z else do
+                                key <- MV.read keys k
+                                total <- MV.read sums k
+                                flush (k + 1) (emit z key total)
                 gather 0
                 flush 0 a
             [Codes w x, Codes u y] | dense w && dense u ->
-                runs (\i j -> x i == x j && y i == y j) (groupOrder n digits)
+                runs (\i j -> digit x i == digit x j && digit y i == digit y j) (groupOrder n digits)
             _ | all (\(Codes width _) -> dense width) digits ->
-                    runs (\i j -> all (\(Codes _ code) -> code i == code j) digits) (groupOrder n digits)
+                    runs (\i j -> all (\(Codes _ code) -> digit code i == digit code j) digits) (groupOrder n digits)
               | otherwise -> H.foldl' (\z (first,s) -> finish z first s) a $
-                    rangeFold (\m i -> if keep i then H.alter (update i) [code i | Codes _ code <- digits] m else m) H.empty n
+                    rangeFold (\m i -> if keep i then H.alter (update i) [digit code i | Codes _ code <- digits] m else m) H.empty n
       where
         viable = Prelude.filter (compatible axes) <$> patterns
         digits = axisDigits axes
-        valid i = accepts side (base i)
-        -- The account accessor can depend on any component or on the side.
-        -- Inspect actual bases before skipping an entire position.
-        anyRow i = i < n && ((keep i && valid i) || anyRow (i + 1))
+        target i = let key = base i in
+            if maybe True (any (\q -> matchesQuery q key)) viable then prepare side key else Nothing
+        amount z i | keep i = add z (at i)
+                   | otherwise = z
         dense width = toInteger width <= max 1024 (4 * toInteger n)
-        runs equal order = go 1 first (amount zero first) a
+        runs equal order = nextGroup 0 a
           where
-            first = order U.! 0
-            amount z i | keep i = add z (at i)
-                       | otherwise = z
-            go i basis !s !z
-                | i == n = finish z basis s
-                | equal basis next = go (i + 1) basis (amount s next) z
-                | otherwise = go (i + 1) next (amount zero next) (finish z basis s)
-              where next = order U.! i
+            nextGroup j !z
+                | j == n = z
+                | not (keep first) = nextGroup (j+1) z
+                | otherwise = case target first of
+                    Nothing -> skip (j+1)
+                    Just key -> gather key (j+1) (add zero (at first))
+              where
+                first = order U.! j
+                skip i | i == n || not (equal first (order U.! i)) = nextGroup i z
+                       | otherwise = skip (i+1)
+                gather key i !total
+                    | i == n || not (equal first row) = nextGroup i (emit z key total)
+                    | otherwise = gather key (i+1) (amount total row)
+                  where row = order U.! i
         update i Nothing = let !s = add zero (at i) in Just (i, s)
         update i (Just (first,s)) = let !next = add s (at i) in Just (first,next)
-        finish z first s
-            | valid first && maybe True (any (\q -> matchesQuery q key)) viable = emit z side key s
-            | otherwise = z
-          where key = base first
+        finish z first s = maybe z (\key -> emit z key s) (target first)
 
 -- | Select rows using the first constrained varying column. Check the full
 -- pattern on candidates; union row offsets for overlapping patterns.
@@ -298,7 +319,7 @@ foldSelected queries add zero step start (Batch _ _ tables) = V.foldl' table sta
         accumulate Nothing i = let !s = add zero (at i) in Just (i,s)
         accumulate (Just (first,s)) i = let !s' = add s (at i) in Just (first,s')
         group m i = H.alter (\old -> accumulate old i)
-            [code i | Codes _ code <- axisDigits axes] m
+            [digit code i | Codes _ code <- axisDigits axes] m
         emit z (first,s) = step z side (base first) s
         emitOne = emit a
         finish = H.foldl' emit a
@@ -365,7 +386,13 @@ type Freeze s a = ST s (Column a)
 
 -- | Grouping uses integer labels local to one column. The boxed, high-cardinality
 -- representation derives these only if a consumer needs groups.
-data Codes = Codes !Int !(ReadAt Int)
+data Digits = NarrowCodes !(U.Vector Word32) | WideCodes !(U.Vector Int)
+data Codes = Codes !Int !Digits
+
+{-# INLINE digit #-}
+digit :: Digits -> Int -> Int
+digit (NarrowCodes xs) i = fromIntegral (xs U.! i)
+digit (WideCodes xs) i = xs U.! i
 data Column a = Fixed !a | Varying !(ReadAt a) Codes (H.HashMap a Candidates)
 data Candidates = Narrow !(U.Vector Word32) | Wide !(U.Vector Int) | Several [Candidates]
 
@@ -416,7 +443,7 @@ boxedColumn xs = varying n (xs V.!) codes
                     writeSTRef seen (index', next')
                     pure next
         (_, width) <- readSTRef seen
-        pure (Codes width (labels U.!))
+        pure (Codes width (WideCodes labels))
 
 rangeFold :: (a -> Int -> a) -> a -> Int -> a
 {-# INLINE rangeFold #-}
@@ -453,10 +480,9 @@ dictionary pools values = readSTRef pools >>= choose
         ids <- U.generateM count (intern . (values V.!))
         (_, size, _) <- readSTRef index
         -- Freeze the code vector once, including when several positions reuse it.
-        let !codeAt = if toInteger size <= toInteger (maxBound :: Word32)
-                then let !short = U.map fromIntegral ids :: U.Vector Word32
-                     in \i -> fromIntegral (short U.! i)
-                else (ids U.!)
+        let !encoded = if toInteger size <= toInteger (maxBound :: Word32)
+                then NarrowCodes (U.map fromIntegral ids)
+                else WideCodes ids
         pure $ do
             existing <- readSTRef frozen
             forward <- case existing of
@@ -466,7 +492,7 @@ dictionary pools values = readSTRef pools >>= choose
                     let !v = V.fromList (reverse rev)
                     writeSTRef frozen (Just v)
                     pure v
-            pure (varying count (\i -> forward V.! codeAt i) (Codes (V.length forward) codeAt))
+            pure (varying count (\i -> forward V.! digit encoded i) (Codes (V.length forward) encoded))
 
 -- | A candidate for reuse across positions within the current template.
 data Previous s where
@@ -668,9 +694,25 @@ newColumn same = do
             ArrayColumn buffer -> Right <$> V.freeze (MV.take n buffer)
     pure (put, freeze)
 
+-- Assemble tuple readers once, so reading a row supplies its fields in a
+-- single call instead of allocating a partial application for every field.
+data RowReader a where
+    Plain :: ReadAt a -> RowReader a
+    Apply :: RowReader (a -> b) -> ReadAt a -> RowReader b
+
+rowReader :: RowReader a -> ReadAt a
+rowReader (Plain at) = at
+rowReader (Apply (Apply (Apply (Apply f a) b) c) d) =
+    let at = rowReader f in \i -> at i (a i) (b i) (c i) (d i)
+rowReader (Apply (Apply (Apply f a) b) c) =
+    let at = rowReader f in \i -> at i (a i) (b i) (c i)
+rowReader (Apply (Apply f a) b) =
+    let at = rowReader f in \i -> at i (a i) (b i)
+rowReader (Apply f a) = let at = rowReader f in \i -> at i (a i)
+
 -- | Project a basis directly into its component columns while its row is live.
 basisWriter :: STRef s [Pool s] -> STRef s [Previous s] -> Layout bp r
-            -> ST s (WriteAt s bp, Int -> ST s (ST s (ReadAt r, [Axis bp])))
+            -> ST s (WriteAt s bp, Int -> ST s (ST s (RowReader r, [Axis bp])))
 basisWriter pools previous Opaque = do
     (put, finish) <- newColumn sameElement
     let end n = do
@@ -678,9 +720,9 @@ basisWriter pools previous Opaque = do
             resolve <- either (pure . pure . Fixed) (elementColumn pools previous) raw
             pure $ do
                 column <- resolve
-                pure (readColumn column, [wholeAxis column])
+                pure (Plain (readColumn column), [wholeAxis column])
     pure (put, end)
-basisWriter _ _ (Constant result) = pure (\_ _ -> pure (), \_ -> pure (pure (const result, [])))
+basisWriter _ _ (Constant result) = pure (\_ _ -> pure (), \_ -> pure (pure (Plain (const result), [])))
 basisWriter pools previous (fn :$ project) = do
     (putLeft, endLeft) <- basisWriter pools previous fn
     (putRight, endRight) <- newColumn sameElement
@@ -692,7 +734,7 @@ basisWriter pools previous (fn :$ project) = do
             pure $ do
                 (f, axes) <- left
                 x <- right
-                pure ((\i -> f i (readColumn x i)), Axis project x : axes)
+                pure (Apply f (readColumn x), Axis project x : axes)
     pure (put, end)
 
 -- | Each table writes incoming rows and registers its columns in the shared pools.
@@ -724,7 +766,7 @@ shapedWriter origin layout pools first = do
                                     pure reader
                     pure $ do
                         (bp, axes) <- basis
-                        pure (Position side bp axes amount)
+                        pure (Position side (rowReader bp) axes amount)
             pure (put, end)
     columns <- V.mapM position first
     let put i _ terms = V.imapM_ (\k (write, _) -> write i (terms V.! k)) columns
