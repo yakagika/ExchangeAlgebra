@@ -239,6 +239,7 @@ tests:
     - Algebra.ProjWildcardSpec
     - Algebra.QueryIndexSpec
     - Algebra.QueryOracleSpec
+    - Algebra.RepresentationLawSpec
     - Golden.WriteRows
     - Golden.ReadoutBaseline
     - Golden.WireFormat

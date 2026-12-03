@@ -13,6 +13,7 @@ import qualified Transfer.BalanceSpec as TransferBalanceSpec
 import qualified Algebra.ProjWildcardSpec as ProjWildcardSpec
 import qualified Algebra.QueryIndexSpec as QueryIndexSpec
 import qualified Algebra.QueryOracleSpec as QueryOracleSpec
+import qualified Algebra.RepresentationLawSpec as RepresentationLawSpec
 import qualified Posting.PostingSpec as PostingSpec
 import qualified Posting.SettleSpec as SettleSpec
 import qualified Journal.CarrySpec as CarrySpec
@@ -43,6 +44,7 @@ main :: IO ()
 main = do
     ColumnarProbeSpec.runTests
     QueryOracleSpec.runTests
+    RepresentationLawSpec.runTests
     ExactReadoutSpec.runTests
     AccumSpec.runTests
     MoneyParseSpec.runTests
