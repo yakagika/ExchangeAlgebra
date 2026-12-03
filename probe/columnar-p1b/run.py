@@ -4,12 +4,14 @@ import argparse
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import fcntl
 from hashlib import file_digest
 import json
 import os
 from pathlib import Path
 import shlex
 import signal
+import stat
 import subprocess
 import time
 
@@ -79,12 +81,60 @@ def pause(deadline, interval, error):
         raise TimeoutError(error)
 
 
+def remove_stale_lock(lock):
+    try:
+        lock_fd = os.open(lock, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        return None
+    try:
+        # Serialize cleaners on this directory inode, even if the path is reused.
+        fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if os.listdir(lock_fd) != ["owner"]:
+            return None
+        owner_fd = os.open("owner", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=lock_fd)
+        with os.fdopen(owner_fd, "rb") as owner:
+            original = os.fstat(owner_fd)
+            if not stat.S_ISREG(original.st_mode):
+                return None
+            contents = owner.read(4097)
+            fields = [field[4:] for field in contents.split() if field.startswith(b"pid=")]
+            if len(contents) > 4096 or len(fields) != 1 or not fields[0].isdigit():
+                return None
+            pid_text = fields[0].lstrip(b"0")
+            if not 1 <= len(pid_text) <= 10:
+                return None
+            pid = int(pid_text)
+            if pid > 2**31 - 1:
+                return None
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                pass
+            else:
+                return None
+            current = os.stat("owner", dir_fd=lock_fd, follow_symlinks=False)
+            if (not os.path.samestat(original, current)
+                    or original.st_ctime_ns != current.st_ctime_ns
+                    or not os.path.samestat(os.fstat(lock_fd), lock.lstat())):
+                return None
+            os.unlink("owner", dir_fd=lock_fd)
+        if not os.path.samestat(os.fstat(lock_fd), lock.lstat()):
+            return None
+        lock.rmdir()
+    except OSError:
+        return None
+    finally:
+        os.close(lock_fd)
+    return pid
+
+
 @contextmanager
-def measurement_lock(deadline):
+def measurement_lock(deadline, recovery_log):
     lock = Path.home() / ".ea-measure.lock"
     owner = lock / "owner"
     locked = False
     acquired_by = min(deadline, time.monotonic() + LOCK_LIMIT)
+    wait_error = f"lock wait limit reached for {lock}"
     try:
         while not locked:
             previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
@@ -92,12 +142,24 @@ def measurement_lock(deadline):
                 lock.mkdir()
                 locked = True
             except FileExistsError:
-                pass
+                stale_pid = remove_stale_lock(lock)
+                if stale_pid is not None:
+                    recovered_at = datetime.now(timezone.utc).isoformat()
+                    message = f"{recovered_at} removed stale measurement lock {lock} (pid={stale_pid})"
+                    print(message, flush=True)
+                    with recovery_log.open("a", encoding="utf-8") as log:
+                        print(message, file=log)
+                    if time.monotonic() >= acquired_by:
+                        raise TimeoutError(wait_error)
+                    continue
             finally:
                 signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
             if not locked:
+                WAIT_DIR.mkdir(exist_ok=True)
+                WAIT_MARK.write_text(f"session=columnar-p1b pid={os.getpid()}\n")
                 print(f"waiting for {lock}", flush=True)
-                pause(acquired_by, 60, f"lock wait limit reached for {lock}")
+                pause(acquired_by, 60, wait_error)
+        WAIT_MARK.unlink(missing_ok=True)
         started = datetime.now(timezone.utc).isoformat()
         owner.write_text(f"session=columnar-p1b start={started} pid={os.getpid()}\n")
         yield
@@ -109,6 +171,34 @@ def measurement_lock(deadline):
                 lock.rmdir()
             finally:
                 signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
+        WAIT_MARK.unlink(missing_ok=True)
+        if locked and others_waiting():
+            print("another session is waiting; yielding the lock for 90 s", flush=True)
+            time.sleep(90)
+
+
+WAIT_DIR = Path.home() / ".ea-measure.wait"
+WAIT_MARK = WAIT_DIR / "columnar-p1b"
+
+
+def others_waiting():
+    """Report whether another session with a live process waits for the lock."""
+    if not WAIT_DIR.is_dir():
+        return False
+    for mark in WAIT_DIR.iterdir():
+        if mark.name == "columnar-p1b":
+            continue
+        text = mark.read_text(errors="replace")
+        pid = next((field[4:] for field in text.split() if field.startswith("pid=")), "")
+        if pid.isdigit():
+            try:
+                os.kill(int(pid), 0)
+            except ProcessLookupError:
+                continue
+            except PermissionError:
+                pass
+            return True
+    return False
 
 
 def wait_for_load(deadline):
@@ -231,7 +321,7 @@ def run_all(jobs, logs, first_commands):
         if complete(stem, read_metadata(stem), command, checksum):
             print(f"{stem.name}: cached")
             continue
-        with measurement_lock(deadline):
+        with measurement_lock(deadline, logs / "lock-recovery.log"):
             if complete(stem, read_metadata(stem), command, checksum):
                 continue
             ratio = first_sample_ratio(logs, case, variant, first_commands, checksums) if rep > 1 else 0

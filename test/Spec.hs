@@ -13,13 +13,11 @@ import qualified Transfer.BalanceSpec as TransferBalanceSpec
 import qualified Algebra.ProjWildcardSpec as ProjWildcardSpec
 import qualified Algebra.QueryIndexSpec as QueryIndexSpec
 import qualified Algebra.QueryOracleSpec as QueryOracleSpec
-import qualified Algebra.RepresentationLawSpec as RepresentationLawSpec
 import qualified Posting.PostingSpec as PostingSpec
 import qualified Posting.SettleSpec as SettleSpec
 import qualified Journal.CarrySpec as CarrySpec
 import qualified Journal.SideTotalsSpec as SideTotalsSpec
 import qualified Golden.WireFormat as WireFormat
-import qualified Algebra.ColumnarProbeSpec as ColumnarProbeSpec
 import qualified Algebra.CoreSpec as CoreSpec
 import qualified Algebra.PairSpec as PairSpec
 import qualified Journal.JournalSpec as JournalSpec
@@ -42,9 +40,7 @@ import qualified Simulation.OptimizeSpec as OptimizeSpec
 
 main :: IO ()
 main = do
-    ColumnarProbeSpec.runTests
     QueryOracleSpec.runTests
-    RepresentationLawSpec.runTests
     ExactReadoutSpec.runTests
     AccumSpec.runTests
     MoneyParseSpec.runTests

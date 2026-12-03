@@ -23,9 +23,11 @@ import ExchangeAlgebra.Algebra (Alg, BaseClass, CountUnit(..), Element(..), Elem
                                 HasElementKeys(..), Hashable(..), Hat(..), HatBase(..),
                                 HatBaseClass, HatVal, (.@), (.+))
 import qualified ExchangeAlgebra.Algebra as EA
+import ExchangeAlgebra.Algebra.Core.Representation (columnarCounts)
 import qualified ExchangeAlgebra.Algebra.Internal as I
 import ExchangeAlgebra.Algebra.Value (MoneyDecimal, moneyDecimalFromText)
 import qualified ExchangeAlgebra.Journal as EJ
+import ExchangeAlgebra.Journal.Core.Representation (columnarJournalCounts)
 import GHC.Generics (Generic)
 import Support (assertEqual)
 import System.Exit (exitFailure)
@@ -114,10 +116,7 @@ check :: (Eq a, Show a) => String -> a -> a -> IO ()
 check = assertEqual . labelled
 
 storesBlock :: Ledger -> Bool
-storesBlock I.Zero = False
-storesBlock (I.Single _ _) = False
-storesBlock (I.Liner _ _) = False
-storesBlock ledger = not (null (foldPostings ledger))
+storesBlock = (> 0) . fst . columnarCounts
 
 checkRepresentation :: String -> Ledger -> Ledger -> IO ()
 checkRepresentation name expected actual = do
@@ -198,7 +197,11 @@ rightRows =
 checkConstruction :: IO ()
 checkConstruction = do
     check "distinct bases collide" True (first /= second && hash first == hash second)
+    check "checked two-term row has no packed postings" False
+        (storesBlock (row [posting 1 Not Cash 1, posting 2 Hat Cash 2]))
     check "regular sigma retains a block" True (storesBlock regular)
+    check "sigmaOn packs all postings for the note" (32, 32)
+        (columnarJournalCounts (EJ.sigmaOn note regularRows row))
     check "regular sigma visits 32 postings" 32 (length (foldPostings regular))
     check "sigmaOn omits the note of a zero result" True $
         HashMap.null (EJ.toMap (EJ.sigmaOn note [[posting 0 Not Cash 1]] row))
@@ -303,6 +306,35 @@ checkCollisionRepresentatives = do
         _ -> error "expected a multi-base representation in the collision fixture"
     visit keys (_, Tagged key name, _, _) _ = (key, name) : keys
 
+checkLinerRows :: IO ()
+checkLinerRows = do
+    check "Liner rows each contain three colliding bases" True $
+        all (\keys -> length keys == 3 && length (List.nub (map hash keys)) == 1) bucketOrders
+    check "Liner rows have different collision orders" True $
+        length (List.nub bucketOrders) == length rows
+    check "Liner rows retain packed postings" True (storesBlock actual)
+    check "Liner rows toList" (listPostings expected) (listPostings actual)
+    check "Liner rows foldEntries per base and side"
+        (grouped (foldPostings expected)) (grouped (foldPostings actual))
+    check "Liner rows Binary.encode" (Binary.encode expected) (Binary.encode actual)
+    check "Liner rows show" (show expected) (show actual)
+  where
+    rows =
+        [ [posting 1 Not Cash 1, posting 2 Hat Cash 2, posting 3 Not Cash 3
+          , posting 4 Not Cash 1, posting 5 Hat Cash 2]
+        , [posting 6 Not Cash 3, posting 7 Not Cash 1, posting 8 Hat Cash 2
+          , posting 9 Not Cash 3, posting 10 Not Cash 1]
+        , [posting 11 Hat Cash 2, posting 12 Not Cash 3, posting 13 Not Cash 1
+          , posting 14 Hat Cash 2, posting 15 Not Cash 1]
+        ]
+    linerRows = zipWith makeRow ["first row", "second row", "third row"] rows
+    makeRow name = I.unionsMerge . map (uncurry (.@) . tag name)
+    tag name (value, side :< (account, Tagged key _, company, unit)) =
+        (value, side :< (account, Tagged key name, company, unit))
+    bucketOrders = [HashMap.keys entries | I.Liner entries _ <- linerRows]
+    expected = I.unionsMerge linerRows
+    actual = EA.sigma linerRows id
+
 checkTupleReconstruction :: IO ()
 checkTupleReconstruction = do
     check "Eq ignores a label that Show observes" True
@@ -391,13 +423,13 @@ checkCoverageOfInputs = do
                     collisions = not invalid && amount > 0 && basis /= other
                         && hash basis == hash other
                     labelledKey = not invalid && basis == other && show basis /= show other
-                    droppedZero = not invalid && amount == 0 && length observed == 1
+                    validZero = not invalid && amount == 0
                 pure $
                     cover 18 collisions "distinct bases with equal hashes"
                     $ cover 18 labelledKey "equal base with different label"
-                    $ cover 18 droppedZero "zero posting removed"
-                    $ cover 8 (invalid && rejected && amount == 0) "zero HatNot rejected"
-                    $ cover 8 (invalid && rejected && amount > 0) "positive HatNot rejected"
+                    $ cover 18 validZero "valid zero posting"
+                    $ cover 8 (invalid && amount == 0) "zero HatNot input"
+                    $ cover 8 (invalid && amount > 0) "positive HatNot input"
                     $ if invalid then property rejected else observed === expected
     unless (isSuccess result) $ do
         putStrLn ("[FAIL] " ++ labelled "input coverage")
@@ -424,9 +456,9 @@ checkCoverageOfResults = do
                     I.Single _ _ -> "Single"
                     _ -> "multiple postings"
                 count = length (foldPostings expected)
-            in cover 25 (kind == "Zero") "Zero"
-                $ cover 25 (kind == "Single") "Single"
-                $ cover 25 (kind == "multiple postings") "multiple postings"
+            in cover 25 (count == 0) "expected Zero"
+                $ cover 25 (count == 1) "expected Single"
+                $ cover 25 (count > 1) "expected multiple postings"
                 $ conjoin
                     [ grouped (foldPostings actual) === grouped (foldPostings expected)
                     , kind === case count of
@@ -439,13 +471,58 @@ checkCoverageOfResults = do
         exitFailure
     check "Zero, Single and multi-posting coverage" True (isSuccess result)
 
+genGenericRows :: Gen [[Posting]]
+genGenericRows = do
+    patterns <- shuffle [[Not, Not], [Not, Hat], [Hat, Not], [Hat, Hat], [Not], [Hat]]
+    let (templates, overflow) = splitAt 4 patterns
+    wide <- arbitrary
+    genericRows <- if wide
+        then do
+            width <- chooseInt (9, 16)
+            mapM (\n -> vectorOf n (elements [Hat, Not])) [width, width + 1]
+        else pure (take 1 overflow)
+    -- Revisit both classes of row after the generic table has been used.
+    let schedule = templates ++ genericRows ++ reverse templates ++ reverse genericRows
+    mapM genRow (zip [1 :: Int ..] schedule)
+  where
+    genRow (index, sides) = do
+        keys <- vectorOf (length sides) (chooseInt (1, 3))
+        offsets <- shuffle [1 .. length sides]
+        pure (zipWith3 (\offset side key -> posting (fromIntegral (100 * index + offset))
+            side Cash key) offsets sides keys)
+
+checkCoverageOfGenericRows :: IO ()
+checkCoverageOfGenericRows = do
+    result <- quickCheckWithResult stdArgs { maxSuccess = 200 } $
+        checkCoverage $ forAll genGenericRows $ \rows ->
+            let actual = EA.sigma rows row
+                expected = mapReference rows
+                shapes = map (map (EA.hat . snd)) rows
+                wideRow = any ((> 8) . length) shapes
+                smallTemplates = List.nub (filter ((<= 8) . length) shapes)
+            in cover 35 wideRow "row wider than eight postings"
+                $ cover 35 (length smallTemplates >= 5) "fifth distinct small template"
+                $ conjoin
+                    [ counterexample "packed postings" (storesBlock actual)
+                    , counterexample "toList" (listPostings actual === listPostings expected)
+                    , counterexample "foldEntries per base and side" $
+                        grouped (foldPostings actual) === grouped (foldPostings expected)
+                    , counterexample "Binary.encode" (Binary.encode actual === Binary.encode expected)
+                    ]
+    unless (isSuccess result) $ do
+        putStrLn ("[FAIL] " ++ labelled "generic row coverage")
+        exitFailure
+    check "wide row and fifth-template coverage" True (isSuccess result)
+
 runTests :: IO ()
 runTests = do
     checkConstruction
     checkCollisionRepresentatives
+    checkLinerRows
     checkTupleReconstruction
     checkFallback
     checkDecimalColumns
     checkHatNot
     checkCoverageOfInputs
     checkCoverageOfResults
+    checkCoverageOfGenericRows

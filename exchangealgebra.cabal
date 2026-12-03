@@ -258,6 +258,74 @@ library
       , Chart-cairo ==1.9.*
   else
 
+test-suite ExchangeAlgebra-columnar
+  type: exitcode-stdio-1.0
+  main-is: ColumnarMain.hs
+  other-modules:
+      Algebra.ColumnarProbeSpec
+      Algebra.RepresentationLawSpec
+      Support
+      ExchangeAlgebra.Accounting.Account
+      ExchangeAlgebra.Accounting.Account.Classification
+      ExchangeAlgebra.Accounting.Account.PostingPolicy
+      ExchangeAlgebra.Accounting.Account.Registry
+      ExchangeAlgebra.Accounting.Account.Spec
+      ExchangeAlgebra.Accounting.Account.Title
+      ExchangeAlgebra.Accounting.Account.Vocabulary
+      ExchangeAlgebra.Accounting.Adjustment
+      ExchangeAlgebra.Accounting.Catalog
+      ExchangeAlgebra.Accounting.Closing
+      ExchangeAlgebra.Accounting.Entries
+      ExchangeAlgebra.Accounting.Exchange
+      ExchangeAlgebra.Accounting.Transaction
+      ExchangeAlgebra.Accounting.Transfer
+      ExchangeAlgebra.Algebra
+      ExchangeAlgebra.Algebra.Base
+      ExchangeAlgebra.Algebra.Base.Representation
+      ExchangeAlgebra.Algebra.Core
+      ExchangeAlgebra.Algebra.Core.Columnar
+      ExchangeAlgebra.Algebra.Core.Representation
+      ExchangeAlgebra.Algebra.Element
+      ExchangeAlgebra.Algebra.Element.Representation
+      ExchangeAlgebra.Algebra.Internal
+      ExchangeAlgebra.Algebra.Transfer
+      ExchangeAlgebra.Algebra.Transfer.Representation
+      ExchangeAlgebra.Algebra.Value
+      ExchangeAlgebra.Algebra.Value.Accum
+      ExchangeAlgebra.Algebra.Value.Class
+      ExchangeAlgebra.Journal
+      ExchangeAlgebra.Journal.Core
+      ExchangeAlgebra.Journal.Core.Representation
+      ExchangeAlgebra.Simulate
+      ExchangeAlgebra.Simulate.Spill
+      ExchangeAlgebra.Simulation.Analysis
+      ExchangeAlgebra.Simulation.Array
+  hs-source-dirs:
+      test
+      src
+  ghc-options: -feager-blackholing
+  build-depends:
+      Decimal ==0.5.*
+    , QuickCheck >=2.14 && <3
+    , array >=0.5.5 && <0.6
+    , async ==2.2.*
+    , base >=4.19 && <5
+    , binary ==0.8.*
+    , bytestring >=0.11 && <0.13
+    , containers >=0.6 && <0.8
+    , deepseq >=1.4 && <1.6
+    , directory ==1.3.*
+    , hashable >=1.4 && <1.6
+    , parallel ==3.2.*
+    , random ==1.2.*
+    , scientific >=0.3.7 && <0.4
+    , text >=2.0 && <2.2
+    , time >=1.12 && <1.15
+    , unicode-show ==0.1.*
+    , unordered-containers >=0.2.19 && <0.3
+    , vector ==0.13.*
+  default-language: Haskell2010
+
 test-suite ExchangeAlgebra-doctest
   type: exitcode-stdio-1.0
   main-is: test/doctests.hs
@@ -336,7 +404,6 @@ test-suite ExchangeAlgebra-test
       Algebra.ExactReadoutSpec
       Algebra.AccumSpec
       Algebra.CoreSpec
-      Algebra.ColumnarProbeSpec
       Algebra.PairSpec
       Journal.JournalSpec
       Journal.NormalFormSpec
@@ -361,7 +428,6 @@ test-suite ExchangeAlgebra-test
       Algebra.ProjWildcardSpec
       Algebra.QueryIndexSpec
       Algebra.QueryOracleSpec
-      Algebra.RepresentationLawSpec
       Golden.WriteRows
       Golden.ReadoutBaseline
       Golden.WireFormat

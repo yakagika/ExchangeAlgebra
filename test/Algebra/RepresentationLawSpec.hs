@@ -73,6 +73,7 @@ import ExchangeAlgebra.Algebra
     , (.@)
     )
 import qualified ExchangeAlgebra.Algebra as EA
+import qualified ExchangeAlgebra.Algebra.Core.Representation as Repr
 import qualified ExchangeAlgebra.Algebra.Internal as Internal
 import qualified ExchangeAlgebra.Algebra.Transfer as AlgebraTransfer
 import ExchangeAlgebra.Algebra.Value ( MoneyDecimal(..)
@@ -231,7 +232,7 @@ reference expression = case expression of
 terms :: HatBaseClass b => Alg v b -> [(BasePart b, Hat, v)]
 terms Zero = []
 terms (v :@ b) = [(base b, hat b, v)]
-terms Internal.Liner { Internal._realg = entries } =
+terms (Repr.AsMap entries _) =
     concatMap readPair (HM.toList entries)
   where
     readPair (b, pair) = [(b, Hat, v) | v <- toList (Internal._hatSide pair)]
@@ -249,8 +250,8 @@ orderedTerms value display entries =
 -- | Obtain a map-backed version of any composite result.
 viaMap :: HatBaseClass b => Alg v b -> Alg v b
 viaMap x = case x of
-    Internal.Liner { Internal._realg = m } -> Internal.linerFromMap m
-    _                                     -> x
+    Repr.AsMap m _ -> Internal.linerFromMap m
+    _              -> x
 
 -- | Bases whose complete and side-free forms can be serialized.
 type WireBase b = (HatBaseClass b, Binary.Binary b, Binary.Binary (BasePart b))
@@ -262,7 +263,7 @@ shape x = (constructor, BinaryGet.runGet Binary.get (Binary.encode x))
     constructor = case x of
         Zero              -> 0
         _ :@ _            -> 1
-        Internal.Liner {} -> 2
+        Repr.AsMap _ _    -> 2
 
 -- | Observe the shape and the ordered terms for bases with a unique display.
 observe :: (HatVal v, Binary.Binary v, WireBase b)
@@ -520,7 +521,7 @@ genericL2 value queries x y = conjoin
     result = observe value
     pairValues (a, b) = (value a, value b)
     entries = M.toAscList . M.map result
-    folded = reverse . EA.foldEntries (\acc v b -> (value v, b, show b) : acc) []
+    folded = groupByHatBase . reverse . EA.foldEntries (\acc v b -> (b, (value v, show b)) : acc) []
     keep v = v > 2
     keepPosting (v :@ _) = keep v
     keepPosting _        = False
@@ -1193,6 +1194,10 @@ flatSales = EA.sigma ([beforeRows] ++ firstRows ++ secondRows ++ [afterRows]) sa
 foldedSales :: SaleLedger -> [(SimHatBase2, Double)]
 foldedSales = reverse . EA.foldEntries (\xs v b -> (b, v) : xs) []
 
+-- Keep encounter order within each full base, including its side.
+groupByHatBase :: Ord b => [(b, v)] -> M.Map b [v]
+groupByHatBase = M.map reverse . M.fromListWith (++) . map (\(b, v) -> (b, [v]))
+
 -- | Attach the full sales base to a hand-calculated side sequence.
 salesSide :: Hat -> [Double] -> [(SimHatBase2, Double)]
 salesSide side = map (\v -> (side :< accountPart Sales, v))
@@ -1202,14 +1207,14 @@ splitOrderLaw :: Property
 splitOrderLaw = conjoin
     [ counterexample "Pair sides" $ terms splitSales ===
         [(accountPart Sales, side, v) | (side :< _, v) <- forward]
-    , counterexample "foldEntries" $ foldedSales splitSales === forward
+    , counterexample "foldEntries" $ groupByHatBase (foldedSales splitSales) === groupByHatBase forward
     , counterexample "toList" $ map foldedSales (EA.toList splitSales) === map (: []) listed
     , counterexample "binary" $ Binary.encode splitSales === wire
     , counterexample "show" $ show splitSales === intercalate " .+ "
         [showValue v ++ ":@" ++ show b | (b, v) <- sorted]
     ]
   where
-    -- Pair and foldEntries visit Hat then Not, appending within each side.
+    -- The stored pair lists Hat first. Both traversals append within each side.
     forward = salesSide Hat [6, 1] ++ salesSide Not [4, 8, 2, 3]
     -- toList prepends each term, traversing Not before Hat.
     listed = salesSide Hat [1, 6] ++ salesSide Not [3, 2, 8, 4]
