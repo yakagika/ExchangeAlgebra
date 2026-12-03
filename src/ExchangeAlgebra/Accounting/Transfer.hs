@@ -370,7 +370,24 @@ transferEntriesWith rounding (TransferTable rows) ledger = do
             Just (source, failure) -> Left (InvalidPosting source failure)
             Nothing -> Right totals
           where
-            (invalid, totals) = Core.foldPairs collectPair (Map.empty, Map.empty) ledger
+            (invalid, totals) = case ledger of
+                Core.Blocks _ -> columns
+                Core.Small _ _ -> columns
+                _ -> Core.foldPairs collectPair (Map.empty, Map.empty) ledger
+            columns = Core.foldColumnGroups (Just [p | TransferRow p _ _ <- rows])
+                (\_ _ -> True) addSide (Nothing, False, emptyAccum) insertGroup (Map.empty, Map.empty) ledger
+            addSide old@(!err, _, !amount) v
+                | isZeroValue v = old
+                | Just e <- valueError v = (Just (maybe e (preferNonFinite e) err), True, amount)
+                | otherwise = let !next = addAccum v amount in (err, True, next)
+            insertGroup (!errors,!amounts) h bp (err,seen,total)
+                | Just e <- err = (Map.insertWith preferNonFinite source e errors, amounts)
+                | seen = (errors, addTotal source sides amounts)
+                | otherwise = (errors,amounts)
+              where
+                source = merge Not bp
+                sides | h == Hat = (total,emptyAccum)
+                      | otherwise = (emptyAccum,total)
 
     collectPair :: (Map.Map b ValueError, Map.Map b (Accum v, Accum v))
                 -> BasePart b
@@ -463,9 +480,9 @@ transferEntriesWith rounding (TransferTable rows) ledger = do
                             current)
                 Just values ->
                     let additions :: Alg v b
-                        additions = mconcat [ (value .@ revHat balanceBase)
-                                          .+ (value .@ destination)
-                                           | value <- values, value > zeroValue ]
+                        additions = mconcat
+                            [ Core.unions [value .@ revHat balanceBase, value .@ destination]
+                            | value <- values, value > zeroValue ]
                         next :: Map.Map b (Accum v, Accum v)
                         next = foldl' feed current values
                     in (unclassified, failures, entries .+ additions, next)

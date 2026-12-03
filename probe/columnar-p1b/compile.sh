@@ -3,8 +3,11 @@ set -euo pipefail
 
 probe=$(cd "$(dirname "$0")" && pwd)
 cd "$probe/../.."
-variant=${1:?Usage: compile.sh dev|boxed|unboxed [Model|FixedPriceIO|Adverse]}
-programs=(Model FixedPriceIO Adverse)
+variant=${1:?Usage: compile.sh dev|boxed|unboxed|boxed-counts|unboxed-counts [program]}
+case "$variant" in
+    boxed-counts|unboxed-counts) programs=(Model) ;;
+    *) programs=(Model FixedPriceIO Adverse ExactUpdate) ;;
+esac
 if [[ $# -gt 1 ]]; then
     programs=("$2")
 fi
@@ -32,6 +35,8 @@ case "$variant" in
         ;;
     boxed) defines=(-DCOLUMNAR) ;;
     unboxed) defines=(-DCOLUMNAR -DEA_UNBOXED_COLUMNS) ;;
+    boxed-counts) defines=(-DCOLUMNAR -DEA_COUNT_MATERIALIZE) ;;
+    unboxed-counts) defines=(-DCOLUMNAR -DEA_UNBOXED_COLUMNS -DEA_COUNT_MATERIALIZE) ;;
     *) printf '%s\n' "Unknown variant: $variant" >&2; exit 2 ;;
 esac
 
@@ -39,7 +44,7 @@ for program in "${programs[@]}"; do
     main=()
     case "$program" in
         Adverse) ;;
-        Model|FixedPriceIO) main=(-main-is "$program") ;;
+        Model|FixedPriceIO|ExactUpdate) main=(-main-is "$program") ;;
         *) printf '%s\n' "Unknown program: $program" >&2; exit 2 ;;
     esac
     log="$probe/build/logs/compile-$variant-$program.log"

@@ -24,6 +24,7 @@ module ExchangeAlgebra.Journal.Core.Representation ( Note(..)
                                                    , mkJournal
                                                    , (.|)
                                                    , toAlg
+                                                   , toAlgMapReference
                                                    , toMap
                                                    , fromMap
                                                    , fromList
@@ -594,7 +595,9 @@ instance (HatVal v, HatBaseClass b, Note n) => Redundant (Journal n) v b where
         -- A1 and A2 allow finite inputs to be added in note order, including
         -- notes present in both layers. A6 covers IEEE special values.
         total = Map.foldl' sumNote (Map.foldl' sumNote Nothing bs) delta
-        sumNote = EA.foldPairsWith Map.foldlWithKey' sumPair
+        sumNote previous a@(EA.Blocks _) = Just $! EA.normAccum (maybe emptyAccum id previous) a
+        sumNote previous a@(EA.Small _ _) = Just $! EA.normAccum (maybe emptyAccum id previous) a
+        sumNote previous a = EA.foldPairsWith Map.foldlWithKey' sumPair previous a
         -- foldPairsWith skips Zero and zero-valued singletons. Keep Nothing
         -- until the first pair so an empty ledger returns the literal zero.
         sumPair previous _ pair =
@@ -759,7 +762,11 @@ sigmaM xs f = mconcat <$> CM.forM xs f
 -- The cost includes the merges and sorting each run of equal-hash notes.
 toAlg :: (HatVal v, HatBaseClass b, Note n)
       => Journal n v b -> Alg v b
-toAlg = EA.mkAlgFromMap . EA.foldlHashMapByHash mergeNote Map.empty . materializeMap
+toAlg = EA.finishNotes . EA.foldlHashMapByHash (\acc _ -> EA.appendNote acc) EA.Zero . materializeMap
+
+-- | The map-only implementation used as the note-order oracle in the probe.
+toAlgMapReference :: (HatVal v, HatBaseClass b, Note n) => Journal n v b -> Alg v b
+toAlgMapReference = EA.mkAlgFromMap . EA.foldlHashMapByHash mergeNote Map.empty . materializeMap
   where
     mergeNote acc _ algebra = EA.mergeAlgMap acc algebra
 

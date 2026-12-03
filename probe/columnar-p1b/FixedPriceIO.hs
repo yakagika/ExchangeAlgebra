@@ -4,7 +4,7 @@
 {-# LANGUAGE MultiParamTypeClasses #-}
 {-# LANGUAGE TypeFamilies #-}
 
--- | Observation copy of examples/basic/fixedPriceIO.hs with a four-term run.
+-- | Four-term observation and timing copy of examples/basic/fixedPriceIO.hs.
 module FixedPriceIO (main) where
 
 -- ライブラリ内 module
@@ -25,6 +25,8 @@ import qualified Data.HashMap.Strict     as HM
 import qualified Data.Map.Strict         as M
 import qualified Data.List               as L
 import qualified Control.Monad           as CM
+import           Control.DeepSeq (force, rnf)
+import           Control.Exception (evaluate)
 import           Control.Monad
 import           Control.Monad.State
 import           Control.Monad.ST
@@ -33,7 +35,11 @@ import           Data.STRef
 import           System.Random
 import qualified Observe
 
+import GHC.Clock (getMonotonicTimeNSec)
+import GHC.Conc (getAllocationCounter)
+import System.Environment (getArgs)
 import System.Exit (die)
+import Text.Printf (printf)
 
 
 ------------------------------------------------------------------
@@ -395,8 +401,77 @@ observeTerm scenario world term = do
     Observe.observeAlg (location ++ "/carry") (EA.bar (algebra .+ closing))
     Observe.observeValue location "query" (zip3 companies stocks profits)
 
+data Mode = Observe | Time | Digest
+
+-- | Read all companies' stock and profit results for a term.
+readTerm :: World RealWorld -> Term -> IO [(Double, Double)]
+readTerm world term = do
+    stocks <- stToIO (mapM (getTermStock world term) companies)
+    profits <- stToIO (mapM (getTermGrossProfit world term) companies)
+    evaluate (force (zip stocks profits))
+
+-- | Force the journal through the public posting fold after the model events.
+forceJournal :: Transaction -> ()
+forceJournal = HM.foldl' touchAlg () . EJ.toMap
+  where
+    touchAlg :: () -> EA.Alg MoneyDecimal HatBase2 -> ()
+    touchAlg = EA.foldEntries touchPosting
+
+    touchPosting :: () -> MoneyDecimal -> HatBase2 -> ()
+    touchPosting () value (side :< (account, owner, company, unit)) =
+        rnf value `seq` side `seq` account `seq` owner `seq` company `seq` unit `seq` ()
+
+timeStage :: String -> Term -> String -> IO a -> IO a
+timeStage scenario term stage action = do
+    start <- getMonotonicTimeNSec
+    before <- getAllocationCounter
+    result <- action
+    after <- getAllocationCounter
+    end <- getMonotonicTimeNSec
+    printf "fixed_time %s %d %s %d %d\n" scenario term stage (end - start) (before - after)
+    pure result
+
+digestTerm :: String -> Term -> Transaction -> IO ()
+digestTerm scenario term journalAtTerm =
+    printf "fixed_digest %s %d %d %s %s\n"
+        scenario term postings (show (EA.norm journalAtTerm)) (Observe.digestLedger journalAtTerm)
+  where
+    postings :: Int
+    postings = HM.foldl' (EA.foldEntries (\count _ _ -> count + 1)) 0 (EJ.toMap journalAtTerm)
+
+runTerm :: Mode -> StdGen -> String -> InitVar -> World RealWorld -> Term -> IO ()
+runTerm mode gen scenario env world term = case mode of
+    Observe -> update >> observeTerm scenario world term
+    Time -> do
+        timeStage scenario term "build" build
+        _ <- timeStage scenario term "read" (readTerm world term)
+        pure ()
+    Digest -> do
+        build
+        _ <- readTerm world term
+        journalAtTerm <- stToIO (termJournal term <$> readURef (_ledger world))
+        digestTerm scenario term journalAtTerm
+  where
+    update :: IO ()
+    update = stToIO $ do
+        updateAll gen term env world
+        eventAll world term
+
+    build :: IO ()
+    build = do
+        update
+        ledger <- stToIO (readURef (_ledger world))
+        evaluate (forceJournal ledger)
+
 main :: IO ()
 main = do
+    arguments <- getArgs
+    mode <- case arguments of
+        []           -> pure Observe
+        ["--observe"] -> pure Observe
+        ["--time"]    -> pure Time
+        ["--digest"]  -> pure Digest
+        _             -> die "Usage: FixedPriceIO [--observe|--time|--digest]"
     let gen = mkStdGen 2025
         defaultEnv = InitVar {_initStock        = 20
                              ,_inhouseRatio     = 0.4
@@ -404,8 +479,4 @@ main = do
         plusEnv = defaultEnv {_steadyProduction = 12}
     forM_ [("default-prod", defaultEnv), ("plus-prod", plusEnv)] $ \(scenario, env) -> do
         world <- stToIO (initAll gen initTerm env)
-        forM_ [initTerm .. lastTerm] $ \term -> do
-            stToIO $ do
-                updateAll gen term env world
-                eventAll world term
-            observeTerm scenario world term
+        forM_ [initTerm .. lastTerm] (runTerm mode gen scenario env world)

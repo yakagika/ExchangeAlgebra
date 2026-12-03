@@ -21,6 +21,9 @@ VARIANTS = ("dev", "boxed", "unboxed")
 SHAPES = ("irregular", "mixed", "first-exception", "last-split", "alternating",
           "self-trade", "zero-terms", "unshared")
 UPDATES = ("prepend", "append", "large-small", "small-large", "fork")
+EXACT_ROWS = (10_000, 100_000)
+EXACT_CHUNKS = (1, 8, 32)
+EXACT_UPDATES = 200
 RUN_LIMIT = 900
 TOTAL_LIMIT = 3 * 3600
 LOCK_LIMIT = 2 * 3600
@@ -49,6 +52,20 @@ CASES = {
                               2, 6, ("dev",)),
     "model-256m": Case("Model", ("10000",), 2, 6, ("dev",), ("-A256m",)),
     "digest": Case("Model", ("10000", "--digest-both"), 1, 30),
+    "model-residency": Case("Model", ("10000", "--residency"), 1, 30),
+    "model-peak": Case("Model", ("10000", "--peak"), 1, 30),
+    "fixed-price": Case("FixedPriceIO", ("--time",), 2, 5),
+    "fixed-price-digest": Case("FixedPriceIO", ("--digest",), 1, 5),
+    **{
+        f"exact-{rows}-{chunks}-{direction}-{key}": Case(
+            "ExactUpdate", (str(rows), str(chunks), str(EXACT_UPDATES), direction, key),
+            2, 5,
+        )
+        for rows in EXACT_ROWS
+        for chunks in EXACT_CHUNKS
+        for direction in ("prepend", "append")
+        for key in ("existing", "new")
+    },
     **{shape: Case("Adverse", (shape, "100000"), 2, 5) for shape in SHAPES},
     **{f"{shape}-counts": Case("Adverse", (shape, "100000", "--counts"), 1, 5)
        for shape in SHAPES},
@@ -68,7 +85,7 @@ def schedule(case_names, versions, rounds, bin_dir):
                     continue
                 binary = bin_dir / f"{variant}-{case.program}"
                 rts = ["-N1", "-T"]
-                if name != "digest" and not name.endswith("-counts"):
+                if name != "digest" and not name.endswith(("-counts", "-digest", "-residency")):
                     rts.append("-s")
                 command = [str(binary), *case.arguments, "+RTS", *rts, *case.rts]
                 yield name, variant, rep, command

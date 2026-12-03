@@ -292,7 +292,23 @@ closingEntries ledger = case closingTargetViolation target of
         value :@ source
             | isZeroValue value -> Map.empty
             | otherwise         -> insertSide (summarize source (Just value)) Map.empty
+        Core.Blocks _ -> columns
+        Core.Small _ _ -> columns
         _ -> Core.foldPairs collectPair Map.empty ledger
+
+    columns = Core.foldColumnGroups Nothing eligible addValue (False, False, emptyAccum)
+        insertGroup Map.empty ledger
+    eligible :: Hat -> BasePart b -> Bool
+    eligible side key = case closingSide (getAccountTitle (merge side key :: b)) of
+        Just _ -> True
+        Nothing -> False
+    insertGroup table _ _ (False, _, _) = table
+    insertGroup table side key (True, invalid, amount) =
+        case (hat source, closingSide (getAccountTitle source)) of
+            (Hat, Just _) -> Map.insertWith addTotals (toNot source) (invalid, amount, emptyAccum) table
+            (Not, Just _) -> Map.insertWith addTotals source (invalid, emptyAccum, amount) table
+            _ -> table
+      where source = merge side key
 
     collectPair table key pair = case (hats, nots) of
         (Just (h, hs), Just (n, ns)) | h == n ->
@@ -477,5 +493,7 @@ closingPairBy :: (HatVal v, ExBaseClass b)
               -> b
               -> Alg v b
 closingPairBy targetSide targetAccount value source
-    =  (value .@ revHat source)
-    .+ (value .@ setAccountTitle (targetSide source) targetAccount)
+    = Core.unions
+        [ value .@ revHat source
+        , value .@ setAccountTitle (targetSide source) targetAccount
+        ]

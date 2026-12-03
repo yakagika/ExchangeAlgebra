@@ -42,6 +42,9 @@ import Data.Binary (Binary)
 import qualified Data.HashMap.Strict as HashMap
 import Data.Hashable (Hashable)
 import Data.Int (Int64)
+#ifdef EA_COUNT_MATERIALIZE
+import Data.IORef (newIORef, readIORef, writeIORef)
+#endif
 import Data.List (intercalate, partition, sort)
 import qualified Data.Map.Strict as Map
 import Data.Word (Word64)
@@ -67,6 +70,9 @@ import ExchangeAlgebra.Algebra
     , (.@)
     )
 import qualified ExchangeAlgebra.Algebra as EA
+#ifdef EA_COUNT_MATERIALIZE
+import ExchangeAlgebra.Algebra.Core.Representation (readMaterializeCount)
+#endif
 import ExchangeAlgebra.Algebra.Value (MoneyDouble(..))
 import qualified ExchangeAlgebra.Journal as EJ
 import ExchangeAlgebra.Journal (Note(..), (.|))
@@ -82,7 +88,7 @@ import GHC.Generics (Generic)
 import GHC.IO (IO(..))
 import GHC.Stats
     ( GCDetails(gcdetails_live_bytes)
-    , RTSStats(gc)
+    , RTSStats(gc, max_live_bytes)
     , getRTSStats
     , getRTSStatsEnabled
     )
@@ -294,14 +300,12 @@ grossProfitRules = mkTransferTable
 
 -- | Per-company inventory quantity and gross profit in yen for the term.
 queryBalances :: Options -> [Company] -> Ledger -> Ledger -> [(Double, Double)]
-queryBalances options firms ledger transfer = map balances firms
+queryBalances options firms ledger transfer =
+    queryBalancesFrom options firms (EJ.toAlg ledger) (EJ.toAlg (ledger .+ transfer))
+
+queryBalancesFrom :: Options -> [Company] -> Alg -> Alg -> [(Double, Double)]
+queryBalancesFrom options firms inventory profit = map balances firms
   where
-    inventory :: Alg
-    inventory = EJ.toAlg ledger
-
-    profit :: Alg
-    profit = EJ.toAlg (ledger .+ transfer)
-
     balances :: Company -> (Double, Double)
     balances company =
         ( readBalance (Products, company, company, Amount) inventory
@@ -422,6 +426,32 @@ majorLiveBytes = do
     stats <- getRTSStats
     pure (toInteger (gcdetails_live_bytes (gc stats)))
 
+-- | Force the carried journal through the same public fold used in the model.
+constructLedger :: Options -> Inputs -> Term -> Alg -> IO Ledger
+constructLedger options inputs term opening = do
+    let built = buildLedger options inputs term opening
+    evaluate (forceLedger built)
+    pure built
+
+constructTransfer :: TransferTable HatBase2 -> Ledger -> IO Ledger
+constructTransfer rules ledger = do
+    entries <- checked (transferEntriesBy id rules ledger)
+    evaluate (forceLedger entries)
+    pure entries
+
+constructCarry :: Ledger -> IO Alg
+constructCarry ledger = do
+    let algebra = EJ.toAlg ledger
+    entries <- checked (closingEntries algebra)
+    let carried = EA.bar (algebra .+ entries)
+    evaluate (forceAlg carried)
+    pure carried
+
+openingNormAt :: Inputs -> Term -> Alg -> Double
+openingNormAt inputs term opening
+    | term == 1 = 2100 * fromIntegral (length (companies inputs))
+    | otherwise = unwrap (EA.norm opening)
+
 -- | Measure an action that forces its result before returning.
 measure :: IO a -> IO (a, Operation)
 measure action = do
@@ -446,35 +476,19 @@ runTerm :: Options
 runTerm options inputs rules term opening = do
     (ledger, buildTime, ledgerBytes) <- keepingAlive (inputs, opening) $ do
         before <- majorLiveBytes
-        (built, timing) <- measure $ do
-            let built = buildLedger options inputs term opening
-            evaluate (forceLedger built)
-            pure built
+        (built, timing) <- measure (constructLedger options inputs term opening)
         after <- keepingAlive built majorLiveBytes
         pure (built, timing, after - before)
 
     (observedNorm, normTime) <- measure $ evaluate $ unwrap $ EA.norm ledger
-    (transfer, transferTime) <- measure $ do
-        entries <- checked $ transferEntriesBy id rules ledger
-        evaluate (forceLedger entries)
-        pure entries
+    (transfer, transferTime) <- measure (constructTransfer rules ledger)
     (balances, queryTime) <- measure
                            $ evaluate
                            $ force
                            $ queryBalances options (companies inputs) ledger transfer
-    (carry, closingTime) <- measure $ do
-        let algebra = EJ.toAlg ledger
-        entries <- checked (closingEntries algebra)
-        let carried = EA.bar (algebra .+ entries)
-        evaluate (forceAlg carried)
-        pure carried
+    (carry, closingTime) <- measure (constructCarry ledger)
 
-    let openingNorm :: Double
-        openingNorm
-            | term == 1 = 2100 * fromIntegral (length (companies inputs))
-            | otherwise = unwrap (EA.norm opening)
-
-    validate inputs term openingNorm observedNorm balances
+    validate inputs term (openingNormAt inputs term opening) observedNorm balances
     sample <- evaluate Sample
         { operations =
             [ ("build", buildTime)
@@ -542,7 +556,8 @@ parseArguments arguments = case counts of
 
     usage :: String
     usage = "Usage: sparse-trade-model <company-count> [--bulk-query] [--shared-columns]"
-         ++ " [--digest|--digest-both|--observe] [+RTS -N1 -T] (at least 11 companies)"
+         ++ " [--digest|--digest-both|--observe|--residency|--peak|--materialize-counts]"
+         ++ " [+RTS -N1 -T] (at least 11 companies)"
 
 -- | List the enabled flags in a fixed order for the measurement header.
 optionLabel :: Options -> String
@@ -625,16 +640,122 @@ runCombinedDigest arguments = do
         , (Digest (Just "shared"), options {sharedColumns = True})
         ]
 
+-- * Heap and materialization diagnostics
+
+data Diagnostic = Residency | Peak | Materialization
+    deriving Eq
+
+type Checkpoint = Term -> String -> IO ()
+
+diagnosticCheckpoint :: Diagnostic -> IO Checkpoint
+diagnosticCheckpoint Residency = pure (\_ _ -> pure ())
+diagnosticCheckpoint Peak = pure $ \term stage -> do
+    peak <- max_live_bytes <$> getRTSStats
+    printf "term %d peak_%s %d\n" term stage peak
+#ifdef EA_COUNT_MATERIALIZE
+diagnosticCheckpoint Materialization = do
+    start <- readMaterializeCount
+    previous <- newIORef start
+    pure $ \term stage -> do
+        current <- readMaterializeCount
+        before <- readIORef previous
+        writeIORef previous current
+        unless (stage == "before") $
+            printf "term %d materialize_%s %d\n" term stage (current - before)
+#else
+diagnosticCheckpoint Materialization =
+    die "Compile boxed-counts or unboxed-counts to use --materialize-counts"
+#endif
+
+-- | Retain the same journal, transfer, and query views across the three
+-- collections. Discard the compatibility list before its collection.
+inspectQuery :: Options -> Term -> [Company] -> Ledger -> Ledger -> IO [(Double, Double)]
+inspectQuery options term firms ledger transfer = do
+    inventory <- evaluate (EJ.toAlg ledger)
+    profit    <- evaluate (EJ.toAlg (ledger .+ transfer))
+    let (first, rest) = splitAt 1 firms
+        query = \selected -> queryBalancesFrom options selected inventory profit
+    firstBalances <- keepingAlive (ledger, transfer, inventory, profit) $ do
+        before <- majorLiveBytes
+        balances <- evaluate (force (query first))
+        after <- majorLiveBytes
+        _ <- evaluate (length (EA.toList inventory))
+        compatibility <- majorLiveBytes
+        printf "term %d residency_prequery %d\n" term before
+        printf "term %d residency_query %d\n" term after
+        printf "term %d residency_compat %d\n" term compatibility
+        pure balances
+    evaluate (force (firstBalances ++ query rest))
+
+runDiagnosticTerm :: Diagnostic -> Checkpoint -> Options -> Inputs
+                  -> TransferTable HatBase2 -> Term -> Alg -> IO Alg
+runDiagnosticTerm diagnostic checkpoint options inputs rules term opening = do
+    let openingNorm = openingNormAt inputs term opening
+    when (diagnostic == Residency) $ do
+        _ <- evaluate openingNorm
+        pure ()
+    checkpoint term "before"
+    ledger <- stage "build" (constructLedger options inputs term opening)
+    when (diagnostic == Residency) $ do
+        bytes <- keepingAlive (inputs, rules, ledger) majorLiveBytes
+        printf "term %d residency_carried %d\n" term bytes
+        printf "term %d postings %d\n" term (countLedger ledger)
+    observedNorm <- stage "norm" (evaluate (unwrap (EA.norm ledger)))
+    transfer <- stage "transfer" (constructTransfer rules ledger)
+    balances <- stage "query" $ case diagnostic of
+        Residency -> inspectQuery options term (companies inputs) ledger transfer
+        _ -> evaluate (force (queryBalances options (companies inputs) ledger transfer))
+    carry <- stage "closing" (constructCarry ledger)
+    stage "validation" (validate inputs term openingNorm observedNorm balances)
+    pure carry
+  where
+    stage :: String -> IO a -> IO a
+    stage label action = do
+        result <- action
+        checkpoint term label
+        pure result
+
+runDiagnostic :: Diagnostic -> [String] -> IO ()
+runDiagnostic diagnostic arguments = do
+    (count, options) <- either die pure (parseArguments arguments)
+    when (diagnostic == Residency && bulkQuery options) $
+        die "--residency requires per-company queries"
+    statsEnabled <- getRTSStatsEnabled
+    unless statsEnabled (die "Enable RTS statistics with +RTS -N1 -T")
+    inputs <- prepareInputs count
+    rules <- checked grossProfitRules
+    when (diagnostic == Residency) $ do
+        baseline <- keepingAlive (inputs, rules) majorLiveBytes
+        printf "residency_baseline %d\n" baseline
+    let opening = initialOpening (companies inputs)
+        run = runDiagnosticTerm diagnostic
+    evaluate (forceAlg opening)
+    checkpoint <- diagnosticCheckpoint diagnostic
+    let measuredTerm = run checkpoint options inputs rules
+    carry1 <- measuredTerm 1 opening
+    carry2 <- measuredTerm 2 carry1
+    carry3 <- measuredTerm 3 carry2
+    _ <- measuredTerm 4 carry3
+    printf "validated sparse-trade-model N=%d E=%d T=4 options=%s\n"
+        count (Network.edgeCount (network inputs)) (optionLabel options)
+
 -- | Run the original timed benchmark unless an inspection mode is selected.
 main :: IO ()
 main = do
     arguments <- getArgs
-    case partition (`elem` ["--digest", "--digest-both", "--observe"]) arguments of
+    case partition (`elem` specialModes) arguments of
         ([], rest)                -> runTimed rest
         (["--digest"], rest)      -> runInspection (Digest Nothing) rest
         (["--digest-both"], rest) -> runCombinedDigest rest
         (["--observe"], rest)     -> runInspection Observations rest
+        (["--residency"], rest)   -> runDiagnostic Residency rest
+        (["--peak"], rest)        -> runDiagnostic Peak rest
+        (["--materialize-counts"], rest) -> runDiagnostic Materialization rest
         _                         -> die "Choose at most one inspection flag"
+  where
+    specialModes :: [String]
+    specialModes =
+        ["--digest", "--digest-both", "--observe", "--residency", "--peak", "--materialize-counts"]
 
 -- | Run four validated terms for a network of at least eleven companies.
 -- Print measurements only after every term passes validation.

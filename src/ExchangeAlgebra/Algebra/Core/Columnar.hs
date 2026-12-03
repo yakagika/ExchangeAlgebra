@@ -16,6 +16,11 @@ module ExchangeAlgebra.Algebra.Core.Columnar
     , Rows(..)
     , buildBatch
     , foldBatch
+    , foldGroups
+    , supplementaryQuery
+    , hasSupplementaryCoordinates
+    , foldSelected
+    , foldAmounts
     , foldRows
     , batchSize
     ) where
@@ -27,7 +32,8 @@ import qualified Data.HashMap.Strict as H
 import Control.Monad (when)
 import Data.Bits (shiftL, shiftR, setBit, testBit)
 import Data.Hashable (hash)
-import Data.List (find)
+import Data.List (find, foldl')
+import qualified Data.IntSet as IS
 import qualified Data.Vector.Generic.Mutable as GM
 import qualified Data.Vector.Strict.Mutable as MV
 import qualified Data.Vector.Unboxed.Mutable as UM
@@ -40,7 +46,7 @@ import GHC.Exts (isTrue#, reallyUnsafePtrEquality#)
 
 import ExchangeAlgebra.Algebra.Base.Representation (Hat(..))
 import ExchangeAlgebra.Algebra.Element.Representation
-    ( CountUnit, Element, ElementKey(..), HasElementKeys(..) )
+    ( CountUnit, Element(..), ElementKey(..), HasElementKeys(..), matchesQuery )
 import ExchangeAlgebra.Algebra.Value.Class (HatVal(..), ValueStorage(..))
 
 -- | A term whose value and hat base have passed the singleton check.
@@ -59,9 +65,9 @@ maxRowWidth = 8
 data Schedule = Uniform !Int | Mixed !(U.Vector (Word8, Int))
 
 -- | Column readers for a fixed shape, or offsets and columns for variable-width rows.
-data Table v bp = Shaped !(Maybe Association) !(V.Vector (Hat, Int -> bp, Int -> v))
+data Table v bp = Shaped !(Maybe Association) !Int !(V.Vector (Position v bp))
                 | Generic !(V.Vector (Maybe Association)) !(U.Vector Int)
-                          !(U.Vector Bool) !(ReadAt bp) !(ReadAt v)
+                          !(U.Vector Bool) !(Column bp) !(Axis bp) !(ReadAt v)
                 | Unused
 
 -- | Number of terms, scheduling information, and the tables of a single sum.
@@ -77,15 +83,226 @@ foldBatch :: (a -> Hat -> bp -> v -> a) -> a -> Batch v bp -> a
 foldBatch step = foldScheduled row
   where
     row acc Unused _ = acc
-    row acc (Shaped _ terms) i = V.foldl' visit acc terms
+    row acc (Shaped _ _ terms) i = V.foldl' visit acc terms
       where
-        visit a (side, basis, value) = step a side (basis i) (value i)
-    row acc (Generic _ offsets hats bases values) i = loop (offsets U.! i) acc
+        visit a (Position side basis _ value) = step a side (basis i) (value i)
+    row acc (Generic _ offsets hats bases _ values) i = loop (offsets U.! i) acc
       where
         !end = offsets U.! (i + 1)
         loop j !a
             | j == end = a
-            | otherwise = loop (j + 1) (step a (if hats U.! j then Hat else Not) (bases j) (values j))
+            | otherwise = loop (j + 1) (step a (if hats U.! j then Hat else Not) (readColumn bases j) (values j))
+
+-- | Fold amounts alone. Avoid reconstructing any base or looking up a group.
+foldAmounts :: (s -> v -> s) -> s -> Batch v bp -> s
+{-# INLINE foldAmounts #-}
+foldAmounts f start (Batch _ _ tables) = V.foldl' table start tables
+  where
+    table a Unused = a
+    table a (Shaped _ n positions) = V.foldl' position a positions
+      where position acc (Position _ _ _ at) = rangeFold (\z i -> f z (at i)) acc n
+    table a (Generic _ _ hats _ _ at) = rangeFold (\z i -> f z (at i)) a (U.length hats)
+
+-- | Opaque bases can expose ragged, heterogeneous coordinates. Exact queries
+-- follow whole-base equality. Wildcard queries use the same concrete-coordinate
+-- test as the map index, including the requirement that the coordinate exists.
+wholeAxis :: HasElementKeys bp => Column bp -> Axis bp
+wholeAxis col = Whole col candidates
+  where
+    candidates q = case col of
+        Fixed _ -> Nothing
+        Varying _ _ rows
+            | not (haveWildcard q) -> Just (lookupRows q rows)
+            | (p,key) : rest <- concreteKeys q -> Just $ Several
+                [lookupRows entry rows | entry <- H.lookupDefault [] key (directories !! p),
+                    all (present (toElementKeys entry)) rest, matchesQuery q entry]
+            | otherwise -> Nothing
+    -- Exact and wildcard queries consume the same row buckets. Ragged bases
+    -- need a directory from component values to distinct whole-column values.
+    directories = [case col of
+        Fixed _ -> H.empty
+        Varying _ _ rows -> H.foldlWithKey' (insert p) H.empty rows | p <- [0..]]
+    insert p groups entry _ = case drop p (toElementKeys entry) of
+        [] -> groups
+        key : _ -> H.insertWith (++) key [entry] groups
+    present fields (p,key) = case drop p fields of
+        actual : _ -> key == actual
+        [] -> False
+
+concreteKeys :: HasElementKeys bp => bp -> [(Int,ElementKey)]
+concreteKeys bp = [(i,k) | (i,k@(ElementKey x)) <- zip [0..] (toElementKeys bp), not (haveWildcard x)]
+
+axisDigits :: [Axis bp] -> [Codes]
+axisDigits = foldr collect []
+  where
+    collect (Axis _ (Varying _ codes _)) rest = codes : rest
+    collect (Whole (Varying _ codes _) _) rest = codes : rest
+    collect _ rest = rest
+
+-- | Reject patterns conflicting with a constant before demanding a row index.
+compatible :: [Axis bp] -> bp -> Bool
+compatible axes q = all agrees axes
+  where
+    agrees (Axis field (Fixed x)) = matchesQuery (field q) x
+    agrees (Whole (Fixed x) _) = matchesQuery q x
+    agrees _ = True
+
+-- | Count-sort local row numbers one coordinate at a time. Equal label tuples
+-- become adjacent. No product of dictionary sizes is allocated or encoded.
+groupOrder :: Int -> [Codes] -> U.Vector Int
+groupOrder n digits = runST $ do
+    left <- U.thaw (U.enumFromN 0 n)
+    right <- UM.new n
+    let sortByCode src dst [] = U.unsafeFreeze src
+        sortByCode src dst (Codes width code : more) = do
+            ends <- UM.replicate width (0 :: Int)
+            let count i | i == n = pure ()
+                        | otherwise = UM.modify ends (+1) (code i) >> count (i + 1)
+                offsets i !end | i == width = pure ()
+                               | otherwise = do
+                                   k <- UM.read ends i
+                                   UM.write ends i end
+                                   offsets (i + 1) (end + k)
+                copy i | i == n = pure ()
+                       | otherwise = do
+                           row <- UM.read src i
+                           let k = code row
+                           at <- UM.read ends k
+                           UM.write dst at row
+                           UM.write ends k (at + 1)
+                           copy (i + 1)
+            count 0
+            offsets 0 0
+            copy 0
+            sortByCode dst src more
+    sortByCode left right digits
+
+-- | Group a position by its dictionary labels. For sparse shared dictionaries
+-- the tuple-key fallback bounds scratch space by the number of local rows.
+{-# INLINABLE foldGroups #-}
+foldGroups :: Element bp => Maybe [bp] -> (Hat -> bp -> Bool) -> (s -> v -> s) -> s
+           -> (a -> Hat -> bp -> s -> a) -> a -> Batch v bp -> a
+foldGroups patterns accepts add zero emit start (Batch _ _ tables) = V.foldl' table start tables
+  where
+    table a Unused = a
+    table a (Shaped _ n positions) = V.foldl' (position n) a positions
+    table a (Generic _ _ hats col axis at) = foldl' each a [Hat, Not]
+      where
+        each acc side = groups acc side (U.length hats) (readColumn col) [axis] at
+            (\i -> hats U.! i == (side == Hat))
+    position n a (Position side base axes at) =
+        groups a side n base axes at (const True)
+    groups a side n base axes at keep
+        | Just [] <- viable = a
+        | not (anyRow 0) = a
+        | otherwise = case digits of
+            [] -> finish a 0 (rangeFold (\z i -> if keep i then add z (at i) else z) zero n)
+            [Codes width code] | dense width -> runST $ do
+                buckets <- MV.replicate width Nothing
+                let gather i
+                        | i == n = pure ()
+                        | otherwise = do
+                            when (keep i) $ do
+                                let k = code i
+                                old <- MV.read buckets k
+                                MV.write buckets k (update i old)
+                            gather (i + 1)
+                    flush k !z
+                        | k == width = pure z
+                        | otherwise = do
+                            entry <- MV.read buckets k
+                            flush (k + 1) $ case entry of
+                                Just (first,s) -> finish z first s
+                                Nothing -> z
+                gather 0
+                flush 0 a
+            [Codes w x, Codes u y] | dense w && dense u ->
+                runs (\i j -> x i == x j && y i == y j) (groupOrder n digits)
+            _ | all (\(Codes width _) -> dense width) digits ->
+                    runs (\i j -> all (\(Codes _ code) -> code i == code j) digits) (groupOrder n digits)
+              | otherwise -> H.foldl' (\z (first,s) -> finish z first s) a $
+                    rangeFold (\m i -> if keep i then H.alter (update i) [code i | Codes _ code <- digits] m else m) H.empty n
+      where
+        viable = Prelude.filter (compatible axes) <$> patterns
+        digits = axisDigits axes
+        valid i = accepts side (base i)
+        -- The account accessor can depend on any component or on the side.
+        -- Inspect actual bases before skipping an entire position.
+        anyRow i = i < n && ((keep i && valid i) || anyRow (i + 1))
+        dense width = toInteger width <= max 1024 (4 * toInteger n)
+        runs equal order = go 1 first (amount zero first) a
+          where
+            first = order U.! 0
+            amount z i | keep i = add z (at i)
+                       | otherwise = z
+            go i basis !s !z
+                | i == n = finish z basis s
+                | equal basis next = go (i + 1) basis (amount s next) z
+                | otherwise = go (i + 1) next (amount zero next) (finish z basis s)
+              where next = order U.! i
+        update i Nothing = let !s = add zero (at i) in Just (i, s)
+        update i (Just (first,s)) = let !next = add s (at i) in Just (first,next)
+        finish z first s
+            | valid first && maybe True (any (\q -> matchesQuery q key)) viable = emit z side key s
+            | otherwise = z
+          where key = base first
+
+-- | Select rows using the first constrained varying column. Check the full
+-- pattern on candidates; union row offsets for overlapping patterns.
+{-# INLINABLE foldSelected #-}
+foldSelected :: forall bp a v s. Element bp => [(Hat,bp)] -> (s -> v -> s) -> s
+             -> (a -> Hat -> bp -> s -> a) -> a -> Batch v bp -> a
+foldSelected queries add zero step start (Batch _ _ tables) = V.foldl' table start tables
+  where
+    table a Unused = a
+    table a (Shaped _ n positions) = V.foldl' (position n) a positions
+    table a (Generic _ _ hats col axis at) = foldl' each a [Hat, Not]
+      where
+        each acc side = select acc n side (readColumn col) [axis] at
+            (\i -> hats U.! i == (side == Hat))
+        n = U.length hats
+    position n a (Position side base axes at) = select a n side base axes at (const True)
+    select a n side base axes at keep = case viable of
+        [] -> a
+        [q] | all (determined q) axes -> maybe a emitOne (visit q accumulate Nothing)
+            | otherwise -> finish (visit q group H.empty)
+        qs -> finish (IS.foldl' group H.empty (foldl' collect IS.empty qs))
+      where
+        viable = [q | (h,q) <- queries, h == HatNot || h == side, compatible axes q]
+        determined _ (Axis _ (Fixed _)) = True
+        determined q (Axis field (Varying _ _ _)) = not (haveWildcard (field q))
+        determined q (Whole _ _) = not (haveWildcard q)
+        bucket q (Axis field (Varying _ _ index))
+            | not (haveWildcard x) = Just (lookupRows x index)
+          where x = field q
+        bucket q (Whole _ candidates) = candidates q
+        bucket _ _ = Nothing
+        visit :: bp -> (z -> Int -> z) -> z -> z
+        visit q f z | [Whole _ candidates] <- axes, Just rows <- candidates q =
+            foldCandidates (\state i -> if keep i then f state i else state) z rows
+        visit q f z = case [rows | axis <- axes, Just rows <- [bucket q axis]] of
+            rows : _ -> foldCandidates apply z rows
+            [] -> rangeFold apply z n
+          where
+                check = case axes of
+                    [Whole _ _] | haveWildcard q ->
+                        let keys = concreteKeys q
+                        in \entry -> matchesQuery q entry && all (present (toElementKeys entry)) keys
+                    _ | not (haveWildcard q) -> (== q)
+                      | otherwise -> matchesQuery q
+                present fields (p,key) = case drop p fields of
+                    x : _ -> key == x
+                    [] -> False
+                apply state i | keep i && check (base i) = f state i
+                              | otherwise = state
+        accumulate Nothing i = let !s = add zero (at i) in Just (i,s)
+        accumulate (Just (first,s)) i = let !s' = add s (at i) in Just (first,s')
+        group m i = H.alter (\old -> accumulate old i)
+            [code i | Codes _ code <- axisDigits axes] m
+        emit z (first,s) = step z side (base first) s
+        emitOne = emit a
+        finish = H.foldl' emit a
+        collect found q = visit q (flip IS.insert) found
 
 -- | Read complete rows, retaining the order and grouping of their short sums.
 {-# INLINABLE foldRows #-}
@@ -94,16 +311,16 @@ foldRows :: (a -> Maybe Association -> Int -> (Int -> (Hat, bp, v)) -> a)
 foldRows visit = foldScheduled row
   where
     row acc Unused _ = acc
-    row acc (Generic origins offsets hats bases values) i =
+    row acc (Generic origins offsets hats bases _ values) i =
         visit acc (origins V.! i) (offsets U.! (i + 1) - begin) term
       where
         !begin = offsets U.! i
         term k = let j = begin + k
-                 in (if hats U.! j then Hat else Not, bases j, values j)
-    row acc (Shaped origin terms) i = visit acc origin (V.length terms) term
+                 in (if hats U.! j then Hat else Not, readColumn bases j, values j)
+    row acc (Shaped origin _ terms) i = visit acc origin (V.length terms) term
       where
         term k = case terms V.! k of
-            (side, bp, value) -> (side, bp i, value i)
+            Position side bp _ value -> (side, bp i, value i)
 
 -- | Visit each row with its table-local offset.
 {-# INLINE foldScheduled #-}
@@ -144,7 +361,69 @@ data Pool s where
 type ReadAt a = Int -> a
 
 -- | Resolve a registered column after all dictionaries have been filled.
-type Freeze s a = ST s (ReadAt a)
+type Freeze s a = ST s (Column a)
+
+-- | Grouping uses integer labels local to one column. The boxed, high-cardinality
+-- representation derives these only if a consumer needs groups.
+data Codes = Codes !Int !(ReadAt Int)
+data Column a = Fixed !a | Varying !(ReadAt a) Codes (H.HashMap a Candidates)
+data Candidates = Narrow !(U.Vector Word32) | Wide !(U.Vector Int) | Several [Candidates]
+
+lookupRows :: Element a => a -> H.HashMap a Candidates -> Candidates
+lookupRows = H.lookupDefault (Narrow U.empty)
+
+foldCandidates :: (z -> Int -> z) -> z -> Candidates -> z
+foldCandidates f z (Narrow xs) = U.foldl' (\a i -> f a (fromIntegral i)) z xs
+foldCandidates f z (Wide xs) = U.foldl' f z xs
+foldCandidates f z (Several buckets) = foldl' (foldCandidates f) z buckets
+data Axis bp where
+    Axis :: Element a => !(bp -> a) -> !(Column a) -> Axis bp
+    Whole :: HasElementKeys bp => !(Column bp) -> (bp -> Maybe Candidates) -> Axis bp
+data Position v bp = Position !Hat !(ReadAt bp) ![Axis bp] !(ReadAt v)
+
+readColumn :: Column a -> ReadAt a
+readColumn (Fixed x) = const x
+readColumn (Varying at _ _) = at
+
+-- | The reverse index is shared by all positions reusing a column. It is
+-- independent of the label reader and neither is forced by a construction fold.
+varying :: Element a => Int -> ReadAt a -> Codes -> Column a
+varying n at codes = Varying at codes index
+  where
+    index = packBuckets n (rangeFold insert H.empty n)
+    insert groups i = H.insertWith (++) (at i) [i] groups
+
+packBuckets :: Int -> H.HashMap a [Int] -> H.HashMap a Candidates
+packBuckets n
+    | toInteger n <= toInteger (maxBound :: Word32) =
+        H.map (Narrow . U.fromList . fmap fromIntegral)
+    | otherwise = H.map (Wide . U.fromList)
+
+boxedColumn :: Element a => V.Vector a -> Column a
+boxedColumn xs = varying n (xs V.!) codes
+  where
+    n = V.length xs
+    codes = runST $ do
+        seen <- newSTRef (H.empty, 0 :: Int)
+        labels <- U.generateM n $ \i -> do
+            (index, next) <- readSTRef seen
+            let x = xs V.! i
+            case H.lookup x index of
+                Just code -> pure code
+                Nothing -> do
+                    let !index' = H.insert x next index
+                        !next' = next + 1
+                    writeSTRef seen (index', next')
+                    pure next
+        (_, width) <- readSTRef seen
+        pure (Codes width (labels U.!))
+
+rangeFold :: (a -> Int -> a) -> a -> Int -> a
+{-# INLINE rangeFold #-}
+rangeFold f start end = go 0 start
+  where
+    go i !a | i == end = a
+            | otherwise = go (i + 1) (f a i)
 
 -- | Intern a low-cardinality column into the pool for its element type.
 dictionary :: forall a s. Element a => STRef s [Pool s] -> V.Vector a -> ST s (Freeze s a)
@@ -170,7 +449,8 @@ dictionary pools values = readSTRef pools >>= choose
                             !next' = next + 1
                         writeSTRef index (codes', next', value : rev)
                         pure next
-        ids <- U.generateM (V.length values) (intern . (values V.!))
+        let !count = V.length values
+        ids <- U.generateM count (intern . (values V.!))
         (_, size, _) <- readSTRef index
         -- Freeze the code vector once, including when several positions reuse it.
         let !codeAt = if toInteger size <= toInteger (maxBound :: Word32)
@@ -186,7 +466,7 @@ dictionary pools values = readSTRef pools >>= choose
                     let !v = V.fromList (reverse rev)
                     writeSTRef frozen (Just v)
                     pure v
-            pure (\i -> forward V.! codeAt i)
+            pure (varying count (\i -> forward V.! codeAt i) (Codes (V.length forward) codeAt))
 
 -- | A candidate for reuse across positions within the current template.
 data Previous s where
@@ -215,14 +495,20 @@ elementColumn pools previous values = readSTRef previous >>= choose
                                  | otherwise -> True
                         Nothing -> many (i + 1) (distinct + 1) (H.insert x x seen)
         reader <- if V.all (equal first) values
-            then pure (pure (const first))
+            then pure (pure (Fixed first))
             else do
                 dense <- highCardinality values
                 if dense || many 0 0 H.empty
-                    then pure (pure (values V.!))
+                    then pure (pure (boxedColumn values))
                     else dictionary pools values
-        modifySTRef' previous (Previous values reader :)
-        pure reader
+        cache <- newSTRef Nothing
+        let shared = readSTRef cache >>= maybe freeze pure
+            freeze = do
+                column <- reader
+                writeSTRef cache (Just column)
+                pure column
+        modifySTRef' previous (Previous values shared :)
+        pure shared
 
 -- | Occupied hash buckets give a lower bound on distinct elements. A
 -- collision can only leave the decision to the exact check. This avoids
@@ -250,6 +536,7 @@ highCardinality values
 -- | Recover the tuple type from the first row's class dictionaries. Once
 -- established, every projection below operates on the actual tuple.
 data Layout bp r where
+    Opaque :: HasElementKeys bp => Layout bp bp
     Constant :: r -> Layout bp r
     (:$) :: Element a => Layout bp (a -> r) -> (bp -> a) -> Layout bp r
 infixl 4 :$
@@ -302,7 +589,17 @@ basisLayout first = case toElementKeys first of
                 :$ (\(_, _, _, _, x, _, _) -> x)
                 :$ (\(_, _, _, _, _, x, _) -> x)
                 :$ (\(_, _, _, _, _, _, x) -> x)
-    _ -> Constant id :$ id
+    _ -> Opaque
+
+-- | An opaque base may expose a component that its Eq instance ignores.
+-- Such a wildcard must inspect the representative of the complete base.
+supplementaryQuery :: HasElementKeys bp => bp -> Bool
+supplementaryQuery q = haveWildcard q && hasSupplementaryCoordinates q && not (null (concreteKeys q))
+
+hasSupplementaryCoordinates :: HasElementKeys bp => bp -> Bool
+hasSupplementaryCoordinates q = case basisLayout q of
+    Opaque -> toElementKeys q /= [ElementKey q]
+    _ -> False
 
 -- | Select the boxed or unboxed executable at compile time.
 unboxValues :: Bool
@@ -373,8 +670,17 @@ newColumn same = do
 
 -- | Project a basis directly into its component columns while its row is live.
 basisWriter :: STRef s [Pool s] -> STRef s [Previous s] -> Layout bp r
-            -> ST s (WriteAt s bp, Int -> ST s (Freeze s r))
-basisWriter _ _ (Constant result) = pure (\_ _ -> pure (), \_ -> pure (pure (const result)))
+            -> ST s (WriteAt s bp, Int -> ST s (ST s (ReadAt r, [Axis bp])))
+basisWriter pools previous Opaque = do
+    (put, finish) <- newColumn sameElement
+    let end n = do
+            raw <- finish n
+            resolve <- either (pure . pure . Fixed) (elementColumn pools previous) raw
+            pure $ do
+                column <- resolve
+                pure (readColumn column, [wholeAxis column])
+    pure (put, end)
+basisWriter _ _ (Constant result) = pure (\_ _ -> pure (), \_ -> pure (pure (const result, [])))
 basisWriter pools previous (fn :$ project) = do
     (putLeft, endLeft) <- basisWriter pools previous fn
     (putRight, endRight) <- newColumn sameElement
@@ -382,11 +688,11 @@ basisWriter pools previous (fn :$ project) = do
         end n = do
             left <- endLeft n
             field <- endRight n
-            right <- either (pure . pure . const) (elementColumn pools previous) field
+            right <- either (pure . pure . Fixed) (elementColumn pools previous) field
             pure $ do
-                f <- left
+                (f, axes) <- left
                 x <- right
-                pure (\i -> f i (x i))
+                pure ((\i -> f i (readColumn x i)), Axis project x : axes)
     pure (put, end)
 
 -- | Each table writes incoming rows and registers its columns in the shared pools.
@@ -417,18 +723,18 @@ shapedWriter origin layout pools first = do
                                     modifySTRef' amounts ((values, reader) :)
                                     pure reader
                     pure $ do
-                        bp <- basis
-                        pure (side, bp, amount)
+                        (bp, axes) <- basis
+                        pure (Position side bp axes amount)
             pure (put, end)
     columns <- V.mapM position first
     let put i _ terms = V.imapM_ (\k (write, _) -> write i (terms V.! k)) columns
         end n = do
             pending <- V.mapM (\(_, finish) -> finish n) columns
-            pure (Shaped origin <$> V.mapM id pending)
+            pure (Shaped origin n <$> V.mapM id pending)
     pure (Writer put end)
 
 -- | Append variable-width rows directly to flat term columns.
-genericWriter :: (HatVal v, Element bp) => STRef s [Pool s] -> ST s (Writer s v bp)
+genericWriter :: (HatVal v, HasElementKeys bp) => STRef s [Pool s] -> ST s (Writer s v bp)
 genericWriter pools = do
     previous <- newSTRef []
     origins <- MV.new 0 >>= newSTRef
@@ -455,11 +761,11 @@ genericWriter pools = do
             let total = U.last ends
             bits <- readSTRef hats >>= U.freeze . UM.take total
             field <- endBase total
-            basis <- either (pure . pure . const) (elementColumn pools previous) field
+            basis <- either (pure . pure . Fixed) (elementColumn pools previous) field
             amount <- either const valueReader <$> endValue total
             pure $ do
                 bp <- basis
-                pure (Generic os ends bits bp amount)
+                pure (Generic os ends bits bp (wholeAxis bp) amount)
     pure (Writer put end)
 
 -- | Encode the width and sides of a short row without allocating a side vector.

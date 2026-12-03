@@ -1,3 +1,4 @@
+{-# LANGUAGE CPP #-}
 {-# LANGUAGE ScopedTypeVariables        #-}
 {-# LANGUAGE MultiParamTypeClasses      #-}
 {-# LANGUAGE InstanceSigs               #-}
@@ -33,7 +34,15 @@ module ExchangeAlgebra.Algebra.Core.Representation
     , materialize
     , pattern AsMap
     , sigmaMap
+    , columnarBatches
     , columnarCounts
+    , normAccum
+    , finishNotes
+    , appendNote
+    , foldColumnGroups
+#ifdef EA_COUNT_MATERIALIZE
+    , readMaterializeCount
+#endif
     , foldMapEntries
     , pattern (:@)
     , _val
@@ -121,6 +130,10 @@ import qualified Data.Sequence as Seq
 import Data.Sequence (Seq)
 import qualified Data.Maybe as Maybe
 import Control.DeepSeq
+#ifdef EA_COUNT_MATERIALIZE
+import Data.IORef
+import System.IO.Unsafe (unsafePerformIO)
+#endif
 import GHC.Stack (HasCallStack)
 import GHC.Exts (oneShot)
 import qualified Data.Binary as Binary
@@ -636,22 +649,52 @@ singleTerm _ = Nothing
 
 -- | Consecutive terms from one batch or from adjacent individual updates.
 data Part v b = Packed !(C.Batch v (BasePart b))
-              | Loose !(Map.HashMap (BasePart b) (Pair v))
+              | Short !C.Association !(V.Vector (C.Term v b))
+              | Loose !(IndexedPairs v (BasePart b))
               | Joined !(Part v b) !(Part v b)
-              | Updated !(Part v b) !(Map.HashMap (BasePart b) (Pair v))
-                        !(Map.HashMap (BasePart b) (Pair v)) !(Seq (BasePart b))
+              | Updated !(Part v b) !(IndexedPairs v (BasePart b))
+                        !(IndexedPairs v (BasePart b)) !(Seq (BasePart b))
 
--- | Traverse the stored operands in posting order. Individually inserted
--- terms live in two maps bracketing their common parent.
+-- | The map and its index have the same lifetime, including inside a journal
+-- concatenation. Rebuilding an edge invalidates only that edge's index.
+data IndexedPairs v bp = IndexedPairs !(Map.HashMap bp (Pair v)) ~(AxisIndex bp)
+
+indexed :: HasElementKeys bp => Map.HashMap bp (Pair v) -> IndexedPairs v bp
+indexed m = IndexedPairs m (axisIndexFor m)
+
 foldParts :: (a -> C.Batch v (BasePart b) -> a)
-          -> (a -> Map.HashMap (BasePart b) (Pair v) -> a)
+          -> (a -> V.Vector (C.Term v b) -> a)
+          -> (a -> IndexedPairs v (BasePart b) -> a)
           -> a -> Part v b -> a
-foldParts packed loose = go
+foldParts packed short loose = go
   where
     go acc (Packed batch) = packed acc batch
+    go acc (Short _ terms) = short acc terms
     go acc (Loose m) = loose acc m
     go acc (Joined left right) = go (go acc left) right
     go acc (Updated parent before after _) = loose (go (loose acc before) parent) after
+
+-- | Batch identities for the internal sharing checks.
+columnarBatches :: Alg v b -> [C.Batch v (BasePart b)]
+columnarBatches (Blocks parts) = reverse (foldParts (flip (:)) const const [] parts)
+columnarBatches _ = []
+
+#ifdef EA_COUNT_MATERIALIZE
+{-# NOINLINE materializeCounter #-}
+materializeCounter :: IORef Int
+materializeCounter = unsafePerformIO (newIORef 0)
+
+readMaterializeCount :: IO Int
+readMaterializeCount = readIORef materializeCounter
+
+{-# NOINLINE counted #-}
+counted :: a -> a
+counted ~result = unsafePerformIO (atomicModifyIORef' materializeCounter (\n -> (n+1, ())) >> pure result)
+#else
+{-# INLINE counted #-}
+counted :: a -> a
+counted x = x
+#endif
 
 -- | A compatibility view for operations defined on complete base pairs.
 -- No derived map or index is retained by the small or packed member.
@@ -661,64 +704,70 @@ pattern AsMap entries index <- (materialize -> Liner entries index)
 
 -- | Build a transient map for operations defined in terms of complete pairs.
 materialize :: Alg v b -> Alg v b
-materialize (Small origin terms) = linerFromMap $ rowMap (Just origin) (V.length terms) term
+materialize (Small origin terms) = counted (linerFromMap (shortMapWith pairAppend sidePair origin terms))
+materialize (Blocks parts) = counted (linerFromMap (restoreParts id pairAppend sidePair parts))
+materialize other = other
+
+sidePair :: Hat -> v -> Pair v
+sidePair Hat = HatOne
+sidePair _ = NotOne
+
+-- | Replay the original map operations. The payload can be an ordered pair
+-- of posting sequences, or only the two exact side totals when a caller's
+-- supplementary coordinates require choosing the native key representative.
+restoreParts :: HatBaseClass b
+             => (Map.HashMap (BasePart b) (Pair v) -> Map.HashMap (BasePart b) p)
+             -> (p -> p -> p) -> (Hat -> v -> p) -> Part v b -> Map.HashMap (BasePart b) p
+restoreParts fromPairs append make = restore
+  where
+    restore (Loose (IndexedPairs m _)) = fromPairs m
+    restore (Short origin terms) = shortMapWith append make origin terms
+    restore (Packed batch) = C.foldRows addRow Map.empty batch
+    restore (Joined left right) = Map.unionWith append (restore left) (restore right)
+    restore (Updated parent (IndexedPairs before _) (IndexedPairs after _) keys) =
+        let prefix = fromPairs before
+            suffix = fromPairs after
+            update m key =
+                let withPrefix = maybe m (\p -> Map.insertWith append key p m) (Map.lookup key prefix)
+                in maybe withPrefix (\p -> Map.insertWith (flip append) key p withPrefix) (Map.lookup key suffix)
+        in Foldable.foldl' update (restore parent) keys
+    addRow m (Just C.Leaf) _ term = case term 0 of
+        (h, bp, v) -> Map.insertWith (flip append) bp (make h v) m
+    addRow m origin width term = Map.unionWith append m (rowMapWith append make origin width term)
+
+shortMapWith :: HatBaseClass b => (p -> p -> p) -> (Hat -> v -> p)
+             -> C.Association -> V.Vector (C.Term v b) -> Map.HashMap (BasePart b) p
+shortMapWith append make origin terms = rowMapWith append make (Just origin) (V.length terms) term
   where
     term i = case terms V.! i of
         C.Term v b -> (if isHat b then Hat else Not, base b, v)
-materialize (Blocks parts) = linerFromMap (restore parts)
-  where
-    restore (Loose m) = m
-    restore (Packed batch) = C.foldRows addRow Map.empty batch
-    restore (Joined left right) = Map.unionWith pairAppend (restore left) (restore right)
-    restore (Updated parent before after keys) = Foldable.foldl' update (restore parent) keys
-      where
-        -- A singleton inserted on either side goes after existing distinct
-        -- keys in its collision bucket. Only its values are prepended/appended.
-        update m key =
-            let prefix = Map.lookup key before
-                suffix = Map.lookup key after
-                withPrefix = maybe m (\p -> Map.insertWith pairAppend key p m) prefix
-            in maybe withPrefix (\p -> Map.insertWith (flip pairAppend) key p withPrefix) suffix
-    addRow m (Just C.Leaf) _ term = case term 0 of
-        (h, bp, v) -> addEntry m h bp v
-    addRow m origin width term = Map.unionWith pairAppend m (rowMap origin width term)
-materialize other = other
 
--- | An operand of the map-only union. Keeping singleton operands distinct
--- preserves the source insertion order inside HashMap collision buckets.
-data Operand bp v = One !bp !(Pair v) | Many !(Map.HashMap bp (Pair v))
+-- | Distinguish singleton insertion from a union of two maps in collision buckets.
+data Operand bp p = One !bp !p | Many !(Map.HashMap bp p)
 
--- | Replay the original singleton/left/right/map union cases. For a row
--- read from a map, the supplied terms already follow its native bucket order.
-rowMap :: (Eq bp, Hashable bp)
-       => Maybe C.Association -> Int -> (Int -> (Hat, bp, v)) -> Map.HashMap bp (Pair v)
-rowMap Nothing width term = go 0 Map.empty
+rowMapWith :: (Eq bp, Hashable bp)
+           => (p -> p -> p) -> (Hat -> v -> p)
+           -> Maybe C.Association -> Int -> (Int -> (Hat, bp, v)) -> Map.HashMap bp p
+rowMapWith append make Nothing width term = go 0 Map.empty
   where
     go i !acc
         | i == width = acc
         | otherwise = case term i of
-            (h, bp, v) -> go (i + 1) (addEntry acc h bp v)
-rowMap (Just tree) _ term = case snd (replay 0 tree) of
+            (h, bp, v) -> go (i + 1) (Map.insertWith (flip append) bp (make h v) acc)
+rowMapWith append make (Just tree) _ term = case snd (replay 0 tree) of
     One bp p -> Map.singleton bp p
     Many m -> m
   where
     replay i C.Leaf = case term i of
-        (h, bp, v) -> (i + 1, One bp (if h == Hat then HatOne v else NotOne v))
+        (h, bp, v) -> (i + 1, One bp (make h v))
     replay i (C.Join left right) =
         let (j, x) = replay i left
             (k, y) = replay j right
         in (k, combine x y)
-    combine (One b p) (One c q) = Many (Map.insertWith pairAppend b p (Map.singleton c q))
-    combine (One b p) (Many m) = Many (Map.insertWith pairAppend b p m)
-    combine (Many m) (One c q) = Many (Map.insertWith (flip pairAppend) c q m)
-    combine (Many m) (Many n) = Many (Map.unionWith pairAppend m n)
-
--- | Append a term after all earlier terms on the same base and side.
-addEntry :: (Eq bp, Hashable bp)
-         => Map.HashMap bp (Pair v) -> Hat -> bp -> v -> Map.HashMap bp (Pair v)
-addEntry acc side bp v = Map.insertWith (flip pairAppend) bp pair acc
-  where
-    pair = if side == Hat then HatOne v else NotOne v
+    combine (One b p) (One c q) = Many (Map.insertWith append b p (Map.singleton c q))
+    combine (One b p) (Many m) = Many (Map.insertWith append b p m)
+    combine (Many m) (One c q) = Many (Map.insertWith (flip append) c q m)
+    combine (Many m) (Many n) = Many (Map.unionWith append m n)
 
 -- | Serialize an algebra in the 0.5 wire layout (tag 0 = 'Zero', tag 1 =
 -- one posting, tag 2 = the per-base map with each t'Pair' in sequence order).
@@ -813,7 +862,10 @@ type AxisIndex bp = [Map.HashMap ElementKey (Int, [bp])]
 -- time scans all bases, skipping bases that lack that component. Each
 -- bucket shares its keys with the map and follows the map's traversal order.
 linerFromMap :: HatBaseClass b => Map.HashMap (BasePart b) (Pair v) -> Alg v b
-linerFromMap m = Liner m [buildAxis position | position <- [0 ..]]
+linerFromMap m = Liner m (axisIndexFor m)
+
+axisIndexFor :: HasElementKeys bp => Map.HashMap bp p -> AxisIndex bp
+axisIndexFor m = [buildAxis position | position <- [0 ..]]
   where
     buildAxis position = Map.map forward (Map.foldlWithKey' collect Map.empty m)
       where
@@ -984,10 +1036,10 @@ instance NFData (Alg v b) where
     rnf Zero      = Zero `seq` ()
     rnf (v:@b)    = v `seq` b `seq` ()
     rnf (Small _ terms) = V.foldl' (\() (C.Term v b) -> v `seq` b `seq` ()) () terms
-    rnf (Blocks parts) = foldParts forceBatch forceMap () parts
+    rnf (Blocks parts) = foldParts forceBatch (V.foldl' (\() (C.Term v b) -> v `seq` b `seq` ())) forceMap () parts
       where
         forceBatch () = C.foldBatch (\() h b v -> h `seq` b `seq` v `seq` ()) ()
-        forceMap () = Map.foldrWithKey (\k v acc -> k `seq` v `seq` acc) ()
+        forceMap () (IndexedPairs m _) = Map.foldrWithKey (\k v acc -> k `seq` v `seq` acc) () m
     rnf (Liner m _) = Map.foldrWithKey (\k v acc -> k `seq` v `seq` acc) () m
 ------------------------------------------------------------------
 -- Semigroup
@@ -1049,20 +1101,56 @@ addEdge :: (HatBaseClass b, HatVal v) => Bool -> Alg v b -> Part v b -> Part v b
 addEdge front (v :@ b) parts
     | isZeroValue v = parts
     | otherwise = case parts of
-        Updated parent before after keys -> remember parent before after keys
-        parent -> remember parent Map.empty Map.empty Seq.empty
+        Updated parent before@(IndexedPairs l _) after@(IndexedPairs r _) keys
+            | Map.member key l || Map.member key r ->
+                -- A repeated insertion may replace the native key's observable
+                -- supplementary coordinates. Keep its position in that case.
+                if C.hasSupplementaryCoordinates key then fresh else remember parent before after keys
+            | otherwise -> remember parent before after (keys Seq.|> key)
+        _ -> fresh
   where
     key = base b
-    pair = if isHat b then HatOne v else NotOne v
-    remember parent before after keys =
-        let seen = Map.member key before || Map.member key after
-            order = if seen then keys else keys Seq.|> key
-        in if front
-            then Updated parent (Map.insertWith pairAppend key pair before) after order
-            else Updated parent before (Map.insertWith (flip pairAppend) key pair after) order
+    ~pair = if isHat b then HatOne v else NotOne v
+    ~fresh = remember parts (indexed Map.empty) (indexed Map.empty) (Seq.singleton key)
+    remember parent left@(IndexedPairs before _) right@(IndexedPairs after _) keys
+        | front = Updated parent (indexed (Map.insertWith pairAppend key pair before)) right keys
+        | otherwise = Updated parent left (indexed (Map.insertWith (flip pairAppend) key pair after)) keys
 addEdge front alg parts =
-    let other = Loose (mergeAlgMap Map.empty alg)
+    let other = notePart alg
     in if front then Joined other parts else Joined parts other
+
+-- | Preserve the existing index of a map operand and the order of a short sum.
+notePart :: (HatBaseClass b, HatVal v) => Alg v b -> Part v b
+notePart (Blocks parts) = parts
+notePart (Small tree terms) = Short tree terms
+notePart (Liner m ~idx) = Loose (IndexedPairs m idx)
+notePart a = Loose (indexed (mergeAlgMap Map.empty a))
+
+-- | Concatenate in journal traversal order. Normalize legacy empty and
+-- singleton maps and drop zero-valued singleton notes at the boundary.
+appendNote :: (HatBaseClass b, HatVal v) => Alg v b -> Alg v b -> Alg v b
+appendNote acc Zero = acc
+appendNote acc (v :@ b)
+    | isZeroValue v = acc
+    | otherwise =
+        let normalized = Single v (merge (if isHat b then Hat else Not) (base b))
+        in case acc of
+            Zero -> normalized
+            _ -> Blocks (addEdge False normalized (notePart acc))
+appendNote acc (Liner m _) | Map.null m = acc
+appendNote acc a = joinNote acc a
+
+-- | Inspect map shape only after all notes have been joined, so unchecked
+-- one-entry maps retain their contents when they are operands of a larger sum.
+finishNotes :: (HatBaseClass b, HatVal v) => Alg v b -> Alg v b
+finishNotes a@(Liner m _) = case Map.toList m of
+    [(k,p)] -> Maybe.fromMaybe a (singlePairToAlg k p)
+    _ -> a
+finishNotes a = a
+
+joinNote :: (HatBaseClass b, HatVal v) => Alg v b -> Alg v b -> Alg v b
+joinNote Zero a = a
+joinNote a b = Blocks (Joined (notePart a) (notePart b))
 
 {-# INLINE insert #-}
 -- | Insert one term. Into a 'Liner', the term goes before the existing terms
@@ -1191,14 +1279,15 @@ instance (HatVal n, HatBaseClass b) => Redundant Alg n b where
 
     norm Zero       = 0
     norm (v:@_)     = roundAccum (addAccum v emptyAccum)
-    norm (AsMap ms _) = roundAccum $
-        Map.foldl' (foldPair (flip addAccum) (flip addAccum)) emptyAccum ms
+    norm a = roundAccum (normAccum emptyAccum a)
 
     {-# INLINE (.-) #-}
     (.-) Zero = Zero
     (.-) scalar@(v :@ _)
         | isZeroValue v = Zero
         | otherwise    = scalar
+    (.-) a@(Blocks _) = barColumns a
+    (.-) a@(Small _ _) = barColumns a
     (.-) (AsMap pairs _)
         | Map.null reduced = Zero
         | otherwise = linerFromMap reduced
@@ -1262,6 +1351,71 @@ instance (HatVal n, HatBaseClass b) => Redundant Alg n b where
                 (True, False) -> Just (NotOne n)
                 (False, False) -> Just (mkPair (Seq.singleton h) (Seq.singleton n))
 
+
+-- | Sum amounts directly into the caller's exact state without rounding a note.
+normAccum :: (HatVal v, HatBaseClass b) => Accum v -> Alg v b -> Accum v
+normAccum initial (Blocks parts) = foldParts (C.foldAmounts add) short loose initial parts
+  where
+    add = flip addAccum
+    short = V.foldl' (\a (C.Term v _) -> add a v)
+    loose a (IndexedPairs m _) = Map.foldl' (foldPair add add) a m
+normAccum initial (Small _ terms) = V.foldl' (\a (C.Term v _) -> addAccum v a) initial terms
+normAccum initial other = foldPairsWith Map.foldlWithKey'
+    (\a _ -> foldPair (flip addAccum) (flip addAccum) a) initial other
+
+-- | Supply one summary per side and local code group. Consumers merge these
+-- summaries across operands before interpreting the complete base.
+{-# INLINABLE foldColumnGroups #-}
+foldColumnGroups :: (HatVal v, HatBaseClass b)
+                 => Maybe [BasePart b] -> (Hat -> BasePart b -> Bool) -> (s -> v -> s) -> s
+                 -> (a -> Hat -> BasePart b -> s -> a) -> a -> Alg v b -> a
+foldColumnGroups patterns eligible add initial emit start algebra = case algebra of
+    Blocks parts -> foldParts (C.foldGroups patterns eligible add initial emit) short loose start parts
+    Small _ terms -> short start terms
+    _ -> foldPairsWith Map.foldlWithKey' pair start algebra
+  where
+    short = V.foldl' (\a (C.Term v b) -> if selected (base b) && eligible (hat b) (base b)
+                then emit a (hat b) (base b) (add initial v) else a)
+    loose a (IndexedPairs m _) = Map.foldlWithKey' pair a m
+    selected bp = maybe True (any (\q -> matchesQuery q bp)) patterns
+    pair a bp p
+        | not (selected bp) = a
+        | otherwise = case p of
+            HatOne v -> emit a Hat bp (add initial v)
+            NotOne v -> emit a Not bp (add initial v)
+            PairSeq hs ns -> side Not ns (side Hat hs a)
+      where
+        side h xs z | Seq.null xs = z
+                    | otherwise = emit z h bp (Foldable.foldl' add initial xs)
+
+-- | Net the unrounded side totals of all operands. For a nonfinite input
+-- the original bar retains the whole pair, including its order and zeroes.
+barColumns :: (HatVal v, HatBaseClass b) => Alg v b -> Alg v b
+barColumns algebra
+    | Map.null reduced = Zero
+    | otherwise = linerFromMap reduced
+  where
+    totals = foldColumnGroups Nothing (\_ _ -> True) (flip addAccum) emptyAccum collect Map.empty algebra
+    collect a side bp amount = Map.insertWith mergeAccum bp
+        (if side == Hat then negateAccum amount else amount) a
+    reduced = Map.mapMaybeWithKey settle totals
+    settle bp amount
+        | isErrorValue v && hasNonfiniteState amount = Just (original bp)
+        | isZeroValue v = Nothing
+        | negative = Just (HatOne v)
+        | otherwise = Just (NotOne v)
+      where
+        negative = signAccum amount == Just LT
+        v = roundAccum (if negative then negateAccum amount else amount)
+    original key = case algebra of
+        Blocks parts -> foldParts (C.foldBatch save) short loose nullPair parts
+        Small _ terms -> short nullPair terms
+        _ -> nullPair
+      where
+        short = V.foldl' (\a (C.Term v b) -> save a (hat b) (base b) v)
+        loose a (IndexedPairs m _) = maybe a (pairAppend a) (Map.lookup key m)
+        save a h bp v | bp == key = pairAppend a (if h == Hat then HatOne v else NotOne v)
+                      | otherwise = a
 
 -- | Visit full-base pairs without rebuilding every posting's base.
 -- The fold visits keys with the same hash in 'Ord' order.
@@ -1512,10 +1666,11 @@ foldEntries :: forall v b acc. (HatVal v, HatBaseClass b)
             -> acc
             -> Alg v b
             -> acc
-foldEntries f acc (Blocks parts) = foldParts visitBatch visitMap acc parts
+foldEntries f acc (Blocks parts) = foldParts visitBatch visitShort visitMap acc parts
   where
     visitBatch = C.foldBatch (\z h bp v -> f z v (merge h bp))
-    visitMap a m = foldMapEntries f a (linerFromMap m)
+    visitShort = V.foldl' (\a (C.Term v b) -> f a v b)
+    visitMap a (IndexedPairs m _) = foldMapEntries f a (linerFromMap m)
 foldEntries f acc other = foldMapEntries f acc other
 
 -- | Use the original map traversal for consumers that depend on its order.
@@ -1545,11 +1700,11 @@ foldMapEntries f !acc (AsMap m _) =
 -- >>> columnarCounts (sigmaMap rows term)
 -- (0,3)
 columnarCounts :: (HatBaseClass b, HatVal v) => Alg v b -> (Int, Int)
-columnarCounts (Blocks parts) = foldParts countBatch countMap (0, 0) parts
+columnarCounts (Blocks parts) = foldParts countBatch (\(p,t) xs -> (p,t + V.length xs)) countMap (0, 0) parts
   where
     countBatch (!packed, !total) batch =
         let n = C.batchSize batch in (packed + n, total + n)
-    countMap (!packed, !total) m =
+    countMap (!packed, !total) (IndexedPairs m _) =
         (packed, total + Map.foldl' (foldPair increment increment) 0 m)
     increment n v = if isZeroValue v then n else n + 1
 columnarCounts other = (0, foldEntries (\n _ _ -> n + 1) 0 other)
@@ -2092,6 +2247,28 @@ projectedNetState _ Zero = emptyAccum
 projectedNetState bs (v :@ b)
     | L.any (`matchesQuery` b) bs = addAccum v emptyAccum
     | otherwise        = emptyAccum
+projectedNetState bs (Blocks parts)
+    | any (C.supplementaryQuery . base) bs = representativeProjection bs $
+        restoreParts (Map.map pairStates) mergeSides singletonSides parts
+projectedNetState bs (Small origin terms)
+    | any (C.supplementaryQuery . base) bs = representativeProjection bs $
+        shortMapWith mergeSides singletonSides origin terms
+projectedNetState bs (Blocks parts) = finishProjected $
+    foldParts (C.foldSelected patterns (flip addAccum) emptyAccum group) short loose Map.empty parts
+  where
+    patterns = [(hat b, base b) | b <- bs]
+    group acc h bp amount = Map.insertWith mergeAccum bp
+        (if h == Hat then negateAccum amount else amount) acc
+    entry acc h bp v = insertResidual acc bp h v
+    short = V.foldl' (\a (C.Term v b) -> if any (\q -> matchesShort q b) bs
+                    then entry a (hat b) (base b) v else a)
+    loose acc (IndexedPairs m ~idx) = Map.foldlWithKey' combine acc $
+        L.foldl' (\a q -> Map.unionWith pairUnion a $
+            if haveWildcard (base q) then projWildMap q m idx else projExactMap q m) Map.empty bs
+    combine a bp p = Map.insertWith mergeAccum bp (netPairState p) a
+projectedNetState bs (Small _ terms) = finishProjected $
+    V.foldl' (\a (C.Term v b) -> if any (\q -> matchesShort q b) bs
+                    then insertResidual a (base b) (hat b) v else a) Map.empty terms
 -- Index field bound lazily (@~@); a concrete base uses 'projExactMap' (a plain
 -- 'Map.lookup') and never forces the component index. See 'projExactMap'.
 projectedNetState [b] (AsMap m ~idx) =
@@ -2112,6 +2289,49 @@ projectedNetState bs (AsMap m ~idx) =
                      else projExactMap q m))
             Map.empty
             bs
+
+singletonSides :: HatVal n => Hat -> n -> (Accum n, Accum n)
+singletonSides h v | h == Hat = (addAccum v emptyAccum, emptyAccum)
+                   | otherwise = (emptyAccum, addAccum v emptyAccum)
+
+mergeSides :: HatVal n => (Accum n, Accum n) -> (Accum n, Accum n) -> (Accum n, Accum n)
+mergeSides (h,n) (h',n') = let !hs = mergeAccum h h'
+                               !ns = mergeAccum n n'
+                           in (hs,ns)
+
+representativeProjection :: (HatVal n, HatBaseClass b)
+                         => [b] -> Map.HashMap (BasePart b) (Accum n, Accum n) -> Accum n
+representativeProjection qs = Map.foldlWithKey' collect emptyAccum
+  where
+    collect total bp (h,n) =
+        let selected side = any (\q -> matchesShort q (merge side bp)) qs
+            residual = mergeAccum (if selected Not then n else emptyAccum)
+                                  (if selected Hat then negateAccum h else emptyAccum)
+        in mergeAccum total (if signAccum residual == Just LT then negateAccum residual else residual)
+
+-- | Short operands represent map rows, including the indexed wildcard rule
+-- for bases that expose a ragged list of component keys.
+matchesShort :: HatBaseClass b => b -> b -> Bool
+matchesShort q b
+    | hat q /= HatNot && hat q /= hat b = False
+    | not (haveWildcard query) = query == entry
+    | otherwise = matchesQuery query entry && componentsMatch concrete (toElementKeys entry)
+  where
+    query = base q
+    entry = base b
+    concrete = [(i,k) | (i,k@(ElementKey x)) <- zip [0..] (toElementKeys query), not (haveWildcard x)]
+
+insertResidual :: (Eq bp, Hashable bp, HatVal n)
+               => Map.HashMap bp (Accum n) -> bp -> Hat -> n -> Map.HashMap bp (Accum n)
+insertResidual acc bp side v = Map.insertWith mergeAccum bp signed acc
+  where
+    amount = addAccum v emptyAccum
+    signed | side == Hat = negateAccum amount
+           | otherwise = amount
+
+finishProjected :: HatVal n => Map.HashMap bp (Accum n) -> Accum n
+finishProjected = Map.foldl' (\a state -> mergeAccum a $
+    if signAccum state == Just LT then negateAccum state else state) emptyAccum
 
 {-# INLINE foldProjectedNorm #-}
 -- | Complexity: O(k), where k is the number of projected base keys.

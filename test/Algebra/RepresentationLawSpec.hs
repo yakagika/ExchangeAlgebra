@@ -1247,8 +1247,8 @@ splitAmountsLaw = conjoin
 -- | Retain each note and merge their entries in the documented note order.
 splitJournalLaw :: Property
 splitJournalLaw = conjoin
-    [ foldedSales (Journal.toAlg journal) ===
-        salesSide Hat [6, 1] ++ salesSide Not [4, 8, 2, 3]
+    [ groupByHatBase (foldedSales (Journal.toAlg journal)) ===
+        groupByHatBase (salesSide Hat [6, 1] ++ salesSide Not [4, 8, 2, 3])
     , norm journal === 24
     , HM.map (map foldedSales . EA.toList) (Journal.toMap journal) === HM.fromList
         [ (first, map (: []) (salesSide Not [2, 8, 4]))

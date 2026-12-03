@@ -14,13 +14,16 @@ from run import CASES, ROOT, SHAPES, UPDATES, VARIANTS
 STAGES = ("build", "norm", "transfer", "query", "closing")
 TERMS = (2, 3, 4)
 ALL_TERMS = (1, *TERMS)
+PEAK_STAGES = ("before", *STAGES, "validation")
 DIGEST_CONDITIONS = {"default": "既定条件", "shared": "共有列"}
+FIXED_SCENARIOS = ("default-prod", "plus-prod")
+FIXED_STAGES = ("build", "read")
 TOTAL = "5 段の和 (ms)"
 LIVE = "常駐 (byte/posting)"
 CHUNKS = "塊に入った posting (%)"
 MAX_LIVE = "最大生存量 (B)"
 RESIDENCY = re.compile(r"^\s*([\d,]+) bytes maximum residency\b", re.MULTILINE)
-TERM_METRIC = re.compile(r"term ([1-4]) (\w+) (-?\d+)(?: -?\d+)?")
+TERM_METRIC = re.compile(r"term ([1-4]) (\w+) (-?\d+)(?: (-?\d+))?")
 SINGLE_METRIC = re.compile(r"(\w+) (-?\d+)")
 
 
@@ -31,20 +34,132 @@ def max_residency(log):
     return int(match[1].replace(",", ""))
 
 
-def model_sample(log, companies):
+def model_metrics(log, companies, terms):
     if not re.search(rf"^validated sparse-trade-model N={companies} .* T=4 ", log, re.MULTILINE):
         raise ValueError(f"successful validation of the {companies}-company model missing")
-    metrics = {term: {} for term in TERMS}
+    metrics = {term: {} for term in terms}
     for line in log.splitlines():
         match = TERM_METRIC.fullmatch(line)
         if match and int(match[1]) in metrics:
-            metrics[int(match[1])][match[2]] = int(match[3])
+            row = metrics[int(match[1])]
+            if match[2] in row:
+                raise ValueError(f"duplicate metric {match[2]} in term {match[1]}")
+            row[match[2]] = int(match[3])
+            if match[4] is not None:
+                row[f"{match[2]}_alloc"] = int(match[4])
+    return metrics
+
+
+def model_sample(log, companies):
+    metrics = model_metrics(log, companies, TERMS)
     sample = {f"{stage} (ms)": median(row[stage] for row in metrics.values()) / 1e6
               for stage in STAGES}
     sample[TOTAL] = median(sum(row[stage] for stage in STAGES) for row in metrics.values()) / 1e6
     sample[LIVE] = median(row["ledger_live_bytes"] / row["postings"] for row in metrics.values())
     sample[MAX_LIVE] = max_residency(log)
+    for stage in STAGES:
+        sample[f"{stage} の確保量 (B)"] = median(
+            row[f"{stage}_alloc"] for row in metrics.values()
+        )
+    sample["5 段の確保量 (B)"] = median(
+        sum(row[f"{stage}_alloc"] for stage in STAGES) for row in metrics.values()
+    )
     return sample
+
+
+def model_residency(log, companies):
+    baseline = re.search(r"^residency_baseline (\d+)$", log, re.MULTILINE)
+    if baseline is None:
+        raise ValueError("missing residency baseline")
+    base = int(baseline[1])
+    sample = {"入力と振替表の baseline (B)": base}
+    for term, row in model_metrics(log, companies, ALL_TERMS).items():
+        carried = row["residency_carried"]
+        prequery = row["residency_prequery"]
+        query = row["residency_query"]
+        compatibility = row["residency_compat"]
+        postings = row["postings"]
+        sample.update({
+            f"第 {term} 期 (2) 繰越込み (B)": carried,
+            f"第 {term} 期 (2) 入力との差 (byte/posting)": (carried - base) / postings,
+            f"第 {term} 期 照会直前 (B)": prequery,
+            f"第 {term} 期 (3) 最初の照会後 (B)": query,
+            f"第 {term} 期 (3) 入力との差 (byte/posting)": (query - base) / postings,
+            f"第 {term} 期 照会直前との差 (byte/posting)": (query - prequery) / postings,
+            f"第 {term} 期 (4) toList 後 (B)": compatibility,
+            f"第 {term} 期 照会後からの差 (B)": compatibility - query,
+        })
+    return sample
+
+
+def model_peak(log, companies):
+    sample = {}
+    for term, row in model_metrics(log, companies, ALL_TERMS).items():
+        before = row["peak_before"]
+        previous = before
+        sample[f"第 {term} 期 開始前 (B)"] = before
+        for stage in PEAK_STAGES[1:]:
+            peak = row[f"peak_{stage}"]
+            if peak < previous:
+                raise ValueError("process peak decreased")
+            sample[f"第 {term} 期 {stage} 後 (B)"] = peak
+            sample[f"第 {term} 期 {stage} で更新 (B)"] = peak - previous
+            previous = peak
+    sample[MAX_LIVE] = max_residency(log)
+    return sample
+
+
+def exact_sample(log, updates):
+    values = {match[1]: int(match[2]) for line in log.splitlines()
+              if (match := SINGLE_METRIC.fullmatch(line))}
+    if values["warm_operations"] != int(updates) - 1:
+        raise ValueError("unexpected number of warm queries")
+    return {"初回 (µs)": values["first_ns"] / 1e3,
+            "2 回目以降 (µs/回)": values["warm_ns"] / 1e3 / values["warm_operations"]}
+
+
+def fixed_time_sample(log):
+    metrics = {}
+    for line in log.splitlines():
+        if line.startswith("fixed_time "):
+            _, scenario, term, stage, ns, allocated = line.split()
+            key = scenario, int(term), stage
+            if key in metrics:
+                raise ValueError(f"duplicate FixedPriceIO timing {key}")
+            metrics[key] = int(ns), int(allocated)
+    required = {(scenario, term, stage)
+                for scenario in FIXED_SCENARIOS
+                for term in ALL_TERMS
+                for stage in FIXED_STAGES}
+    if set(metrics) != required:
+        raise ValueError("missing or unexpected FixedPriceIO timing")
+    sample = {}
+    for scenario in FIXED_SCENARIOS:
+        for stage in FIXED_STAGES:
+            values = [metrics[scenario, term, stage] for term in TERMS]
+            sample[f"{scenario} {stage} (ms)"] = median(ns for ns, _ in values) / 1e6
+            sample[f"{scenario} {stage} の確保量 (B)"] = median(
+                allocated for _, allocated in values
+            )
+        sample[f"{scenario} 2 段の和 (ms)"] = median(
+            sum(metrics[scenario, term, stage][0] for stage in FIXED_STAGES)
+            for term in TERMS
+        ) / 1e6
+    return sample
+
+
+def fixed_digest_sample(log):
+    metrics = {}
+    for line in log.splitlines():
+        if line.startswith("fixed_digest "):
+            _, scenario, term, postings, norm, grouped_hash = line.split()
+            key = scenario, int(term)
+            if key in metrics or int(postings) <= 0:
+                raise ValueError(f"invalid FixedPriceIO digest {key}")
+            metrics[key] = int(postings), Decimal(norm), grouped_hash
+    if set(metrics) != {(scenario, term) for scenario in FIXED_SCENARIOS for term in ALL_TERMS}:
+        raise ValueError("four FixedPriceIO digests required for each scenario")
+    return metrics
 
 
 def digest_sample(log):
@@ -97,6 +212,7 @@ def read_runs(directory):
     outcomes = defaultdict(list)
     counts = {}
     digests = defaultdict(dict)
+    fixed_digests = {}
     errors = []
     records = []
     for path in sorted(directory.glob("*.json")):
@@ -122,8 +238,18 @@ def read_runs(directory):
             if case == "digest":
                 for condition, metrics in digest_sample(log).items():
                     digests[condition][variant] = metrics
+            elif case == "model-residency":
+                samples[case, variant].append(model_residency(log, CASES[case].arguments[0]))
+            elif case == "model-peak":
+                samples[case, variant].append(model_peak(log, CASES[case].arguments[0]))
             elif case.startswith("model"):
                 samples[case, variant].append(model_sample(log, CASES[case].arguments[0]))
+            elif case.startswith("exact-"):
+                samples[case, variant].append(exact_sample(log, CASES[case].arguments[2]))
+            elif case == "fixed-price":
+                samples[case, variant].append(fixed_time_sample(log))
+            elif case == "fixed-price-digest":
+                fixed_digests[variant] = fixed_digest_sample(log)
             elif case.endswith("-counts"):
                 counts[case.removesuffix("-counts"), variant] = shape_counts(log)
             else:
@@ -131,7 +257,7 @@ def read_runs(directory):
                 samples[case, variant].append(sample)
         except (ValueError, KeyError, ArithmeticError, OSError) as error:
             errors.append(f"{path.name} — {error}")
-    return samples, outcomes, counts, digests, errors
+    return samples, outcomes, counts, digests, fixed_digests, errors
 
 
 def fmt(value):
@@ -146,7 +272,7 @@ def markdown_table(title, rows):
                       *("| " + " | ".join(row) + " |" for row in rows)])
 
 
-def sample_table(case, samples, outcomes, counts):
+def sample_rows(case, samples):
     keys = dict.fromkeys(key for variant in VARIANTS
                          for sample in samples[case, variant] for key in sample)
     rows = []
@@ -163,6 +289,11 @@ def sample_table(case, samples, outcomes, counts):
             ratio = f", {value / baseline:.3f}×" if variant != "dev" and baseline else ""
             cells.append(f"{fmt(value)} (n={len(values)}{ratio})")
         rows.append([key, *cells])
+    return rows
+
+
+def sample_table(case, samples, outcomes, counts):
+    rows = sample_rows(case, samples)
     if case in SHAPES:
         cells = []
         for variant in VARIANTS:
@@ -211,6 +342,7 @@ def digest_table(title, digests, outcomes):
 
 def default_baseline_table(samples):
     cases = (case for case in CASES if case.startswith("model")
+             and case not in ("model-residency", "model-peak")
              and CASES[case].arguments[0] == CASES["model"].arguments[0])
     baselines = samples["model", "dev"]
     if not baselines:
@@ -231,21 +363,70 @@ def default_baseline_table(samples):
                       "|---|---|---:|---:|---:|---:|", *rows])
 
 
+def exact_table(samples, outcomes):
+    rows = []
+    for case, config in CASES.items():
+        if config.program != "ExactUpdate":
+            continue
+        size, chunks, _, direction, key = config.arguments
+        condition = [f"{int(size):,}", chunks, direction, key]
+        rows.extend([*condition, *row] for row in sample_rows(case, samples))
+        if any(outcomes[case, variant] for variant in VARIANTS):
+            rows.append([*condition, "省略・異常終了",
+                         *("、".join(outcomes[case, variant]) or "—" for variant in VARIANTS)])
+    if not rows:
+        return ""
+    return "\n".join([
+        "### 1 件追加後の完全一致照会",
+        "",
+        "| 初期 posting 数 | 塊 | 追加方向 | 基底 | 指標 | dev | boxed | unboxed |",
+        "|---:|---:|---|---|---|---:|---:|---:|",
+        *("| " + " | ".join(row) + " |" for row in rows),
+    ])
+
+
+def fixed_digest_table(digests, outcomes):
+    reference = digests.get("dev")
+    rows = []
+    if digests:
+        for scenario in FIXED_SCENARIOS:
+            for term in ALL_TERMS:
+                key = scenario, term
+                cells = []
+                for variant in VARIANTS:
+                    digest = digests.get(variant)
+                    if digest is None:
+                        cells.append("未測定")
+                    elif reference is None:
+                        cells.append("dev 未測定")
+                    else:
+                        cells.append("一致" if digest[key] == reference[key] else "不一致")
+                rows.append([f"{scenario} 第 {term} 期", *cells])
+    if any(outcomes["fixed-price-digest", variant] for variant in VARIANTS):
+        rows.append(["異常終了", *("、".join(outcomes["fixed-price-digest", variant]) or "—"
+                                  for variant in VARIANTS)])
+    return markdown_table("第 2 の model の digest (別実行)", rows) if rows else ""
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--logs", type=Path, default=ROOT / "runs")
     args = parser.parse_args()
-    samples, outcomes, counts, digests, errors = read_runs(args.logs)
-    if not (samples or outcomes or counts or digests or errors):
+    samples, outcomes, counts, digests, fixed_digests, errors = read_runs(args.logs)
+    if not (samples or outcomes or counts or digests or fixed_digests or errors):
         print(f"計測結果がありません ({args.logs})")
         return 0
     print("各プロセスで第 2–4 期の中央値を求め、プロセス間の中央値を表示します。"
           "5 段の和は期ごとに計算します。表中の倍率は同じ条件の dev に対する比です。\n")
     sections = [sample_table(case, samples, outcomes, counts) for case in CASES
-                if case != "digest" and not case.endswith("-counts")]
+                if case != "digest"
+                and not case.startswith("exact-")
+                and not case.endswith(("-counts", "-digest"))]
+    sections.append(exact_table(samples, outcomes))
     sections.append(default_baseline_table(samples))
     sections.extend(digest_table(f"参照 model の別実行 ({label})", digests[condition], outcomes)
                     for condition, label in DIGEST_CONDITIONS.items())
+    sections.append(fixed_digest_table(fixed_digests, outcomes))
     if errors:
         sections.append("### 読み取れなかった結果\n\n" + "\n".join(f"- {e}" for e in errors))
     print("\n\n".join(filter(None, sections)))
@@ -254,6 +435,8 @@ def main():
         for condition in digests.values() if "dev" in condition
         for variant in condition.values() for t in ALL_TERMS
     )
+    if "dev" in fixed_digests:
+        mismatched |= any(digest != fixed_digests["dev"] for digest in fixed_digests.values())
     return int(bool(errors or mismatched))
 
 

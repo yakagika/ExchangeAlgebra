@@ -8,30 +8,41 @@ module Algebra.ColumnarProbeSpec (runTests) where
 
 import Control.Exception (ErrorCall, displayException, evaluate, try)
 import Control.Monad (forM_, unless)
+import qualified Data.Bifunctor as Bifunctor
 import qualified Data.Binary as Binary
 import qualified Data.HashMap.Strict as HashMap
 import Data.List (isInfixOf, sort)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
+import Data.Word (Word64)
 import ExchangeAlgebra.Accounting.Account (AccountTitles(..))
-import ExchangeAlgebra.Accounting.Closing (closingEntries)
+import ExchangeAlgebra.Accounting.Closing (ClosingError(..), ClosingTargetViolation, closingEntries)
 import ExchangeAlgebra.Accounting.Exchange (ExBaseClass(..))
-import ExchangeAlgebra.Accounting.Transfer (TransferShare(Relabel), mkTransferTable,
-                                           transferEntriesBy, (.->), (|%))
+import ExchangeAlgebra.Accounting.Transfer (TransferError(InvalidPosting),
+                                           TransferJournalError(TransferFailed),
+                                           TransferShare(Relabel),
+                                           mkTransferTable, transferEntriesBy, transferEntriesWith,
+                                           (.->), (|%))
 import ExchangeAlgebra.Algebra (Alg, BaseClass, CountUnit(..), Element(..), ElementKey(..),
                                 HasElementKeys(..), Hashable(..), Hat(..), HatBase(..),
                                 HatBaseClass, HatVal, (.@), (.+))
 import qualified ExchangeAlgebra.Algebra as EA
 import ExchangeAlgebra.Algebra.Core.Representation (columnarCounts)
+import qualified ExchangeAlgebra.Algebra.Core.Representation as Core
 import qualified ExchangeAlgebra.Algebra.Internal as I
+import ExchangeAlgebra.Algebra.Transfer.Representation (TransferApplyError(..), TransferRule,
+                                                        matches)
 import ExchangeAlgebra.Algebra.Value (MoneyDecimal, moneyDecimalFromText)
 import qualified ExchangeAlgebra.Journal as EJ
 import ExchangeAlgebra.Journal.Core.Representation (columnarJournalCounts)
+import qualified ExchangeAlgebra.Journal.Core.Representation as JournalCore
+import GHC.Float (castDoubleToWord64)
 import GHC.Generics (Generic)
 import Support (assertEqual)
 import System.Exit (exitFailure)
-import Test.QuickCheck
+import System.Mem.StableName (makeStableName)
+import Test.QuickCheck hiding (label)
 
 -- | The auxiliary label is observable in Show and Binary but ignored by Eq and Ord.
 data Tagged = Tagged Int String deriving (Show, Generic)
@@ -48,8 +59,14 @@ instance Hashable Tagged where
 instance Element Tagged where
     wildcard = Tagged (-1) ""
 
+-- As a whole base this type exposes a searchable field outside its equality key.
+instance HasElementKeys Tagged where
+    toElementKeys (Tagged _ label) = [ElementKey (Text.pack label)]
+
 instance BaseClass Tagged
 instance Binary.Binary Tagged
+instance EJ.Note Tagged where
+    plank = wildcard
 
 -- | Equal grouping keys expose the label chosen by the native map traversal.
 newtype GroupLabel = GroupLabel String
@@ -514,6 +531,265 @@ checkCoverageOfGenericRows = do
         exitFailure
     check "wide row and fifth-template coverage" True (isSuccess result)
 
+-- The rows agree in shape, but Sales and Purchases vary in owner. Cash has a
+-- wildcard owner stored in a constant position of the left batch.
+directLeftRows, directRightRows, directMapRows :: [[Posting]]
+directLeftRows =
+    [ [posting 10 Not Sales 1, posting 22 Not Cash (-1), posting 9 Not Purchases 1]
+    , [posting 14 Not Sales 2, posting 23 Not Cash (-1), posting 2 Not Purchases 2]
+    ]
+directRightRows =
+    [ [posting 7 Hat Sales 1, posting 4 Not Purchases 1]
+    , [posting 8 Hat Sales 2, posting 8 Not Purchases 2]
+    ]
+directMapRows =
+    [ [posting 2 Not Sales 1, posting 3 Hat Sales 1, posting 5 Not Purchases 1] ]
+
+-- Use the retained map-only sigma and build its rows without Small or Blocks.
+directMapReference :: [[Posting]] -> Ledger
+directMapReference rows = Core.sigmaMap rows (I.unionsMerge . map (uncurry (.@)))
+
+data ClosingFailure
+    = ClosingTarget AccountTitles ClosingTargetViolation
+    | ClosingBalance Basis
+    | ClosingResult (TransferRule Double Basis) Word64 Basis
+    deriving (Eq, Show)
+
+observeClosingFailure :: ClosingError Double Basis -> ClosingFailure
+observeClosingFailure failure = case failure of
+    InvalidClosingTarget title why -> ClosingTarget title why
+    ClosingTransferError (NonFiniteBalance basis) -> ClosingBalance basis
+    ClosingTransferError (NonFiniteResult rule value basis) ->
+        ClosingResult rule (castDoubleToWord64 value) basis
+
+checkDirectReads :: IO ()
+checkDirectReads = do
+    rules <- requireRight (mkTransferTable
+        [(Sales, wildcard, wildcard, Yen) .-> target |% Relabel])
+    check "direct left batch stores all six postings" (6, 6) (columnarCounts left)
+    check "direct right batch stores all four postings" (4, 4) (columnarCounts right)
+    check "direct map part stores three unpacked postings" (0, 3) (columnarCounts loose)
+    check "direct mixed ledger retains both batches and map part" (10, 13)
+        (columnarCounts mixed)
+    check "direct mixed ledger has two packed batches" 2 (length (Core.columnarBatches mixed))
+    check "direct transfer row selects the same base in both batches and the map"
+        (map (observations . row)
+            [ [posting 10 Not Sales 1, posting 14 Not Sales 2]
+            , [posting 7 Hat Sales 1, posting 8 Hat Sales 2]
+            , [posting 2 Not Sales 1, posting 3 Hat Sales 1]
+            ])
+        (map (Map.filterWithKey (\basis _ -> matches salesPattern (EA.base basis)) . observations)
+            [left, right, loose])
+    check "direct fixture has two sides of the same base in separate batches"
+        ([10], [7])
+        (Map.findWithDefault [] notSales (observations left),
+         Map.findWithDefault [] hatSales (observations right))
+    check "direct fixture repeats the base and side across batches and the map"
+        [[9], [4], [5]] (map (Map.findWithDefault [] purchases . observations) [left, right, loose])
+    check "direct wildcard pattern selects one shaped batch and skips the other"
+        (45, 0) (EA.projNetNorm [anyCash] left, EA.projNetNorm [anyCash] right)
+    check "direct fixture stores Cash with wildcard owner" [22, 23]
+        (Map.findWithDefault [] unspecifiedCash (observations left))
+    check "direct exact net across separate sides" 3 (EA.projNetNorm [exactSales] (left .+ right))
+    check "direct concrete owner excludes stored wildcard in exact query" 0
+        (EA.projNetNorm [concreteCash] mixed)
+    check "direct concrete owner excludes stored wildcard in wildcard query" 0
+        (EA.projNetNorm [concreteCashAnyCompany] mixed)
+    let transfer = fmap resultObservations . transferEntriesWith EA.Nearest rules
+        closing = Bifunctor.first observeClosingFailure . fmap resultObservations . closingEntries
+    check "direct transfer fixture produces entries" True (nonempty (transfer reference))
+    check "direct closing fixture produces entries" True (nonempty (closing reference))
+    forM_ [("map-only sigma", reference), ("materialized input", Core.materialize mixed)] $
+        \(name, expected) -> do
+            check ("direct ledger norm against " ++ name) (EA.norm expected) (EA.norm mixed)
+            check ("direct bar against " ++ name)
+                (resultObservations (EA.bar expected)) (resultObservations (EA.bar mixed))
+            check ("direct transferEntriesWith against " ++ name)
+                (transfer expected) (transfer mixed)
+            check ("direct closingEntries against " ++ name) (closing expected) (closing mixed)
+            check ("direct balanceBy against " ++ name)
+                (EA.balanceBy [exactSales] [anyCash] expected)
+                (EA.balanceBy [exactSales] [anyCash] mixed)
+            forM_ queryCases $ \(queryName, queries) -> do
+                let projected = EA.exactAccum . Core.projectedNetState queries
+                check ("direct projectedNetState " ++ queryName ++ " against " ++ name)
+                    (projected expected) (projected mixed)
+    let invalidNegative = I.Single (-1) notSales
+        invalidNonFinite = I.Single (1 / 0) hatSales
+        invalid = invalidNegative .+ mixed .+ invalidNonFinite
+        invalidReference = invalidNegative .+ reference .+ invalidNonFinite
+    check "direct invalid transfer fixture keeps packed and invalid map terms" (10, 15)
+        (columnarCounts invalid)
+    check "direct invalid transfer fixture has both error values in map parts"
+        (Just [Just EA.NegativeValue, Nothing, Nothing],
+         Just [Nothing, Nothing, Just EA.NonFiniteValue])
+        (map EA.valueError <$> Map.lookup notSales (observations invalid),
+         map EA.valueError <$> Map.lookup hatSales (observations invalid))
+    check "direct transfer prioritizes a non-finite value at the same base"
+        (Left (InvalidPosting notSales EA.NonFiniteValue)) (transfer invalid)
+    check "direct transfer error against map-only sigma"
+        (transfer invalidReference) (transfer invalid)
+    check "direct transfer error against materialized input"
+        (transfer (Core.materialize invalid)) (transfer invalid)
+    check "direct closing error against map-only sigma" (closing invalidReference) (closing invalid)
+    check "direct closing error against materialized input"
+        (closing (Core.materialize invalid)) (closing invalid)
+  where
+    left = EA.sigma directLeftRows row
+    right = EA.sigma directRightRows row
+    loose = directMapReference directMapRows
+    mixed = left .+ right .+ loose
+    reference = directMapReference directLeftRows .+ directMapReference directRightRows .+ loose
+    observations = grouped . foldPostings
+    resultObservations = grouped . listPostings
+    (_, notSales) = posting 0 Not Sales 1
+    (_, hatSales) = posting 0 Hat Sales 1
+    (_, exactSales) = posting 0 HatNot Sales 1
+    (_, purchases) = posting 0 Not Purchases 1
+    (_, unspecifiedCash) = posting 0 Not Cash (-1)
+    (_, concreteCash) = posting 0 HatNot Cash 1
+    anyCash = HatNot :< (Cash, wildcard, 1, Yen)
+    concreteCashAnyCompany = HatNot :< (Cash, Tagged 1 "", wildcard, Yen)
+    salesPattern = (Sales, wildcard, wildcard, Yen)
+    anyOwnerSales = HatNot :< (Sales, wildcard, 1, Yen)
+    ownerSalesAnyCompany = HatNot :< (Sales, Tagged 1 "", wildcard, Yen)
+    target = (GrossProfit, wildcard, wildcard, Yen)
+    queryCases =
+        [ ("exact", [exactSales])
+        , ("varying owner", [anyOwnerSales])
+        , ("owner selected in a varying column", [ownerSalesAnyCompany])
+        , ("constant wildcard owner", [anyCash])
+        , ("overlapping patterns", [exactSales, ownerSalesAnyCompany, exactSales, anyCash])
+        ]
+    nonempty (Right entries) = not (Map.null entries)
+    nonempty (Left _) = False
+
+-- Match the map's surviving label before summing either side. Filtering
+-- each of these batches first would split one full base into two balances.
+checkSupplementaryQuery :: IO ()
+checkSupplementaryQuery = do
+    check "direct supplementary coordinate spans two equal-key batches"
+        (4,4) (columnarCounts packed)
+    let expected = balances reference
+    check "supplementary coordinate selects the complete base once"
+        [0,10] (sort expected)
+    check "direct supplementary coordinate agrees with the map representative"
+        expected (balances packed)
+    let addTwice a = (5 .@ Not :< Tagged 1 "blue" .+ a) .+ 6 .@ Not :< Tagged 1 "red"
+    check "direct supplementary coordinate after repeated updates at both ends"
+        (balances (addTwice reference)) (balances (addTwice packed))
+    forM_ [False,True] $ \singletonLast -> do
+        let journal algebra = EJ.fromMap $ HashMap.fromList $
+                zip [Tagged 1 "first", Tagged 2 "second"] $
+                    if singletonLast then [algebra, single] else [single, algebra]
+            single = 6 .@ Not :< Tagged 1 "blue"
+        check ("direct supplementary coordinate across notes, singleton last " ++ show singletonLast)
+            (balances (JournalCore.toAlgMapReference (journal reference)))
+            (balances (EJ.toAlg (journal packed)))
+  where
+    entries label values = [(v, Not :< Tagged 1 label) | v <- values]
+    left = entries "red" [1,2]
+    right = entries "blue" [3,4]
+    build sumRows = sumRows left (uncurry (.@)) .+ sumRows right (uncurry (.@))
+    packed, reference :: Alg Double (HatBase Tagged)
+    packed = build EA.sigma
+    reference = build Core.sigmaMap
+    balances a = [EA.projNetNorm [Not :< Tagged (-1) label] a | label <- ["red","blue"]]
+
+checkDirectJournalReads :: IO ()
+checkDirectJournalReads = do
+    check "direct toAlg fixture has three colliding notes" (3, True)
+        (HashMap.size (EJ.toMap journal), hash note1 == hash note2 && hash note2 == hash note3)
+    check "direct toAlg fixture has two packed notes and an unpacked note"
+        [(6, 6), (4, 4), (0, 3)]
+        (map (columnarCounts . (EJ.toMap journal HashMap.!)) [note1, note2, note3])
+    check "direct toAlg preserves both notes' batches" (10, 13) (columnarCounts combined)
+    check "direct toAlg preserves order across equal-hash notes" [9, 4, 5]
+        (Map.findWithDefault [] purchases (grouped (foldPostings combined)))
+    forM_ [("map-only sigma", reference), ("materialized notes", materialized)] $
+        \(name, expected) -> do
+            check ("direct toAlg against " ++ name)
+                (grouped (foldPostings (JournalCore.toAlgMapReference expected)))
+                (grouped (foldPostings combined))
+            check ("direct journal norm against " ++ name) (EA.norm expected) (EA.norm journal)
+    rules <- requireRight (mkTransferTable
+        [(Sales, wildcard, wildcard, Yen) .-> (GrossProfit, wildcard, wildcard, Yen) |% Relabel])
+    let observeJournal = HashMap.map (grouped . listPostings) . EJ.toMap
+        transfer = fmap observeJournal . transferEntriesBy (const note3) rules
+        oldTransfer = Bifunctor.first (TransferFailed note3)
+                    . fmap (observeJournal . (EJ..| note3))
+                    . transferEntriesWith EA.Nearest rules
+                    . JournalCore.toAlgMapReference
+    check "direct transferEntriesBy across notes against map-only sigma"
+        (oldTransfer reference) (transfer journal)
+    check "direct transferEntriesBy across notes against materialized notes"
+        (oldTransfer materialized) (transfer journal)
+  where
+    note1 = Tagged 1 "first"
+    note2 = Tagged 2 "second"
+    note3 = Tagged 3 "third and transfer target"
+    loose = directMapReference directMapRows
+    build left right = EJ.fromMap (HashMap.fromList [(note3, loose), (note2, right)])
+                    .+ (left EJ..| note1)
+    journal = build (EA.sigma directLeftRows row) (EA.sigma directRightRows row)
+    reference = build (directMapReference directLeftRows) (directMapReference directRightRows)
+    materialized = EJ.fromMap (HashMap.map Core.materialize (EJ.toMap journal))
+    combined = EJ.toAlg journal
+    (_, purchases) = posting 0 Not Purchases 1
+
+checkDirectToAlgShape :: IO ()
+checkDirectToAlgShape = do
+    check "direct toAlg reduces a single nonzero note to Single" (Just (value, basis)) $
+        case EJ.toAlg ((value .@ basis) EJ..| note) of
+            I.Single amount key -> Just (amount, key)
+            _ -> Nothing
+    check "direct toAlg drops an unchecked zero note" True $
+        case EJ.toAlg (I.Single 0 basis EJ..| note) :: Ledger of
+            I.Zero -> True
+            _ -> False
+    check "direct toAlg drops zero before inspecting a wildcard side" True $
+        case EJ.toAlg (I.Single 0 (HatNot :< EA.base basis) EJ..| note) :: Ledger of
+            I.Zero -> True
+            _ -> False
+    check "direct toAlg of an empty journal is Zero" True $
+        case EJ.toAlg (mempty :: EJ.Journal Int Double Basis) of
+            I.Zero -> True
+            _ -> False
+  where
+    note = 1 :: Int
+    (value, basis) = posting 1 Not Sales 1
+
+checkDirectUpdateRead :: IO ()
+checkDirectUpdateRead = do
+    check "direct update starts with a packed batch" (6, 6) (columnarCounts original)
+    check "direct update warms the exact query" 10 (readBalance basis original)
+    originalBatches <- batchNames original
+    let prepend term ledger = term .+ ledger
+        append term ledger = ledger .+ term
+    forM_ [("prepend", prepend), ("append", append)] $ \(direction, add) -> do
+        let rawZero = I.Single 0 (HatNot :< EA.base basis)
+        check ("direct update ignores zero with a wildcard side " ++ direction)
+            (readBalance basis reference) (readBalance basis (add rawZero original))
+        let updateBasis = [("existing base", basis), ("new base", newBasis)]
+        forM_ updateBasis $ \(name, key) -> do
+            let added = 5 .@ key
+                extended = add added original
+                expected = add added reference
+            check ("direct update read " ++ direction ++ " " ++ name)
+                (readBalance key expected) (readBalance key extended)
+            extendedBatches <- batchNames extended
+            check ("direct update shares warm batch " ++ direction ++ " " ++ name) True
+                (extendedBatches == originalBatches)
+  where
+    original = EA.sigma directLeftRows row
+    reference = directMapReference directLeftRows
+    (_, basis) = posting 0 Not Sales 1
+    (_, newBasis) = posting 0 Not Sales 3
+    readBalance key = EA.balanceBy [key] []
+    -- The reverse index is a lazy field inside the immutable batch tables.
+    -- Evaluating each batch to WHNF gives StableName the object, not a thunk.
+    batchNames = mapM (\batch -> evaluate batch >>= makeStableName) . Core.columnarBatches
+
 runTests :: IO ()
 runTests = do
     checkConstruction
@@ -526,3 +802,8 @@ runTests = do
     checkCoverageOfInputs
     checkCoverageOfResults
     checkCoverageOfGenericRows
+    checkDirectReads
+    checkDirectJournalReads
+    checkSupplementaryQuery
+    checkDirectToAlgShape
+    checkDirectUpdateRead
