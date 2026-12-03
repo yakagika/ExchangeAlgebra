@@ -30,6 +30,7 @@ module ExchangeAlgebra.Journal.Core.Representation ( Note(..)
                                                    , sigma
                                                    , sigma2When
                                                    , sigmaOn
+                                                   , columnarJournalCounts
                                                    , sigmaOnFromMap
                                                    , decTo
                                                    , sigmaM
@@ -340,6 +341,12 @@ fromMap m = mkJournal m Map.empty
 toMap :: (HatVal v, HatBaseClass b, Note n)
       => Journal n v b -> Map.HashMap n (Alg v b)
 toMap = materializeMap
+
+-- | Count packed and total terms over all notes.
+columnarJournalCounts :: (HatVal v, HatBaseClass b, Note n) => Journal n v b -> (Int, Int)
+columnarJournalCounts = Map.foldl' count (0, 0) . toMap
+  where
+    count (!packed, !total) a = let (p, t) = EA.columnarCounts a in (packed + p, total + t)
 
 {-# INLINE materializeMap #-}
 -- Short-circuits when one layer is empty: returns the other layer verbatim
@@ -1064,4 +1071,4 @@ postFromNetBy keyOf post journal = retained .+ M.foldlWithKey'
     nonfiniteBases = case nonfinite of
         EA.Zero                       -> HSet.empty
         _ :@ basis                    -> HSet.singleton (base basis)
-        EA.Liner { EA._realg = pairs } -> Map.keysSet pairs
+        EA.AsMap pairs _ -> Map.keysSet pairs

@@ -32,7 +32,7 @@ import qualified ExchangeAlgebra.Accounting.TrialBalance.Accum as Accum
 import           Data.Text (Text)
 import qualified Data.Text as T
 
-import           ExchangeAlgebra.Algebra.Core.Representation (Alg, foldEntries)
+import           ExchangeAlgebra.Algebra.Core.Representation (Alg, foldMapEntries)
 import           ExchangeAlgebra.Algebra.Value.Class (HatVal(..), isErrorValue)
 import           ExchangeAlgebra.Accounting.Account.Classification
                      ( AccountDivision(..), DivisionSemantics(..), Side(..) )
@@ -130,10 +130,10 @@ periodResultOfAlg alg
     | signAccum result == Just GT = Right (PeriodProfit (roundAccum result))
     | otherwise = Right (PeriodLoss (roundAccum (negateAccum result)))
   where
-    entries = foldEntries (\current value base -> (value, base) : current) [] alg
+    entries = foldMapEntries (\current value base -> (value, base) : current) [] alg
     invalidEntries = filter (isErrorValue . fst) entries
     wildcardEntries = filter ((== HatNot) . hat . snd) entries
-    result = foldEntries collect emptyAccum alg
+    result = foldMapEntries collect emptyAccum alg
     collect totals value base
         | isStatementNominal (getAccountTitle base) =
             case whichSide base of

@@ -29,7 +29,12 @@ module ExchangeAlgebra.Algebra.Core.Representation
           , _hatSide
           , _notSide
           )
-    , Alg(..)
+    , Alg(.., Single)
+    , materialize
+    , pattern AsMap
+    , sigmaMap
+    , columnarCounts
+    , foldMapEntries
     , pattern (:@)
     , _val
     , _hatBase
@@ -104,6 +109,8 @@ import ExchangeAlgebra.Algebra.Element.Representation (Element(..), HasElementKe
 import ExchangeAlgebra.Algebra.Value (MoneyDouble, MoneyDecimal)
 import ExchangeAlgebra.Algebra.Value.Class
 
+import qualified ExchangeAlgebra.Algebra.Core.Columnar as C
+import qualified Data.Vector.Strict as V
 import qualified Data.List as L (foldl', sort, sortOn, any)
 import Prelude hiding (map, head, filter, tail, traverse, mapM)
 import Data.Hashable (Hashable, hash)
@@ -605,10 +612,113 @@ pairUnion (PairSeq hs ns) (PairSeq ks ms) =
 -- record-updated: build with '(.@)', which checks the value and the side.
 data  Alg v b where
         Zero  :: Alg v b
-        Single :: !v -> !b -> Alg v b
+        RawSingle :: !v -> !b -> Alg v b
+        Checked :: !v -> !b -> Alg v b
         Liner :: { _realg       :: !(Map.HashMap (BasePart b) (Pair v))
                  , _axisIndex   :: ~(AxisIndex (BasePart b))
                  } ->  Alg v b
+
+        Small :: (HatVal v, HatBaseClass b) => !C.Association -> !(V.Vector (C.Term v b)) -> Alg v b
+        Blocks :: (HatVal v, HatBaseClass b) => !(Part v b) -> Alg v b
+
+-- | The public match accepts both singleton origins. Construction through
+-- the internal constructor retains its unchecked semantics.
+pattern Single :: v -> b -> Alg v b
+pattern Single v b <- (singleTerm -> Just (C.Term v b))
+  where
+    Single v b = RawSingle v b
+
+-- | Read either singleton constructor through the shared pattern.
+singleTerm :: Alg v b -> Maybe (C.Term v b)
+singleTerm (RawSingle v b) = Just (C.Term v b)
+singleTerm (Checked v b) = Just (C.Term v b)
+singleTerm _ = Nothing
+
+-- | Consecutive terms from one batch or from adjacent individual updates.
+data Part v b = Packed !(C.Batch v (BasePart b))
+              | Loose !(Map.HashMap (BasePart b) (Pair v))
+              | Joined !(Part v b) !(Part v b)
+              | Updated !(Part v b) !(Map.HashMap (BasePart b) (Pair v))
+                        !(Map.HashMap (BasePart b) (Pair v)) !(Seq (BasePart b))
+
+-- | Traverse the stored operands in posting order. Individually inserted
+-- terms live in two maps bracketing their common parent.
+foldParts :: (a -> C.Batch v (BasePart b) -> a)
+          -> (a -> Map.HashMap (BasePart b) (Pair v) -> a)
+          -> a -> Part v b -> a
+foldParts packed loose = go
+  where
+    go acc (Packed batch) = packed acc batch
+    go acc (Loose m) = loose acc m
+    go acc (Joined left right) = go (go acc left) right
+    go acc (Updated parent before after _) = loose (go (loose acc before) parent) after
+
+-- | A compatibility view for operations defined on complete base pairs.
+-- No derived map or index is retained by the small or packed member.
+pattern AsMap :: Map.HashMap (BasePart b) (Pair v) -> AxisIndex (BasePart b) -> Alg v b
+pattern AsMap entries index <- (materialize -> Liner entries index)
+{-# COMPLETE Zero, (:@), AsMap #-}
+
+-- | Build a transient map for operations defined in terms of complete pairs.
+materialize :: Alg v b -> Alg v b
+materialize (Small origin terms) = linerFromMap $ rowMap (Just origin) (V.length terms) term
+  where
+    term i = case terms V.! i of
+        C.Term v b -> (if isHat b then Hat else Not, base b, v)
+materialize (Blocks parts) = linerFromMap (restore parts)
+  where
+    restore (Loose m) = m
+    restore (Packed batch) = C.foldRows addRow Map.empty batch
+    restore (Joined left right) = Map.unionWith pairAppend (restore left) (restore right)
+    restore (Updated parent before after keys) = Foldable.foldl' update (restore parent) keys
+      where
+        -- A singleton inserted on either side goes after existing distinct
+        -- keys in its collision bucket. Only its values are prepended/appended.
+        update m key =
+            let prefix = Map.lookup key before
+                suffix = Map.lookup key after
+                withPrefix = maybe m (\p -> Map.insertWith pairAppend key p m) prefix
+            in maybe withPrefix (\p -> Map.insertWith (flip pairAppend) key p withPrefix) suffix
+    addRow m (Just C.Leaf) _ term = case term 0 of
+        (h, bp, v) -> addEntry m h bp v
+    addRow m origin width term = Map.unionWith pairAppend m (rowMap origin width term)
+materialize other = other
+
+-- | An operand of the map-only union. Keeping singleton operands distinct
+-- preserves the source insertion order inside HashMap collision buckets.
+data Operand bp v = One !bp !(Pair v) | Many !(Map.HashMap bp (Pair v))
+
+-- | Replay the original singleton/left/right/map union cases. For a row
+-- read from a map, the supplied terms already follow its native bucket order.
+rowMap :: (Eq bp, Hashable bp)
+       => Maybe C.Association -> Int -> (Int -> (Hat, bp, v)) -> Map.HashMap bp (Pair v)
+rowMap Nothing width term = go 0 Map.empty
+  where
+    go i !acc
+        | i == width = acc
+        | otherwise = case term i of
+            (h, bp, v) -> go (i + 1) (addEntry acc h bp v)
+rowMap (Just tree) _ term = case snd (replay 0 tree) of
+    One bp p -> Map.singleton bp p
+    Many m -> m
+  where
+    replay i C.Leaf = case term i of
+        (h, bp, v) -> (i + 1, One bp (if h == Hat then HatOne v else NotOne v))
+    replay i (C.Join left right) =
+        let (j, x) = replay i left
+            (k, y) = replay j right
+        in (k, combine x y)
+    combine (One b p) (One c q) = Many (Map.insertWith pairAppend b p (Map.singleton c q))
+    combine (One b p) (Many m) = Many (Map.insertWith pairAppend b p m)
+    combine (Many m) (One c q) = Many (Map.insertWith (flip pairAppend) c q m)
+    combine (Many m) (Many n) = Many (Map.unionWith pairAppend m n)
+
+-- | Append a term after all earlier terms on the same base and side.
+addEntry :: (Eq bp, Hashable bp)
+         => Map.HashMap bp (Pair v) -> Hat -> bp -> v -> Map.HashMap bp (Pair v)
+addEntry acc side bp v = Map.insertWith (flip pairAppend) bp pair acc
+  where
+    pair = if side == Hat then HatOne v else NotOne v
 
 -- | Serialize an algebra in the 0.5 wire layout (tag 0 = 'Zero', tag 1 =
 -- one posting, tag 2 = the per-base map with each t'Pair' in sequence order).
@@ -644,7 +754,7 @@ instance forall v b. ( HatBaseClass b
         Binary.put (1 :: Int)
         Binary.put v
         Binary.put b
-    put (Liner m _) = do
+    put (AsMap m _) = do
         Binary.put (2 :: Int)
         Binary.put (Map.size m :: Int)
         foldrHashMapByHash
@@ -739,7 +849,7 @@ singleton v b | hat b == HatNot = error $ "errorValue at (.@): HatNot side val: 
                                ++ show reason ++ " val: " ++ show v
                                ++ show ":@"
                                ++ show b
-              | otherwise = v `Single` b
+              | otherwise = Checked v b
 
 {-# INLINE (.@) #-}
 -- | Smart constructor that builds a term from a value and a hat base.
@@ -774,7 +884,7 @@ singleton v b | hat b == HatNot = error $ "errorValue at (.@): HatNot side val: 
 pattern (:@) :: v -> b -> Alg v b
 pattern (:@) {_val, _hatBase} <- Single _val _hatBase
 
-{-# COMPLETE Zero, (:@), Liner #-}
+{-# COMPLETE Zero, (:@), Liner, Small, Blocks #-}
 
 infixr 6 :@
 infixr 6 `Single`
@@ -795,10 +905,10 @@ instance (HatVal v, HatBaseClass b) => Eq (Alg v b) where
     (==) Zero _    = False
     (==) _    Zero = False
     (==) (v1:@b1) (v2:@b2) = (v1 == v2) && (b1 == b2)
-    (==) (Liner m1 _) (Liner m2 _) = m1 == m2
-    (==) single@(_ :@ _) (Liner entries _) =
+    (==) (AsMap m1 _) (AsMap m2 _) = m1 == m2
+    (==) single@(_ :@ _) (AsMap entries _) =
         maybe False (single ==) (singleFromMap entries)
-    (==) (Liner entries _) single@(_ :@ _) =
+    (==) (AsMap entries _) single@(_ :@ _) =
         maybe False (== single) (singleFromMap entries)
     (/=) x y = not (x == y)
 
@@ -818,15 +928,15 @@ instance forall v b. (HatVal v, HatBaseClass b) => Ord (Alg v b) where
             | b1 == b2  -> compare v1 v2
             | b1 > b2   -> GT
             | otherwise -> LT
-        (_ :@ _, Liner {}) -> LT
-        (Liner {}, _ :@ _) -> GT
-        (Liner m1 _, Liner m2 _) -> compare m1 m2
+        (_ :@ _, AsMap _ _) -> LT
+        (AsMap _ _, _ :@ _) -> GT
+        (AsMap m1 _, AsMap m2 _) -> compare m1 m2
         (Zero, Zero) -> EQ
         (Zero, _)    -> LT
         (_, Zero)    -> GT
       where
         asSingle :: Alg v b -> Alg v b
-        asSingle algebra@(Liner entries _) =
+        asSingle algebra@(AsMap entries _) =
             Maybe.fromMaybe algebra (singleFromMap entries)
         asSingle algebra = algebra
 
@@ -873,6 +983,11 @@ instance (HatVal v, HatBaseClass b) => Show (Alg v b) where
 instance NFData (Alg v b) where
     rnf Zero      = Zero `seq` ()
     rnf (v:@b)    = v `seq` b `seq` ()
+    rnf (Small _ terms) = V.foldl' (\() (C.Term v b) -> v `seq` b `seq` ()) () terms
+    rnf (Blocks parts) = foldParts forceBatch forceMap () parts
+      where
+        forceBatch () = C.foldBatch (\() h b v -> h `seq` b `seq` v `seq` ()) ()
+        forceMap () = Map.foldrWithKey (\k v acc -> k `seq` v `seq` acc) ()
     rnf (Liner m _) = Map.foldrWithKey (\k v acc -> k `seq` v `seq` acc) () m
 ------------------------------------------------------------------
 -- Semigroup
@@ -900,28 +1015,54 @@ instance  (HatVal n, HatBaseClass b) => Semigroup (Alg n b) where
 union :: (HatVal n, HatBaseClass b) =>  Alg n b -> Alg n b -> Alg n b
 union Zero x  = x
 union x Zero  = x
--- singletons
--- NOTE: a zero-valued singleton contributes nothing, so the result must keep the
--- /nonzero/ value on its OWN base. Earlier code returned @v2:@b1@ / @v1:@b2@,
--- relabeling the surviving value onto the zero posting's base — this preserved
--- 'norm' but silently moved the value to the wrong base, corrupting per-base
--- projection and making construction order observable (raw @(:@)@ on a sparsified
--- zero coefficient builds an explicit @0:@base@ singleton). Keep @v2:@b2@ / @v1:@b1@.
-union (v1:@b1) (v2:@b2)
-    | isZeroValue v1 = case isZeroValue v2 of
-                            True  -> Zero
-                            False -> v2`Single`b2
-    | isZeroValue v2 = v1`Single`b1
-    | otherwise      = insert b2 v2 (v1`Single`b1)
--- If one side is a singleton
-union x@(Liner m _) (v:@b)
+union (Blocks left) (Blocks right) = Blocks (Joined left right)
+union (Blocks left) right = Blocks (addEdge False right left)
+union left (Blocks right) = Blocks (addEdge True left right)
+union (Small a left) (Small b right)
+    | V.length left + V.length right <= C.maxRowWidth =
+        Small (C.Join a b) (left V.++ right)
+union (Small a terms) (Checked v b)
+    | V.length terms < C.maxRowWidth = Small (C.Join a C.Leaf) (V.snoc terms (C.Term v b))
+union (Checked v b) (Small a terms)
+    | V.length terms < C.maxRowWidth = Small (C.Join C.Leaf a) (V.cons (C.Term v b) terms)
+union (Checked v b) (Checked w c) =
+    Small (C.Join C.Leaf C.Leaf) (V.fromList [C.Term v b, C.Term w c])
+union left right = mapUnion (materialize left) (materialize right)
+
+-- | Both operands have already taken the compatibility view.
+mapUnion :: (HatVal v, HatBaseClass b) => Alg v b -> Alg v b -> Alg v b
+mapUnion Zero x = x
+mapUnion x Zero = x
+mapUnion (v1 :@ b1) (v2 :@ b2)
+    | isZeroValue v1 = if isZeroValue v2 then Zero else Single v2 b2
+    | otherwise = insert b2 v2 (Single v1 b1)
+mapUnion x@(AsMap m _) (v :@ b)
     | isZeroValue v = x
     | otherwise = insertLiner (flip pairAppend) b v m
-union (v:@b) x = insert b v x
+mapUnion (v :@ b) x = insert b v x
+mapUnion (AsMap m1 _) (AsMap m2 _) = linerFromMap (Map.unionWith pairAppend m1 m2)
 
--- In the case of multiple terms
-union (Liner m1 _) (Liner m2 _) = linerFromMap (Map.unionWith pairAppend m1 m2)
-
+-- | Consecutive singleton insertions share two maps. Remember the first
+-- insertion of each touched key so transient maps reproduce collision order,
+-- even when callers alternate between the two ends.
+addEdge :: (HatBaseClass b, HatVal v) => Bool -> Alg v b -> Part v b -> Part v b
+addEdge front (v :@ b) parts
+    | isZeroValue v = parts
+    | otherwise = case parts of
+        Updated parent before after keys -> remember parent before after keys
+        parent -> remember parent Map.empty Map.empty Seq.empty
+  where
+    key = base b
+    pair = if isHat b then HatOne v else NotOne v
+    remember parent before after keys =
+        let seen = Map.member key before || Map.member key after
+            order = if seen then keys else keys Seq.|> key
+        in if front
+            then Updated parent (Map.insertWith pairAppend key pair before) after order
+            else Updated parent before (Map.insertWith (flip pairAppend) key pair after) order
+addEdge front alg parts =
+    let other = Loose (mergeAlgMap Map.empty alg)
+    in if front then Joined other parts else Joined parts other
 
 {-# INLINE insert #-}
 -- | Insert one term. Into a 'Liner', the term goes before the existing terms
@@ -942,7 +1083,7 @@ insert !b1 !v1 (v2:@b2) = case isHat b1 of
                                    $ linerFromMap
                                    $ Map.singleton (base b1)
                                    $ NotOne v1
-insert !b !v (Liner m _) = insertLiner pairAppend b v m
+insert !b !v (AsMap m _) = insertLiner pairAppend b v m
 
 {-# INLINE insertLiner #-}
 insertLiner :: HatBaseClass b
@@ -967,7 +1108,7 @@ instance (HatVal n, HatBaseClass b) => Monoid (Alg n b) where
 -- | Complexity: O(sum of HashMap union costs over the fold)
 -- For a long list this is typically the dominant construction cost.
 unions :: (HatVal n, Foldable f, HatBaseClass b) => f (Alg n b) -> Alg n b
-unions ts = Foldable.foldl' union Zero ts
+unions ts = Foldable.foldl' (\acc x -> mapUnion acc (materialize x)) Zero ts
 
 {-# INLINE mergeAlgMap #-}
 mergeAlgMap :: (HatVal n, HatBaseClass b)
@@ -982,7 +1123,7 @@ mergeAlgMap !acc (v :@ b)
                  then HatOne v
                  else NotOne v
         in Map.insertWith (flip pairAppend) (base b) p acc
-mergeAlgMap !acc (Liner m _)
+mergeAlgMap !acc (AsMap m _)
     | Map.null m = acc
     | otherwise = Map.unionWith pairAppend acc m
 
@@ -1004,9 +1145,13 @@ mergeAlgMapIfNonZero !acc alg = mergeAlgMap acc alg
 -- The result preserves the input traversal order on each base and side,
 -- as 'fromList' does for a list.
 unionsMerge :: (HatVal n, Foldable f, HatBaseClass b) => f (Alg n b) -> Alg n b
-unionsMerge ts =
-    let !m = Foldable.foldl' mergeAlgMap Map.empty ts
-    in mkAlgFromMap m
+unionsMerge ts = sumMapRows ts id
+
+-- | Accumulate complete map rows, preserving the sequence on each base and side.
+sumMapRows :: (HatVal v, HatBaseClass b, Foldable t) => t a -> (a -> Alg v b) -> Alg v b
+sumMapRows rows f = mkAlgFromMap $ Foldable.foldl' step Map.empty rows
+  where
+    step !acc !x = mergeAlgMapIfNonZero acc (f x)
 
 ------------------------------------------------------------------
 -- Redundant
@@ -1018,7 +1163,7 @@ instance (HatVal n, HatBaseClass b) => Redundant Alg n b where
     {-# SPECIALIZE instance HatBaseClass b => Redundant Alg MoneyDecimal b #-}
     (.^) Zero       = Zero
     (.^) (n:@ b)    = n `Single` (revHat b)
-    (.^) (Liner ms _) = linerFromMap (Map.map hatPair ms)
+    (.^) (AsMap ms _) = linerFromMap (Map.map hatPair ms)
 
     (.+) = mappend
 
@@ -1034,7 +1179,7 @@ instance (HatVal n, HatBaseClass b) => Redundant Alg n b where
         | otherwise                = productValue `Single` b
       where
         productValue = x * v
-    x  .* (Liner ms _)
+    x  .* (AsMap ms _)
         | any hasZero scaledPairs = filter (not . isZeroValue . _val) scaled
         | otherwise               = scaled
       where
@@ -1046,7 +1191,7 @@ instance (HatVal n, HatBaseClass b) => Redundant Alg n b where
 
     norm Zero       = 0
     norm (v:@_)     = roundAccum (addAccum v emptyAccum)
-    norm (Liner ms _) = roundAccum $
+    norm (AsMap ms _) = roundAccum $
         Map.foldl' (foldPair (flip addAccum) (flip addAccum)) emptyAccum ms
 
     {-# INLINE (.-) #-}
@@ -1054,7 +1199,7 @@ instance (HatVal n, HatBaseClass b) => Redundant Alg n b where
     (.-) scalar@(v :@ _)
         | isZeroValue v = Zero
         | otherwise    = scalar
-    (.-) (Liner pairs _)
+    (.-) (AsMap pairs _)
         | Map.null reduced = Zero
         | otherwise = linerFromMap reduced
       where
@@ -1078,7 +1223,7 @@ instance (HatVal n, HatBaseClass b) => Redundant Alg n b where
     {-# INLINE barWithin #-}
     barWithin _ Zero = Zero
     barWithin _ (v:@b) = v`Single`b
-    barWithin tolerance (Liner m _) = let !res = Map.mapMaybe f m
+    barWithin tolerance (AsMap m _) = let !res = Map.mapMaybe f m
                    in case null res of
                         True -> Zero
                         False -> linerFromMap res
@@ -1102,7 +1247,7 @@ instance (HatVal n, HatBaseClass b) => Redundant Alg n b where
     compress scalar@(v :@ _)
         | isZeroValue v = Zero
         | otherwise    = scalar
-    compress (Liner pairs _)
+    compress (AsMap pairs _)
         | Map.null reduced = Zero
         | otherwise = linerFromMap reduced
       where
@@ -1138,7 +1283,7 @@ foldPairsWith _ collect initial (value :@ postingBase)
     | isZeroValue value = initial
     | isHat postingBase = collect initial (base postingBase) (HatOne value)
     | otherwise = collect initial (base postingBase) (NotOne value)
-foldPairsWith foldMapPairs collect initial (Liner pairs _) =
+foldPairsWith foldMapPairs collect initial (AsMap pairs _) =
     foldMapPairs collect initial pairs
 
 -- | Exact Not-minus-Hat residual for one complete base.
@@ -1183,7 +1328,7 @@ postNetStates keyOf algebra = (mkAlgFromMap retained, totals)
 vals :: (HatVal v, HatBaseClass b) => Alg v b -> [v]
 vals Zero = []
 vals (v:@_) = [v]
-vals (Liner m _) =
+vals (AsMap m _) =
     reverse $
         foldlHashMapByHash
             (\values _ -> foldPair (flip (:)) (flip (:)) values)
@@ -1198,7 +1343,7 @@ vals (Liner m _) =
 bases :: (HatVal v, HatBaseClass b) => Alg v b -> [b]
 bases Zero = []
 bases (_:@b) = [b]
-bases (Liner m _) = foldlHashMapByHash f [] m
+bases (AsMap m _) = foldlHashMapByHash f [] m
     where
         f ::  (HatVal v, HatBaseClass b) => [b] -> BasePart b -> Pair v ->  [b]
         f xs b = foldPair (g Hat b) (g Not b) xs
@@ -1235,11 +1380,49 @@ fromList = mconcat
 -- >>> vals (sigma [1,2,3] (\x -> x .@ Hat :< Yen) :: Test)
 -- [1.0,2.0,3.0]
 
-{-# INLINE sigma #-}
-sigma :: (HatVal v, HatBaseClass b) => [a] -> (a -> Alg v b) -> Alg v b
-sigma xs f = mkAlgFromMap $ L.foldl' step Map.empty xs
+{-# INLINABLE sigma #-}
+sigma :: forall v b a. (HatVal v, HatBaseClass b) => [a] -> (a -> Alg v b) -> Alg v b
+sigma xs f = collect [] xs
   where
-    step !acc !x = mergeAlgMapIfNonZero acc (f x)
+    collect rev [] = finish (reverse rev)
+    collect rev (!x : rest) = case f x of
+        Zero -> collect rev rest
+        v :@ b | isZeroValue v -> collect rev rest
+               | otherwise -> collect ((Just C.Leaf, V.singleton (entry v b)) : rev) rest
+        Small tree terms -> collect ((Just tree, V.map (\(C.Term v b) -> entry v b) terms) : rev) rest
+        alg@(Liner pairs _)
+            | any legacyPair pairs ->
+                -- Internal maps may contain empty or literal zero pairs.
+                -- Preserve their wire shape through the original merge.
+                let prior = mergeAlgMap Map.empty (finish (reverse rev))
+                    start = mergeAlgMap prior alg
+                in mkAlgFromMap (L.foldl' (\m !y -> mergeAlgMapIfNonZero m (f y)) start rest)
+        alg -> let !r = V.fromList (reverse (foldPairsWith Map.foldlWithKey' copy [] alg))
+               in collect (if V.null r then rev else (Nothing, r) : rev) rest
+
+    copy acc bp = foldPair (save Hat) (save Not) acc
+      where
+        save h terms !v = (h, bp, v) : terms
+
+    legacyPair p@(PairSeq hs ns) =
+        Seq.length hs + Seq.length ns < 2 || foldPair zero zero False p
+    legacyPair (HatOne v) = isZeroValue v
+    legacyPair (NotOne v) = isZeroValue v
+    zero found v = found || isZeroValue v
+
+    finish :: [(Maybe C.Association, V.Vector (Hat, BasePart b, v))] -> Alg v b
+    finish [] = Zero
+    finish [(_, r)] | V.length r == 1 =
+        let (side, bp, v) = V.head r in Single v (merge side bp)
+    finish rows = Blocks (Packed (C.buildBatch rows))
+
+    entry v b = let !bp = base b
+                    !side = if isHat b then Hat else Not
+                in v `seq` (side, bp, v)
+
+-- | The map-only sigma used as the independent construction oracle.
+sigmaMap :: (HatVal v, HatBaseClass b) => [a] -> (a -> Alg v b) -> Alg v b
+sigmaMap = sumMapRows
 
 -- | Conditional summation over a double loop. For all combinations of two lists,
 -- applies the function only to pairs that satisfy the condition and sums the results.
@@ -1298,7 +1481,7 @@ toListWith :: (HatVal v, HatBaseClass b)
            -> [Alg v b]
 toListWith _ Zero = []
 toListWith _ (v :@ b) = [v `Single` b]
-toListWith foldMapPairs (Liner m _) = foldMapPairs f [] m
+toListWith foldMapPairs (AsMap m _) = foldMapPairs f [] m
     where
         f :: (HatVal v, HatBaseClass b) =>  [Alg v b] -> BasePart b -> Pair v -> [Alg v b]
         f xs b (HatOne v) = g Hat b xs v
@@ -1312,10 +1495,10 @@ toListWith foldMapPairs (Liner m _) = foldMapPairs f [] m
             | otherwise     = (v `Single` (merge h b)):ys
 
 {-# INLINE foldEntries #-}
--- | Strict left fold over scalar entries, sorting only runs of base keys
--- with the same hash by 'Ord'. For lawful values and bases, @x == y@ implies
--- @foldEntries f initial x == foldEntries f initial y@ for the same step
--- and initial accumulator, whenever the step respects equality.
+-- | Strict left fold over scalar entries. Each base and side retains the order
+-- of its terms. A packed sum visits rows in construction order, so terms of
+-- different bases can interleave. A map visits keys in hash traversal order
+-- and sorts keys with equal hashes by 'Ord'.
 --
 -- This is the implementation vehicle for the universal extension from the free
 -- commutative monoid of entries when each step acts through an associative,
@@ -1330,11 +1513,20 @@ foldEntries :: forall v b acc. (HatVal v, HatBaseClass b)
             -> acc
             -> Alg v b
             -> acc
-foldEntries _ !acc Zero = acc
-foldEntries f !acc (v :@ b)
+foldEntries f acc (Blocks parts) = foldParts visitBatch visitMap acc parts
+  where
+    visitBatch = C.foldBatch (\z h bp v -> f z v (merge h bp))
+    visitMap a m = foldMapEntries f a (linerFromMap m)
+foldEntries f acc other = foldMapEntries f acc other
+
+-- | Use the original map traversal for consumers that depend on its order.
+foldMapEntries :: forall v b acc. (HatVal v, HatBaseClass b)
+               => (acc -> v -> b -> acc) -> acc -> Alg v b -> acc
+foldMapEntries _ !acc Zero = acc
+foldMapEntries f !acc (v :@ b)
     | isZeroValue v = acc
     | otherwise = f acc v b
-foldEntries f !acc (Liner m _) =
+foldMapEntries f !acc (AsMap m _) =
     foldlHashMapByHash step acc m
   where
     step :: acc -> BasePart b -> Pair v -> acc
@@ -1344,6 +1536,24 @@ foldEntries f !acc (Liner m _) =
         in foldPair (entry hatBase) (entry notBase) acc0 pair
     entry :: b -> acc -> v -> acc
     entry b a v = if isZeroValue v then a else f a v b
+
+-- | Count packed and total terms without exposing storage through the public API.
+--
+-- >>> let rows = [1, 2, 3] :: [Double]
+-- >>> let term v = v .@ (Not :< Yen)
+-- >>> columnarCounts (sigma rows term)
+-- (3,3)
+-- >>> columnarCounts (sigmaMap rows term)
+-- (0,3)
+columnarCounts :: (HatBaseClass b, HatVal v) => Alg v b -> (Int, Int)
+columnarCounts (Blocks parts) = foldParts countBatch countMap (0, 0) parts
+  where
+    countBatch (!packed, !total) batch =
+        let n = C.batchSize batch in (packed + n, total + n)
+    countMap (!packed, !total) m =
+        (packed, total + Map.foldl' (foldPair increment increment) 0 m)
+    increment n v = if isZeroValue v then n else n + 1
+columnarCounts other = (0, foldEntries (\n _ _ -> n + 1) 0 other)
 
 {-# INLINE toASCList #-}
 -- | Complexity: O(s log s), dominated by sorting the list representation.
@@ -1383,7 +1593,7 @@ map f (v:@b)    = let  v2:@b2 = f (v`Single`b)
                 in case isZeroValue v2 of
                     True  -> Zero
                     False -> (v2 `Single` b2)
-map f (Liner m _) = mkAlgFromMap $ foldrHashMapByHash (p f) dnilMap m Map.empty
+map f (AsMap m _) = mkAlgFromMap $ foldrHashMapByHash (p f) dnilMap m Map.empty
     where
         {-# INLINE dnilMap #-}
         dnilMap = id
@@ -1480,7 +1690,7 @@ mapMaybePosting _ Zero = Zero
 mapMaybePosting f (v :@ b) = case f v b of
     Nothing       -> Zero
     Just (v2, b2) -> v2 .@ b2
-mapMaybePosting f (Liner m _) =
+mapMaybePosting f (AsMap m _) =
     mkAlgFromMap $ foldrHashMapByHash addPair id m Map.empty
   where
     {-# INLINE addPair #-}
@@ -1498,7 +1708,7 @@ mapMaybePosting f (Liner m _) =
         Just (v2, b2) -> case v2 .@ b2 of
             Zero       -> dlAcc
             v3 :@ b3   -> dlAcc . Map.insertWith pairAppend (base b3) (postingPair v3 b3)
-            Liner {}   -> dlAcc
+            AsMap _ _   -> dlAcc
 
     {-# INLINE postingPair #-}
     postingPair v b
@@ -1533,7 +1743,7 @@ filter _ Zero                 = Zero
 filter f (v:@b) | f (v`Single`b)    = v`Single`b
                 | otherwise   = Zero
 
-filter f (Liner m _) =
+filter f (AsMap m _) =
     let selected = Map.mapMaybeWithKey select m
     in if Map.null selected then Zero else linerFromMap selected
   where
@@ -1595,7 +1805,7 @@ mapBasePart :: (HatVal v, HatBaseClass b, HatBaseClass b')
             => (BasePart b -> BasePart b') -> Alg v b -> Alg v b'
 mapBasePart _ Zero     = Zero
 mapBasePart f (v :@ b) = singleton v (merge (hat b) (f (base b)))
-mapBasePart f (Liner m _) =
+mapBasePart f (AsMap m _) =
     mkAlgFromMap $
         foldlHashMapByHash
             (\acc bp p -> Map.insertWith pairAppend (f bp) p acc)
@@ -1653,7 +1863,7 @@ mapBasePart f (Liner m _) =
 {-# INLINE extendBy #-}
 extendBy :: (HatVal v, HatBaseClass b, HatBaseClass b')
          => (v -> b -> Alg v b') -> Alg v b -> Alg v b'
-extendBy h = foldEntries (\acc v b -> acc .+ h v b) Zero
+extendBy h = foldMapEntries (\acc v b -> acc .+ h v b) Zero
 
 ------------------------------------------------------------
 -- | proj
@@ -1722,7 +1932,7 @@ proj [b] (v:@b2)
     | otherwise = Zero
 -- Index field bound lazily (@~@) so a concrete (non-wildcard) base never forces
 -- the component index (the module is @Strict@; see 'projExactMap').
-proj [b] (Liner m ~idx) =
+proj [b] (AsMap m ~idx) =
     mkAlgFromMap $
         if haveWildcard (base b)
             then projWildMap  b m idx
@@ -1735,7 +1945,7 @@ proj (b:bs) (v:@b2)
 -- wildcard) select the same posting only once. Per-base results are merged
 -- with 'pairUnion' (set union of the selected sides) rather than @pairAppend@
 -- (concatenation), so no posting is double counted.
-proj (b:bs) (Liner m ~idx) =
+proj (b:bs) (AsMap m ~idx) =
     mkAlgFromMap $
         L.foldl'
             (\acc q -> Map.unionWith pairUnion acc
@@ -1885,7 +2095,7 @@ projectedNetState bs (v :@ b)
     | otherwise        = emptyAccum
 -- Index field bound lazily (@~@); a concrete base uses 'projExactMap' (a plain
 -- 'Map.lookup') and never forces the component index. See 'projExactMap'.
-projectedNetState [b] (Liner m ~idx) =
+projectedNetState [b] (AsMap m ~idx) =
     foldProjectedState $
         if haveWildcard (base b)
             then projWildMap  b m idx
@@ -1894,7 +2104,7 @@ projectedNetState [b] (Liner m ~idx) =
 -- are merged with 'pairUnion' so overlapping/duplicate queries do not double
 -- count. Note 'projectedNetState' returns a bar-netted norm: each base contributes its
 -- unrounded residual, and the residuals are rounded once at the end.
-projectedNetState bs (Liner m ~idx) =
+projectedNetState bs (AsMap m ~idx) =
     foldProjectedState $
         L.foldl'
             (\acc q -> Map.unionWith pairUnion acc
@@ -2081,7 +2291,7 @@ foldEntriesToMap :: (HatVal v, HatBaseClass b, Ord k)
                  => (v -> b -> Maybe (k, v))
                  -> Alg v b
                  -> M.Map k v
-foldEntriesToMap f = foldEntries step M.empty
+foldEntriesToMap f = foldMapEntries step M.empty
   where
     step acc v b = case f v b of
         Just (k, v') -> M.insertWith (+) k v' acc
@@ -2150,7 +2360,7 @@ decBy kf a@(v :@ b)
     | otherwise = case kf b of
         Nothing -> M.empty
         Just k  -> M.singleton k a
-decBy kf (Liner m _) =
+decBy kf (AsMap m _) =
     M.map mkAlgFromMap (Map.foldlWithKey' step M.empty m)
   where
     step !acc !bp p@(HatOne _) = insertSide (merge Hat bp) bp p acc

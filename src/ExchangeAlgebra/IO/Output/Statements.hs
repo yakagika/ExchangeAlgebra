@@ -55,6 +55,7 @@ import qualified ExchangeAlgebra.Accounting.Statements.Presentation as Presentat
 import qualified ExchangeAlgebra.Accounting.TrialBalance.Validation as TB
 import ExchangeAlgebra.Algebra.Value.Class (HatVal(..))
 import ExchangeAlgebra.IO.Output.Csv (writeCSV, csvTranspose)
+import ExchangeAlgebra.Algebra.Core.Representation (foldMapEntries)
 import qualified ExchangeAlgebra.Algebra.Core as EA
 import ExchangeAlgebra.Algebra.Core
 import ExchangeAlgebra.Algebra.Base.Representation
@@ -420,7 +421,7 @@ writeAccountOfJournal titles path j =
 -- Complexity: O(s) (s = number of scalar entries).
 accountGrossTotals :: (HatVal n, ExBaseClass b)
                    => Alg n b -> OMap.Map (TitleOf b) (Accum n, Accum n)
-accountGrossTotals = EA.foldEntries step OMap.empty
+accountGrossTotals = foldMapEntries step OMap.empty
   where
     step totals value base =
         let (!debit, !credit) = case whichSide base of

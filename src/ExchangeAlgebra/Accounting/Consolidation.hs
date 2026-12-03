@@ -84,7 +84,7 @@ import qualified Data.Map.Strict as M
 import           ExchangeAlgebra.Accounting.Exchange (ExBaseClass(TitleOf), decL, decR)
 import           ExchangeAlgebra.Algebra.Core.Representation
                      ( Alg
-                     , Redundant((.+)), foldEntries
+                     , Redundant((.+)), foldMapEntries
                      , bases
                      , vals
                      )
@@ -572,7 +572,7 @@ sideTotals :: (HatVal v, ExBaseClass (HatBase t))
            => Alg v (HatBase t) -> (Accum v, Accum v)
 sideTotals alg = (sumSide (decL alg), sumSide (decR alg))
   where
-    sumSide = foldEntries (\total value _ -> addAccum value total) emptyAccum
+    sumSide = foldMapEntries (\total value _ -> addAccum value total) emptyAccum
 
 toListNE :: NonEmpty a -> [a]
 toListNE (x :| xs) = x : xs

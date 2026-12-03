@@ -260,7 +260,7 @@ testAlgComparison = do
     check "Alg filter" retained (EA.filter (EA.isHat . EA._hatBase) (first .+ retained))
     shapes <- generate genShapes
     assertEqual "Alg order generator produces all five representation shapes"
-        True (hasAllShapes shapes)
+        True (hasAllShapes (convertMulti shapes))
 
     quickProp "Alg compare returns EQ exactly when Eq holds" $
         forAll genShapes $ \left -> forAll genShapes $ \right ->
@@ -287,6 +287,11 @@ testAlgComparison = do
         [EAI.NotOne _] -> True
         _              -> False
     isOneTermLiner _ = False
+
+    -- The last two fixtures inspect the physical pair representation.
+    convertMulti [z, s, oneTerm, repeated, distinct] =
+        [z, s, oneTerm, EA.unionsMerge [repeated], EA.unionsMerge [distinct]]
+    convertMulti other = other
 
     hasAllShapes :: [TestAlg] -> Bool
     hasAllShapes

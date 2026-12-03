@@ -1,0 +1,292 @@
+"""Run fresh processes serially on the measurement host. See --help to select runs."""
+
+import argparse
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from hashlib import file_digest
+import json
+import os
+from pathlib import Path
+import shlex
+import signal
+import subprocess
+import time
+
+
+ROOT = Path(__file__).resolve().parent
+VARIANTS = ("dev", "boxed", "unboxed")
+SHAPES = ("irregular", "mixed", "first-exception", "last-split", "alternating",
+          "self-trade", "zero-terms", "unshared")
+UPDATES = ("prepend", "append", "large-small", "small-large", "fork")
+RUN_LIMIT = 900
+TOTAL_LIMIT = 3 * 3600
+LOCK_LIMIT = 2 * 3600
+LOAD_LIMIT = 15 * 60
+UPTIME_LIMIT = 5
+SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+
+@dataclass(frozen=True)
+class Case:
+    program: str
+    arguments: tuple
+    repeats: int
+    estimate: int
+    variants: tuple = VARIANTS
+    rts: tuple = ()
+
+
+CASES = {
+    "model": Case("Model", ("10000",), 3, 6),
+    "model-1g": Case("Model", ("10000",), 2, 8, rts=("-A1g",)),
+    "model-shared": Case("Model", ("10000", "--shared-columns"), 2, 6),
+    "model-bulk-shared": Case("Model", ("10000", "--bulk-query", "--shared-columns"),
+                              2, 6, ("dev",)),
+    "model-256m": Case("Model", ("10000",), 2, 6, ("dev",), ("-A256m",)),
+    "digest": Case("Model", ("10000", "--digest-both"), 1, 30),
+    **{shape: Case("Adverse", (shape, "100000"), 2, 5) for shape in SHAPES},
+    **{f"{shape}-counts": Case("Adverse", (shape, "100000", "--counts"), 1, 5)
+       for shape in SHAPES},
+    **{update: Case("Adverse", (update, "100000"), 2, 5) for update in UPDATES},
+}
+
+
+def schedule(case_names, versions, rounds, bin_dir):
+    for name in case_names:
+        case = CASES[name]
+        for rep in sorted(set(rounds)):
+            if rep > case.repeats:
+                continue
+            offset = (rep - 1) % len(VARIANTS)
+            for variant in VARIANTS[offset:] + VARIANTS[:offset]:
+                if variant not in versions or variant not in case.variants:
+                    continue
+                binary = bin_dir / f"{variant}-{case.program}"
+                rts = ["-N1", "-T"]
+                if name != "digest" and not name.endswith("-counts"):
+                    rts.append("-s")
+                command = [str(binary), *case.arguments, "+RTS", *rts, *case.rts]
+                yield name, variant, rep, command
+
+
+def pause(deadline, interval, error):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError(error)
+    time.sleep(min(remaining, interval))
+    if time.monotonic() >= deadline:
+        raise TimeoutError(error)
+
+
+@contextmanager
+def measurement_lock(deadline):
+    lock = Path.home() / ".ea-measure.lock"
+    owner = lock / "owner"
+    locked = False
+    acquired_by = min(deadline, time.monotonic() + LOCK_LIMIT)
+    try:
+        while not locked:
+            previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+            try:
+                lock.mkdir()
+                locked = True
+            except FileExistsError:
+                pass
+            finally:
+                signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
+            if not locked:
+                print(f"waiting for {lock}", flush=True)
+                pause(acquired_by, 60, f"lock wait limit reached for {lock}")
+        started = datetime.now(timezone.utc).isoformat()
+        owner.write_text(f"session=columnar-p1b start={started} pid={os.getpid()}\n")
+        yield
+    finally:
+        if locked:
+            previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+            try:
+                owner.unlink(missing_ok=True)
+                lock.rmdir()
+            finally:
+                signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
+
+
+def wait_for_load(deadline):
+    load_deadline = min(deadline, time.monotonic() + LOAD_LIMIT)
+    while os.getloadavg()[0] >= 2.5:
+        pause(load_deadline, 10, "load did not fall below 2.5 before the deadline")
+
+
+def uptime(timeout):
+    if timeout <= 0:
+        return None
+    try:
+        return subprocess.check_output(["uptime"], timeout=min(timeout, UPTIME_LIMIT),
+                                       text=True).strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def read_metadata(stem):
+    try:
+        return json.loads(stem.with_suffix(".json").read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def save_metadata(stem, metadata):
+    temporary = stem.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(metadata, indent=2) + "\n")
+    temporary.replace(stem.with_suffix(".json"))
+
+
+def complete(stem, metadata, command, checksum):
+    return metadata.get("exit") == 0 and same_sample(stem, metadata, command, checksum)
+
+
+def same_sample(stem, metadata, command, checksum):
+    return (metadata.get("command") == command and metadata.get("binary_sha256") == checksum
+            and stem.with_suffix(".log").is_file())
+
+
+def first_sample_ratio(logs, case, variant, first_commands, checksums):
+    duration = None
+    successes = []
+    for version in CASES[case].variants:
+        command = first_commands[case, version]
+        stem = logs / f"{case}-{version}-1"
+        metadata = read_metadata(stem)
+        status = metadata.get("exit")
+        if status in (0, 124) and Path(command[0]).is_file() and same_sample(
+            stem, metadata, command, checksum_for(command[0], checksums)
+        ):
+            if status == 0:
+                successes.append(metadata["seconds"])
+            if version == variant:
+                duration = metadata["seconds"]
+    if duration is not None and successes and min(successes) > 0:
+        return duration / min(successes)
+    return 0.0
+
+
+def checksum_for(binary, checksums):
+    if binary not in checksums:
+        with Path(binary).open("rb") as source:
+            checksums[binary] = file_digest(source, "sha256").hexdigest()
+    return checksums[binary]
+
+
+def run_sample(stem, command, checksum, deadline):
+    wait_for_load(deadline)
+    before = uptime(deadline - time.monotonic())
+    print(stem.name, before, flush=True)
+    remaining = deadline - time.monotonic() - UPTIME_LIMIT
+    if before is None or remaining <= 0:
+        raise TimeoutError("could not record pre-run uptime within the deadline")
+    start = time.monotonic()
+    status = None
+    try:
+        with stem.with_suffix(".log").open("w") as output:
+            try:
+                status = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT,
+                                        timeout=min(RUN_LIMIT, remaining)).returncode
+            except subprocess.TimeoutExpired:
+                status = 124
+            except OSError as error:
+                print(error, file=output)
+                status = 126
+    except SystemExit as error:
+        status = error.code
+        raise
+    finally:
+        seconds = time.monotonic() - start
+        after = None
+        try:
+            after = uptime(deadline - time.monotonic())
+        except SystemExit as error:
+            status = error.code
+            raise
+        finally:
+            save_metadata(stem, {
+                "exit": status,
+                "uptime_before": before,
+                "uptime_after": after,
+                "command": command,
+                "binary_sha256": checksum,
+                "seconds": seconds,
+            })
+    return status
+
+
+def run_all(jobs, logs, first_commands):
+    started = time.monotonic()
+    deadline = started + TOTAL_LIMIT
+    checksums = {}
+    failed = False
+    for case, variant, rep, command in jobs:
+        if time.monotonic() >= deadline:
+            raise TimeoutError("3-hour measurement deadline")
+        stem = logs / f"{case}-{variant}-{rep}"
+        checksum = checksum_for(command[0], checksums)
+        if complete(stem, read_metadata(stem), command, checksum):
+            print(f"{stem.name}: cached")
+            continue
+        with measurement_lock(deadline):
+            if complete(stem, read_metadata(stem), command, checksum):
+                continue
+            ratio = first_sample_ratio(logs, case, variant, first_commands, checksums) if rep > 1 else 0
+            if ratio >= 10:
+                reason = f"first process elapsed {ratio:.1f}x the fastest version"
+                save_metadata(stem, {"exit": None, "skip": reason, "command": command,
+                                     "binary_sha256": checksum})
+                print(f"{stem.name}: {reason}", flush=True)
+                continue
+            status = run_sample(stem, command, checksum, deadline)
+        if status != 0:
+            failed = True
+            print(f"{stem.name}: exit {status}; see {stem.with_suffix('.log')}", flush=True)
+    print(f"Elapsed wall time: {time.monotonic() - started:.1f} s.")
+    return int(failed)
+
+
+def interrupted(signum, _frame):
+    raise SystemExit(128 + signum)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cases", nargs="+", choices=CASES, default=list(CASES))
+    parser.add_argument("--versions", nargs="+", choices=VARIANTS, default=VARIANTS)
+    parser.add_argument("--rounds", type=int, nargs="+", choices=(1, 2, 3), default=(1, 2, 3))
+    parser.add_argument("--bin-dir", type=Path, default=ROOT / "bin")
+    parser.add_argument("--logs", type=Path, default=ROOT / "runs")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+
+    bin_dir = args.bin_dir.resolve()
+    jobs = list(schedule(args.cases, args.versions, args.rounds, bin_dir))
+    if args.dry_run:
+        for case, variant, rep, command in jobs:
+            print(f"{case}-{variant}-{rep}: {shlex.join(command)}")
+        estimate = sum(CASES[case].estimate for case, *_ in jobs)
+        print(f"{len(jobs)} processes, roughly {estimate / 60:.1f} min of process time "
+              f"(planning estimates, excluding lock/load waits), "
+              f"{RUN_LIMIT}s per process and {TOTAL_LIMIT // 3600}h overall caps.")
+        return 0
+
+    missing = sorted({cmd[0] for *_, cmd in jobs if not os.access(cmd[0], os.X_OK)})
+    if missing:
+        parser.error("missing executables: " + ", ".join(missing))
+    args.logs.mkdir(parents=True, exist_ok=True)
+    for signum in SIGNALS:
+        signal.signal(signum, interrupted)
+    first_commands = {(case, variant): command
+                      for case, variant, _, command in schedule(CASES, VARIANTS, (1,), bin_dir)}
+    try:
+        return run_all(jobs, args.logs, first_commands)
+    except (OSError, TimeoutError) as error:
+        parser.exit(1, f"{error}\n")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

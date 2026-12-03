@@ -17,7 +17,7 @@ module ExchangeAlgebra.Accounting.TrialBalance.Accum
 import qualified Data.Map.Strict as M
 import           Data.Map.Strict (Map)
 
-import           ExchangeAlgebra.Algebra.Core.Representation (Alg, pattern (:@), foldEntries)
+import           ExchangeAlgebra.Algebra.Core.Representation (Alg, pattern (:@), foldMapEntries)
 import           ExchangeAlgebra.Algebra.Value.Class (HatVal(..), isErrorValue)
 import           ExchangeAlgebra.Accounting.Account.Classification
                      ( ReportingEligibility(..), Side(..) )
@@ -41,7 +41,7 @@ structureErrors
     -> ([(t, v)], [t], [t])
 structureErrors alg = case alg of
     value :@ base -> collect ([], [], []) value base
-    _ -> foldEntries collect ([], [], []) alg
+    _ -> foldMapEntries collect ([], [], []) alg
   where
     collect (invalids, accounts, sides) value (side :< title) =
         ( [(title, value) | isErrorValue value] ++ invalids
@@ -79,7 +79,7 @@ insertAccountAccum totals value base = M.insertWith mergeAccum (getAccountTitle 
 accountAccums
     :: (HatVal v, ExBaseClass b)
     => Alg v b -> Map (TitleOf b) (Accum v)
-accountAccums = foldEntries insertAccountAccum M.empty
+accountAccums = foldMapEntries insertAccountAccum M.empty
 
 -- | Determine direction before rounding a non-negative magnitude once.
 -- A NaN uses the caller's reporting convention for its direction.

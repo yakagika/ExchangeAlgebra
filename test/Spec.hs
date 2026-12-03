@@ -18,6 +18,7 @@ import qualified Posting.SettleSpec as SettleSpec
 import qualified Journal.CarrySpec as CarrySpec
 import qualified Journal.SideTotalsSpec as SideTotalsSpec
 import qualified Golden.WireFormat as WireFormat
+import qualified Algebra.ColumnarProbeSpec as ColumnarProbeSpec
 import qualified Algebra.CoreSpec as CoreSpec
 import qualified Algebra.PairSpec as PairSpec
 import qualified Journal.JournalSpec as JournalSpec
@@ -40,6 +41,7 @@ import qualified Simulation.OptimizeSpec as OptimizeSpec
 
 main :: IO ()
 main = do
+    ColumnarProbeSpec.runTests
     QueryOracleSpec.runTests
     ExactReadoutSpec.runTests
     AccumSpec.runTests

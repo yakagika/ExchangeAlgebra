@@ -48,6 +48,9 @@ scan qs (I.Liner { I._realg = entries }) =
         , Just kept <- sidePair (hat q) pair = H.insert key kept out
         | otherwise = out
 
+-- Packed inputs have no stored pairs until they are converted.
+scan qs packed = scan qs (I.unionsMerge [packed])
+
 -- | Compare concrete query coordinates at their original positions.
 axesMatch :: [ElementKey] -> [ElementKey] -> Bool
 axesMatch query entry = and (zipWith matches query (map Just entry ++ repeat Nothing))

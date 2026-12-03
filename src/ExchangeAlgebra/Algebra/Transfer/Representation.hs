@@ -79,11 +79,10 @@ import Data.Binary.Put (putWord8)
 import Data.Hashable (Hashable(..))
 import Data.List (find, sortOn, tails)
 import GHC.Generics (Generic)
-import ExchangeAlgebra.Algebra.Core.Representation (Alg(Single))
+import ExchangeAlgebra.Algebra.Core.Representation (Alg(Single), foldMapEntries)
 import ExchangeAlgebra.Algebra.Core ( Alg(..)
                                     , Redundant((.+), (.^), bar, norm)
                                     , (.@)
-                                    , foldEntries
                                     , mapBasePart
                                     , proj
                                     , postFromNetBy
@@ -189,7 +188,7 @@ transferEntries :: (HatVal v, HatBaseClass b)
                 => TransferRules v b
                 -> Alg v b
                 -> Either (TransferApplyError v b) (Alg v b)
-transferEntries (TransferRules rules) = foldEntries step (Right Zero)
+transferEntries (TransferRules rules) = foldMapEntries step (Right Zero)
   where
     step result value source = do
         entries <- result

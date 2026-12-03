@@ -262,7 +262,7 @@ import qualified ExchangeAlgebra.Accounting.Account.Title as T
 import ExchangeAlgebra.Accounting.Account.Vocabulary (AccountVocabulary(..))
 import ExchangeAlgebra.Accounting.Exchange (ExBaseClass(..))
 import ExchangeAlgebra.Algebra.Base (BaseClass, Element(..), HatBase(..))
-import ExchangeAlgebra.Algebra.Core (Alg, (.@), foldEntries, unionsMerge)
+import ExchangeAlgebra.Algebra.Core.Representation (Alg, (.@), foldMapEntries, unionsMerge)
 import ExchangeAlgebra.Algebra.Value (HatVal)
 
 -- | A JCCI account title or the wildcard 'AnyJcci'.
@@ -329,7 +329,7 @@ narrowAlg ledger = case Set.toAscList rejected of
     titles -> Left titles
   where
     -- Collect with cons, then pass the terms to unionsMerge in traversal order.
-    (rejected, terms) = foldEntries collect (Set.empty, []) ledger
+    (rejected, terms) = foldMapEntries collect (Set.empty, []) ledger
 
     collect (!missing, accepted) value (side :< title) =
         case narrow title of

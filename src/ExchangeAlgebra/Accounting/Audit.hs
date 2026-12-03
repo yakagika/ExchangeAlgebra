@@ -123,7 +123,7 @@ import           ExchangeAlgebra.Accounting.TrialBalance.Balance
                      , balanceSide
                      )
 import           ExchangeAlgebra.Algebra.Base.Representation (Hat(..), HatBase, HatBaseClass(hat))
-import           ExchangeAlgebra.Algebra.Core.Representation (Alg, pattern (:@), foldEntries)
+import           ExchangeAlgebra.Algebra.Core.Representation (Alg, pattern (:@), foldMapEntries)
 import           ExchangeAlgebra.Algebra.Element.Representation (Element(isWildcard))
 import           ExchangeAlgebra.Algebra.Value.Class (HatVal, isErrorValue)
 import           ExchangeAlgebra.Journal.Core (Journal, Note(..), toMap)
@@ -182,7 +182,7 @@ structureIssues input =
     postings :: [(b, v)]
     postings = sort $ case input of
         value :@ base -> [(base, value)]
-        _             -> foldEntries (\entries value base -> (base, value) : entries) [] input
+        _             -> foldMapEntries (\entries value base -> (base, value) : entries) [] input
 
 -- | Attach notes to structure issues, including those of the blank note.
 journalStructureIssues
@@ -383,7 +383,7 @@ duplicateTransactions (input :: Journal n v b) = case journalStructureIssues inp
   where
     groups :: M.Map [(v, b)] [n]
     groups = M.fromListWith (++)
-        [ ( sort $ foldEntries (\entries value base -> (value, base) : entries) [] transaction
+        [ ( sort $ foldMapEntries (\entries value base -> (value, base) : entries) [] transaction
           , [note]
           )
         | (note, transaction) <- HM.toList (toMap input)
@@ -423,7 +423,7 @@ contraryNominalPostings (input :: Journal n v b) = case journalStructureIssues i
         | (note, transaction) <- sortOn fst (HM.toList (toMap input))
         , note /= plank
         , let postings :: [(b, v)]
-              postings = foldEntries (\entries value base -> (base, value) : entries) [] transaction
+              postings = foldMapEntries (\entries value base -> (base, value) : entries) [] transaction
         , all ((/= ClosingOnly) . postingCapability . fst) postings
         , (base, value) <- sort postings
         , Just semantics <- [vocabSemantics (getAccountTitle base)]

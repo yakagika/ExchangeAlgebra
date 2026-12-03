@@ -86,7 +86,7 @@ module ExchangeAlgebra.Algebra.Internal
           , _hatSide
           , _notSide
           )
-    , Alg(.., (:@), _val, _hatBase)
+    , Alg(Zero, Single, Liner, _realg, _axisIndex, (:@), _val, _hatBase)
     , linerFromMap
     , isZero
     , (.@)

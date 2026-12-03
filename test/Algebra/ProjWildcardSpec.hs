@@ -391,7 +391,7 @@ testDistinctHashOrder = do
   where
     algebra = 1 .@ Hat :< Yen .+ 2 .@ Hat :< Yen .+ 3 .@ Not :< Yen
            .+ 4 .@ Not :< Dollar .+ 5 .@ Hat :< Amount :: Alg Double (HatBase CountUnit)
-    entries = Internal._realg algebra
+    entries = Internal._realg (unionsMerge [algebra])
     keys = HashMap.keys entries
     hashes = map hash keys
     outputKeys = mapMaybe listToMaybe $ List.group $ map (base . _hatBase) (toList algebra)

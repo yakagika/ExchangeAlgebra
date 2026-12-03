@@ -209,6 +209,7 @@ library
       ExchangeAlgebra.Algebra.Base.Representation
       ExchangeAlgebra.Algebra.Value.Class
       ExchangeAlgebra.Algebra.Value.Accum
+      ExchangeAlgebra.Algebra.Core.Columnar
       ExchangeAlgebra.Algebra.Core.Representation
       ExchangeAlgebra.Journal.Core.Representation
       ExchangeAlgebra.Accounting.Account.Title
@@ -334,6 +335,7 @@ test-suite ExchangeAlgebra-test
       Algebra.ExactReadoutSpec
       Algebra.AccumSpec
       Algebra.CoreSpec
+      Algebra.ColumnarProbeSpec
       Algebra.PairSpec
       Journal.JournalSpec
       Journal.NormalFormSpec

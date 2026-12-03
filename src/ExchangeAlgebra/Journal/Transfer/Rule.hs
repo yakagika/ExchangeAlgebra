@@ -29,8 +29,8 @@ module ExchangeAlgebra.Journal.Transfer.Rule
 
 import qualified Data.HashMap.Strict as Map
 import qualified Data.Map.Strict as OrderedMap
+import ExchangeAlgebra.Algebra.Core.Representation (foldMapEntries)
 import ExchangeAlgebra.Algebra.Core ( Alg( (:@) )
-                                    , foldEntries
                                     , (.@)
                                     , Redundant((.^))
                                     )
@@ -60,7 +60,7 @@ carryNetEntries carryNote journal = case validationError of
     Just failure -> Left failure
     Nothing -> (.| carryNote) . mconcat <$> traverse finish (OrderedMap.toAscList totals)
   where
-    (validationError, totals) = Map.foldl' (foldEntries scanEntry)
+    (validationError, totals) = Map.foldl' (foldMapEntries scanEntry)
         (Nothing, OrderedMap.empty) (toMap journal)
 
     scanEntry :: (Maybe CarryError, OrderedMap.Map (BasePart b) (Accum v))
@@ -286,7 +286,7 @@ sideTotalsBy keyOf journal = case validationError of
     scanAlgebra :: (state -> Double -> b -> state) -> state -> Alg Double b -> state
     scanAlgebra step !state algebra = case algebra of
         value :@ coordinates -> step state value coordinates
-        _ -> foldEntries step state algebra
+        _ -> foldMapEntries step state algebra
 
     scanEntry :: (Maybe CarryError, OrderedMap.Map k SideAccums)
               -> Double
