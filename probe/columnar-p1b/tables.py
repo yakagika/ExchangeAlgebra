@@ -250,9 +250,9 @@ def read_runs(directory):
             if case == "digest":
                 for condition, metrics in digest_sample(log).items():
                     digests[condition][variant] = metrics
-            elif case == "model-residency":
+            elif case.endswith("-residency"):
                 samples[case, variant].append(model_residency(log, CASES[case].arguments[0]))
-            elif case in ("model-peak", "model-map-closing-peak"):
+            elif case.startswith("model") and case.endswith("-peak"):
                 samples[case, variant].append(model_peak(log, CASES[case].arguments[0]))
             elif case.startswith("model"):
                 samples[case, variant].append(model_sample(log, CASES[case].arguments[0]))
@@ -356,7 +356,7 @@ def digest_table(title, digests, outcomes):
 
 def default_baseline_table(samples):
     cases = (case for case in CASES if case.startswith("model")
-             and case not in ("model-residency", "model-peak", "model-map-closing-peak")
+             and not case.endswith(("-residency", "-peak"))
              and CASES[case].arguments[0] == CASES["model"].arguments[0])
     baselines = samples["model", "dev"]
     if not baselines:

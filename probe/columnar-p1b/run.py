@@ -57,6 +57,10 @@ CASES = {
     "model-residency": Case("Model", ("10000", "--residency"), 1, 30),
     "model-map-closing-peak": Case("Model", ("10000", "--map-closing", "--peak"), 1, 30),
     "model-peak": Case("Model", ("10000", "--peak"), 1, 30),
+    "model-shared-residency": Case("Model", ("10000", "--residency", "--shared-columns"), 1, 30),
+    "model-shared-peak": Case("Model", ("10000", "--peak", "--shared-columns"), 1, 30),
+    "model-bulk-shared-peak": Case("Model", ("10000", "--peak", "--bulk-query", "--shared-columns"),
+                                   1, 30),
     "fixed-price": Case("FixedPriceIO", ("--time",), 2, 5),
     "fixed-price-digest": Case("FixedPriceIO", ("--digest",), 1, 5),
     **{
