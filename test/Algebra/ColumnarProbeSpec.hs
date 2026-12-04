@@ -14,6 +14,7 @@ import qualified Data.Binary as Binary
 import qualified Data.Binary.Get as Get
 import qualified Data.ByteString.Lazy as Bytes
 import qualified Data.HashMap.Strict as HashMap
+import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.List (isInfixOf, sort)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
@@ -45,6 +46,7 @@ import GHC.Float (castDoubleToWord64, castWord64ToDouble)
 import GHC.Generics (Generic)
 import Support (assertEqual)
 import System.Exit (exitFailure)
+import System.IO.Unsafe (unsafePerformIO)
 import System.Mem.StableName (makeStableName)
 import Test.QuickCheck hiding (label)
 
@@ -1293,6 +1295,19 @@ checkBucketReadouts = do
         check (name ++ " signed balances") expected direct
         check (name ++ " agrees with the materialized fold")
             (EA.balanceMapBy keyOf (Core.materialize input)) direct
+    -- Two fields that read one code column still determine the base by the code.
+    let mirrored = EA.mapBasePart (\(a,_,y,u) -> (a,y,y,u)) single
+    check "mirrored batch keeps one block whose two varying fields move together"
+        ([4],3,3,3) (shape mirrored)
+    forM_ [("single column", single), ("two fields on one code column", mirrored)] $ \(name,input) -> do
+        calls <- newIORef (0 :: Int)
+        let counting bp = unsafePerformIO (modifyIORef' calls (+1) >> pure (select bp))
+        check (name ++ " signed balances with a counted selector") (Map.fromList [(1,2),(3,1)])
+            (EA.balanceMapBy counting input)
+        used <- readIORef calls
+        check (name ++ " calls keyOf once per code, not once per row") 3 used
+        check (name ++ " counted fixture agrees with the materialized fold")
+            (EA.balanceMapBy select (Core.materialize input)) (EA.balanceMapBy select input)
     let zeroKey = basis 3
         stored = Core.linerFromMap (HashMap.singleton zeroKey (Core.NotOne 0)) :: TradeLedger
         storedInBlock = left .+ stored
