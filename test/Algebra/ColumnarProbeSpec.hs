@@ -1,5 +1,6 @@
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeSynonymInstances #-}
 {-# OPTIONS_GHC -Wall #-}
 
@@ -7,9 +8,11 @@
 module Algebra.ColumnarProbeSpec (runTests) where
 
 import Control.Exception (ErrorCall, displayException, evaluate, try)
-import Control.Monad (forM_, unless)
+import Control.Monad (forM_, replicateM, unless)
 import qualified Data.Bifunctor as Bifunctor
 import qualified Data.Binary as Binary
+import qualified Data.Binary.Get as Get
+import qualified Data.ByteString.Lazy as Bytes
 import qualified Data.HashMap.Strict as HashMap
 import Data.List (isInfixOf, sort)
 import qualified Data.List as List
@@ -28,6 +31,7 @@ import ExchangeAlgebra.Algebra (Alg, BaseClass, CountUnit(..), Element(..), Elem
                                 HasElementKeys(..), Hashable(..), Hat(..), HatBase(..),
                                 HatBaseClass, HatVal, (.@), (.+))
 import qualified ExchangeAlgebra.Algebra as EA
+import qualified ExchangeAlgebra.Algebra.Core.Columnar as C
 import ExchangeAlgebra.Algebra.Core.Representation (columnarCounts)
 import qualified ExchangeAlgebra.Algebra.Core.Representation as Core
 import qualified ExchangeAlgebra.Algebra.Internal as I
@@ -885,6 +889,310 @@ checkDirectUpdateRead = do
     -- Evaluating each batch to WHNF gives StableName the object, not a thunk.
     batchNames = mapM (\batch -> evaluate batch >>= makeStableName) . Core.columnarBatches
 
+-- Reorder only full base records. Their original bytes retain both side
+-- sequences, including value representations and the stored base labels.
+encodedBaseRecords :: forall bp. (BaseClass bp, HasElementKeys bp, Binary.Binary bp)
+                   => Alg Double (HatBase bp) -> (Int, [Bytes.ByteString])
+encodedBaseRecords ledger = case Get.runGetOrFail readLedger (Binary.encode ledger) of
+    Right (rest, _, records) | Bytes.null rest -> records
+    Right _ -> error "encoded ledger has trailing bytes"
+    Left (_, _, message) -> error message
+  where
+    readLedger = do
+        tag <- Binary.get
+        records <- case tag of
+            0 -> pure []
+            1 -> (:[]) <$> capture (Binary.get :: Get.Get (Double, HatBase bp))
+            2 -> do
+                count <- Binary.get
+                sort <$> replicateM count (capture (Binary.get :: Get.Get (bp, Core.Pair Double)))
+            _ -> fail "unexpected ledger tag"
+        pure (tag, records)
+    capture :: Get.Get a -> Get.Get Bytes.ByteString
+    capture parser = do
+        start <- Get.bytesRead
+        end <- Get.lookAhead (parser >> Get.bytesRead)
+        Get.getLazyByteString (end - start)
+
+checkBaseObservations :: (BaseClass bp, HasElementKeys bp, Binary.Binary bp)
+                      => String -> [bp] -> Alg Double (HatBase bp) -> Alg Double (HatBase bp)
+                      -> IO ()
+checkBaseObservations name probes expected actual = do
+    check (name ++ " toList") (grouped (listPostings expected)) (grouped (listPostings actual))
+    check (name ++ " foldEntries") (grouped (foldPostings expected))
+        (grouped (foldPostings actual))
+    check (name ++ " show") (show expected) (show actual)
+    check (name ++ " expected == actual") True (expected == actual)
+    check (name ++ " actual == expected") True (actual == expected)
+    check (name ++ " norm") (EA.norm expected) (EA.norm actual)
+    check (name ++ " balanceBy") (map (\probe -> balance probe expected) queries)
+        (map (\probe -> balance probe actual) queries)
+    check (name ++ " projNetNorm") (map (\probe -> net probe expected) queries)
+        (map (\probe -> net probe actual) queries)
+    check (name ++ " Binary.encode by base") (encodedBaseRecords expected)
+        (encodedBaseRecords actual)
+  where
+    queries = wildcard : probes
+    balance probe = EA.balanceBy [Not :< probe] [Hat :< probe]
+    net probe = EA.projNetNorm [HatNot :< probe]
+
+checkBaseTransform :: (BaseClass bp, HasElementKeys bp, Binary.Binary bp)
+                   => String -> [bp] -> (Alg Double b -> Alg Double (HatBase bp))
+                   -> Alg Double b -> Alg Double b -> IO ()
+checkBaseTransform name probes transform reference input = do
+    checkBaseObservations (name ++ " vs map-only sigma") probes (transform reference) actual
+    checkBaseObservations (name ++ " vs materialized input") probes
+        (transform (Core.materialize input)) actual
+  where
+    actual = transform input
+
+type TradeBase = (AccountTitles, Int, Int, CountUnit)
+type TradeLedger = Alg Double (HatBase TradeBase)
+
+checkPackedBaseTransforms :: IO ()
+checkPackedBaseTransforms = do
+    check "trade fixture includes a positive self-trade" True $
+        any (\(seller, buyer, amount) -> seller == buyer && amount > 0) trades
+    check "trade fixture includes one dropped zero row" [1, 1, 0, 1, 1] $
+        map (length . foldPostings . makeRow . purchase) trades
+    check "trade fixture has constant and varying coordinates" (1, 3) $
+        (length (List.nub [title | (_, _ :< (title, _, _, _)) <- foldPostings purchases]),
+         length (List.nub [buyer | (_, _ :< (_, _, buyer, _)) <- foldPostings purchases]))
+    check "trade fixture repeats a full base and side in different rows" (Just [7, 11]) $
+        Map.lookup (Not :< (Purchases, wildcard, 2, Yen)) (grouped (foldPostings purchases))
+    check "trade purchases and sales each occupy one packed batch" [1, 1] $
+        map (length . Core.columnarBatches) [purchases, sales]
+    check "trade purchases and sales pack every nonzero posting" [(4, 4), (4, 4)] $
+        map columnarCounts [purchases, sales]
+    check "irregular fixture includes mixed widths and a row wider than a template"
+        [1, 1, 2, C.maxRowWidth + 1] $
+        map (length . foldPostings . makeRow) irregularRows
+    check "irregular fixture retains all postings in a packed batch"
+        (C.maxRowWidth + 5, C.maxRowWidth + 5) (columnarCounts irregular)
+    check "trade short operand starts as Small" True (isSmall short)
+    check "trade loose operand starts as Liner" True (isLiner loose)
+    check "trade joined fixture contains two batches, a loose map and a short sum"
+        (2, (8, 12)) (length (Core.columnarBatches joined), columnarCounts joined)
+    check "trade updated fixture adds postings at both ends of the join"
+        (2, (8, 14)) (length (Core.columnarBatches updated), columnarCounts updated)
+    forM_ cases $ \(name, reference, input) -> do
+        check (name ++ " hat retains packed postings") (columnarCounts input)
+            (columnarCounts ((EA..^) input))
+        checkBaseTransform (name ++ " hat") probes (EA..^) reference input
+        checkBaseTransform (name ++ " mapBasePart toCash") probes
+            (EA.mapBasePart toCash) reference input
+        checkBaseObservations (name ++ " hat involution") probes input ((EA..^) ((EA..^) input))
+        checkBaseObservations (name ++ " mapBasePart id") probes input (EA.mapBasePart id input)
+    checkBaseTransform "trade mapBasePart toProducts" probes
+        (EA.mapBasePart toProducts) salesReference sales
+    checkBaseTransform "trade mapBasePart swaps owner and counterparty" probes
+        (EA.mapBasePart swapCompanies) purchasesReference purchases
+    checkBaseTransform "trade mapBasePart changes tuple arity"
+        [(Purchases, 2, Yen), (Sales, wildcard, Yen)]
+        (EA.mapBasePart dropOwner) updatedReference updated
+    checkBaseTransform "trade mapBasePart with only its last row changed" probes
+        (EA.mapBasePart changeLast) purchasesReference purchases
+    let changed = EA.mapBasePart changeLast purchases :: TradeLedger
+    check "trade changed last company moves its amount" [0, 13] $
+        [EA.projNetNorm [HatNot :< (Cash, wildcard, company, Yen)] changed | company <- [4, 8]]
+    let genericInput = EA.sigma [wideRow] makeRow :: TradeLedger
+        cash = EA.mapBasePart toCash genericInput :: TradeLedger
+        products = EA.mapBasePart toProducts cash :: TradeLedger
+    check "generic-only input exceeds the template width" (C.maxRowWidth + 1, C.maxRowWidth + 1)
+        (columnarCounts genericInput)
+    checkTradeSharing "generic with newly split fields" genericInput cash False
+    checkTradeSharing "generic reuses the split company field twice" cash products True
+    checkBaseObservations "generic repeated relabelling" probes
+        (EA.mapBasePart (toProducts . toCash) (mapRows [wideRow])) products
+    checkTradeSharing "hat" purchases ((EA..^) purchases) True
+    checkTradeSharing "toCash" purchases (EA.mapBasePart toCash purchases) True
+    checkTradeSharing "toProducts with a duplicated company" sales
+        (EA.mapBasePart toProducts sales) True
+    checkTradeSharing "changed last row" purchases changed False
+  where
+    trades :: [(Int, Int, Double)]
+    trades = [(2, 1, 5), (2, 2, 7), (9, 9, 0), (1, 2, 11), (3, 4, 13)]
+    purchase (_, buyer, amount) = [(amount, Not :< (Purchases, wildcard, buyer, Yen))]
+    sale (seller, _, amount) = [(amount, Not :< (Sales, wildcard, seller, Yen))]
+    makeRow = List.foldl' (\ledger (amount, basis) -> ledger .+ amount .@ basis) I.Zero
+    mapRow = I.unionsMerge . map (uncurry (.@))
+    mapRows rows = Core.sigmaMap rows mapRow
+    purchases = EA.sigma trades (makeRow . purchase) :: TradeLedger
+    sales = EA.sigma trades (makeRow . sale) :: TradeLedger
+    purchasesReference = mapRows (map purchase trades)
+    salesReference = mapRows (map sale trades)
+    irregularRows =
+        [ [(9, Not :< (Purchases, wildcard, 2, Yen))]
+        , [(11, Not :< (Sales, wildcard, 2, Yen)), (0, Hat :< (Cash, wildcard, 2, Yen))]
+        , [(13, Not :< (Purchases, wildcard, 1, Yen)), (14, Hat :< (Cash, wildcard, 1, Yen))]
+        , wideRow
+        ]
+    wideRow = [(fromIntegral company, Not :< (Cash, company, company, Yen))
+              | company <- [1 .. C.maxRowWidth + 1]]
+    irregular = EA.sigma irregularRows makeRow :: TradeLedger
+    looseEntries = [(2, Not :< (Cash, 1, 1, Yen)), (3, Hat :< (Cash, 2, 2, Yen))]
+    shortEntries = [(4, Not :< (Sales, wildcard, 1, Yen)), (6, Hat :< (Sales, wildcard, 1, Yen))]
+    loose = mapRow looseEntries
+    short = makeRow shortEntries
+    joined = purchases .+ sales .+ loose .+ short
+    joinedReference = purchasesReference .+ salesReference .+ loose .+ mapRow shortEntries
+    front = 17 .@ Not :< (Purchases, wildcard, 2, Yen)
+    back = 19 .@ Not :< (Purchases, wildcard, 2, Yen)
+    updated = front .+ joined .+ back
+    updatedReference = front .+ joinedReference .+ back
+    probes =
+        [ (Cash, wildcard, 2, Yen), (Cash, 1, 1, Yen)
+        , (Purchases, wildcard, 2, Yen), (Purchases, 2, wildcard, Yen)
+        , (Products, 2, 2, Amount)
+        ]
+    cases =
+        [ ("trade purchases", purchasesReference, purchases)
+        , ("trade irregular", mapRows irregularRows, irregular)
+        , ("trade joined", joinedReference, joined)
+        , ("trade updated", updatedReference, updated)
+        , ("trade Small", mapRow shortEntries, short)
+        ]
+    toCash :: TradeBase -> TradeBase
+    toCash (_, _, company, _) = (Cash, wildcard, company, Yen)
+    toProducts :: TradeBase -> TradeBase
+    toProducts (_, _, company, _) = (Products, company, company, Amount)
+    swapCompanies (title, owner, company, unit) = (title, company, owner, unit)
+    dropOwner (title, _, company, unit) = (title, company, unit)
+    changeLast :: TradeBase -> TradeBase
+    changeLast (_, _, 4, _) = (Cash, wildcard, 8, Yen)
+    changeLast basis = toCash basis
+    isSmall Core.Small {} = True
+    isSmall _ = False
+    isLiner Core.Liner {} = True
+    isLiner _ = False
+
+checkTradeSharing :: String -> TradeLedger -> TradeLedger -> Bool -> IO ()
+checkTradeSharing name input result varying = case (batches input, batches result) of
+    ([original], [transformed]) -> do
+        amounts <- C.sharesAmountColumns original transformed
+        columns <- C.sharesVaryingColumn original transformed
+        check (name ++ " shares the amount columns") True amounts
+        check (name ++ " shares all varying coordinates") varying columns
+    (before, after) -> check (name ++ " single batch before and after") (1, 1)
+        (length before, length after)
+  where
+    batches = Core.columnarBatches
+
+checkSmallBaseTransformExamples :: IO ()
+checkSmallBaseTransformExamples = do
+    check "hand-written hat example reverses sides and keeps the sequence" reversedExpected $
+        grouped (foldPostings ((EA..^) (row reverseInput)))
+    check "hand-written non-injective fixture has distinct colliding source bases" True $
+        first /= second && hash first == hash second
+    check "hand-written non-injective fixture maps both bases to one target" (collapse first) $
+        collapse second
+    check "hand-written non-injective example packs all four terms" (4, 4) $
+        columnarCounts packed
+    forM_ [("Small", row collapseInput), ("Packed", packed)] $ \(name, input) -> do
+        check ("hand-written mapBasePart example preserves legacy merge order in " ++ name)
+            collapsedExpected (grouped (foldPostings (EA.mapBasePart collapse input :: Ledger)))
+        checkBaseTransform ("non-injective " ++ name) [target]
+            (EA.mapBasePart collapse) (mapReference rows) input
+  where
+    reverseInput = [posting 11 Not Cash 1, posting 7 Hat Cash 1,
+                    posting 13 Not Cash 1, posting 5 Not Sales 2]
+    reversedExpected = Map.fromList
+        [ (snd (posting 0 Hat Cash 1), [11, 13])
+        , (snd (posting 0 Not Cash 1), [7])
+        , (snd (posting 0 Hat Sales 2), [5])
+        ]
+    collapseInput = [posting 6 Not Cash 2, posting 2 Not Cash 1,
+                     posting 8 Not Cash 2, posting 4 Hat Cash 1]
+    first = EA.base (snd (posting 0 Not Cash 1))
+    second = EA.base (snd (posting 0 Not Cash 2))
+    target = (Cash, Tagged 0 "", 1, Yen)
+    collapse _ = target
+    -- The source bases have equal hashes. Base 1 precedes base 2 in the old
+    -- ordered bucket traversal, and the new pair is prepended on collision.
+    collapsedExpected = Map.fromList [(Hat :< target, [4]), (Not :< target, [6, 8, 2])]
+    rows = map (:[]) collapseInput
+    packed = EA.sigma rows row
+
+checkLabelDependentBaseTransform :: IO ()
+checkLabelDependentBaseTransform = do
+    check "label-dependent map input has one source base and two visible labels" (1, 2) $
+        (length (List.nub keys), length (List.nub (map show keys)))
+    check "label-dependent map would produce two distinct integer coordinates" [1, 2] $
+        sort (List.nub [company | (_, company) <- map relabel keys])
+    check "label-dependent map fixture packs all three terms" (3, 3) (columnarCounts packed)
+    forM_ [("Small", row entries), ("Packed", packed)] $ \(name, input) -> do
+        let reference = Core.materialize input
+            old = EA.mapBasePart relabel reference :: Alg Double (HatBase (AccountTitles, Int))
+            actual = EA.mapBasePart relabel input
+        check ("label-dependent " ++ name ++ " legacy chooses one target base") 1 $
+            length (List.nub (map (EA.base . snd) (listPostings old)))
+        check ("label-dependent " ++ name ++ " sends the whole net to one target") [0, 9] $
+            sort [EA.projNetNorm [HatNot :< probe] actual | probe <- probes]
+        checkBaseObservations ("label-dependent " ++ name ++ " vs materialized input")
+            probes old actual
+        case List.nub (map (sourceLabel . EA.base . snd) (listPostings reference)) of
+            [chosen] -> do
+                check ("label-dependent " ++ name ++ " materialized label comes from the input")
+                    True (chosen `elem` map sourceLabel keys)
+                let onlyChosen basis
+                        | sourceLabel basis == chosen = relabel basis
+                        | otherwise = error "mapBasePart evaluated a discarded label"
+                checkBaseObservations ("label-dependent " ++ name ++ " discarded label is unused")
+                    probes (EA.mapBasePart onlyChosen reference) (EA.mapBasePart onlyChosen input)
+            observedLabels -> fail (labelled
+                ("expected one materialized label in " ++ name ++ ", saw " ++ show observedLabels))
+  where
+    red = (Cash, Tagged 1 "red", 1, Yen)
+    blue = (Cash, Tagged 1 "blue", 1, Yen)
+    entries = [(5, Not :< red), (7, Hat :< blue), (11, Not :< blue)]
+    rows = map (:[]) entries
+    keys = map (EA.base . snd) entries
+    packed = EA.sigma rows row
+    probes = [(Cash, 1), (Cash, 2)]
+    sourceLabel (_, Tagged _ label, _, _) = label
+    relabel :: Coordinates -> (AccountTitles, Int)
+    relabel (title, Tagged _ label, _, _) = (title, if label == "red" then 1 else 2)
+
+checkDisjointBatchFallback :: IO ()
+checkDisjointBatchFallback = do
+    check "disjoint fallback input has two three-posting batches" [3, 3] $
+        map C.batchSize (Core.columnarBatches joined)
+    check "disjoint fallback left maps two distinct bases to a single target" (2, 1) $
+        (length (sourceKeys collapsing), length (imageKeys collapsing))
+    check "disjoint fallback sibling retains two targets outside the collision" (2, []) $
+        (length (imageKeys sibling), List.intersect (imageKeys collapsing) (imageKeys sibling))
+    checkBaseTransform "disjoint joined fallback" probes
+        (EA.mapBasePart relabel) reference joined
+    check "disjoint fallback keeps the sibling's three postings packed" (3, 6) $
+        columnarCounts actual
+    case (Core.columnarBatches packedSibling, Core.columnarBatches actual) of
+        ([original], [transformed]) -> do
+            shared <- C.sharesAmountColumns original transformed
+            check "disjoint fallback shares the sibling's amount columns" True shared
+        (before, after) -> check "disjoint fallback leaves one sibling batch" (1, 1)
+            (length before, length after)
+  where
+    collapsing =
+        [ (5, Not :< (Purchases, 0, 1, Yen))
+        , (7, Not :< (Purchases, 0, 2, Yen))
+        , (9, Hat :< (Purchases, 0, 1, Yen))
+        ]
+    sibling =
+        [ (11, Not :< (Sales, 0, 7, Yen))
+        , (13, Not :< (Sales, 0, 8, Yen))
+        , (17, Not :< (Sales, 0, 7, Yen))
+        ]
+    relabel :: TradeBase -> TradeBase
+    relabel (Purchases, owner, _, unit) = (Cash, owner, 1, unit)
+    relabel (_, owner, company, unit) = (Cash, owner, company, unit)
+    probes = [(Cash, 0, company, Yen) | company <- [1, 7, 8]]
+    sourceKeys = List.nub . map (EA.base . snd)
+    imageKeys = List.nub . map relabel . sourceKeys
+    joined = EA.sigma collapsing (uncurry (.@)) .+ packedSibling :: TradeLedger
+    packedSibling = EA.sigma sibling (uncurry (.@)) :: TradeLedger
+    reference = Core.sigmaMap collapsing (uncurry (.@)) .+ Core.sigmaMap sibling (uncurry (.@))
+    actual = EA.mapBasePart relabel joined :: TradeLedger
+
 runTests :: IO ()
 runTests = do
     checkConstruction
@@ -904,3 +1212,7 @@ runTests = do
     checkDirectToAlgShape
     checkBarRepresentative
     checkDirectUpdateRead
+    checkPackedBaseTransforms
+    checkSmallBaseTransformExamples
+    checkLabelDependentBaseTransform
+    checkDisjointBatchFallback

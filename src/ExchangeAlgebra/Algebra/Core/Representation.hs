@@ -679,6 +679,21 @@ foldParts packed short loose = go
     go acc (Joined left right) = go (go acc left) right
     go acc (Updated parent before after _) = loose (go (loose acc before) parent) after
 
+-- | Preserve the base index and both update boundaries when reversing sides.
+reversePart :: HatBaseClass b => Part v b -> Part v b
+reversePart (Packed batch) = Packed (C.reverseBatch batch)
+reversePart (Short origin terms) = Short origin (V.map reverseTerm terms)
+reversePart (Loose pairs) = Loose (reversePairs pairs)
+reversePart (Joined left right) = Joined (reversePart left) (reversePart right)
+reversePart (Updated parent before after keys) =
+    Updated (reversePart parent) (reversePairs before) (reversePairs after) keys
+
+reverseTerm :: HatBaseClass b => C.Term v b -> C.Term v b
+reverseTerm (C.Term v b) = C.Term v (revHat b)
+
+reversePairs :: IndexedPairs v bp -> IndexedPairs v bp
+reversePairs (IndexedPairs m ~ix) = IndexedPairs (Map.map hatPair m) ix
+
 -- | Batch identities for the internal sharing checks.
 columnarBatches :: Alg v b -> [C.Batch v (BasePart b)]
 columnarBatches (Blocks parts) = reverse (foldParts (flip (:)) const const [] parts)
@@ -1256,7 +1271,9 @@ instance (HatVal n, HatBaseClass b) => Redundant Alg n b where
     {-# SPECIALIZE instance HatBaseClass b => Redundant Alg MoneyDecimal b #-}
     (.^) Zero       = Zero
     (.^) (n:@ b)    = n `Single` (revHat b)
-    (.^) (AsMap ms _) = linerFromMap (Map.map hatPair ms)
+    (.^) (Small origin terms) = Small origin (V.map reverseTerm terms)
+    (.^) (Blocks parts) = Blocks (reversePart parts)
+    (.^) (Liner ms _) = linerFromMap (Map.map hatPair ms)
 
     (.+) = mappend
 
@@ -2056,12 +2073,102 @@ mapBasePart :: (HatVal v, HatBaseClass b, HatBaseClass b')
             => (BasePart b -> BasePart b') -> Alg v b -> Alg v b'
 mapBasePart _ Zero     = Zero
 mapBasePart f (v :@ b) = singleton v (merge (hat b) (f (base b)))
-mapBasePart f (AsMap m _) =
-    mkAlgFromMap $
-        foldlHashMapByHash
-            (\acc bp p -> Map.insertWith pairAppend (f bp) p acc)
-            Map.empty
-            m
+mapBasePart f (Small tree terms) = remapParts f (Short tree terms)
+mapBasePart f (Blocks parts) = remapParts f parts
+mapBasePart f (Liner m _) = mkAlgFromMap (relabelMap f m)
+
+relabelTerm :: (HatBaseClass b, HatBaseClass c)
+            => (BasePart b -> BasePart c) -> C.Term v b -> C.Term v c
+relabelTerm f (C.Term v b) = C.Term v (merge (hat b) (f (base b)))
+
+-- | Appending the newly visited source pair first preserves the legacy order
+-- when distinct source bases acquire the same target.
+relabelMap :: (Ord bp, Hashable bp, Eq out, Hashable out)
+           => (bp -> out) -> Map.HashMap bp (Pair v) -> Map.HashMap out (Pair v)
+relabelMap f = foldlHashMapByHash
+    (\acc bp p -> Map.insertWith pairAppend (f bp) p acc) Map.empty
+
+-- | Include the keys used to replay edge insertions. A key saved on the first
+-- update can have a different visible label from the key in either edge map.
+foldSourceKeys :: HatBaseClass b
+               => (s -> BasePart b -> s) -> s -> Part v b -> s
+foldSourceKeys add = visit
+  where
+    visit z (Packed batch) = C.foldBatch (\a _ bp _ -> add a bp) z batch
+    visit z (Short _ terms) = V.foldl' (\a (C.Term _ b) -> add a (base b)) z terms
+    visit z (Loose pairs) = keysOf z pairs
+    visit z (Joined l r) = visit (visit z l) r
+    visit z (Updated parent before after keys) =
+        Foldable.foldl' add (keysOf (visit (keysOf z before) parent) after) keys
+    keysOf z (IndexedPairs m _) = Map.foldlWithKey' (\a bp _ -> add a bp) z m
+
+-- | Resolve ambiguous source representatives before calling the supplied function.
+-- It can distinguish labels that base equality ignores, or be undefined on a
+-- discarded label. Keep an unambiguous sibling packed when these labels meet
+-- only within a child. A loose map has already selected its representatives.
+canonicalParts :: forall v b. (HatVal v, HatBaseClass b) => Part v b -> Part v b
+canonicalParts p@(Loose _) = p
+canonicalParts p@(Packed batch) | C.canonicalPosition batch = p
+canonicalParts p = verify prepared
+  where
+    prepared = case p of
+        Joined l r -> Joined (canonicalParts l) (canonicalParts r)
+        Updated parent before after keys -> Updated (canonicalParts parent) before after keys
+        other -> other
+    verify part
+        | Maybe.isJust (foldSourceKeys remember (Just M.empty) part) = part
+        | otherwise = Loose (indexed (_realg (materialize (Blocks part))))
+    remember Nothing _ = Nothing
+    remember (Just seen) bp = case M.lookup bp seen of
+        Nothing -> Just (M.insert bp bp seen)
+        Just prior | C.sameBasis prior bp -> Just seen
+        _ -> Nothing
+
+-- | Associate each target with its sole source, or Nothing for a collision.
+keyImages :: (HatBaseClass b, Ord out)
+          => (BasePart b -> out) -> Part v b -> M.Map out (Maybe (BasePart b))
+keyImages f = foldSourceKeys add M.empty
+  where
+    add images bp = M.insertWith agree (f bp) (Just bp) images
+    agree a b | a == b = a
+              | otherwise = Nothing
+
+-- | Subtrees may be mapped independently when every common target has the
+-- same unique source on both sides. Other collisions stay inside one child.
+compatibleImages :: (Eq bp, Ord out)
+                 => M.Map out (Maybe bp) -> M.Map out (Maybe bp) -> Bool
+compatibleImages a b = and (M.intersectionWith agree a b)
+  where
+    agree x y = Maybe.isJust x && x == y
+
+remapParts :: forall v b c. (HatVal v, HatBaseClass b, HatBaseClass c)
+           => (BasePart b -> BasePart c) -> Part v b -> Alg v c
+remapParts f parts = case go (canonicalParts parts) of
+    Short tree terms -> Small tree terms
+    Loose (IndexedPairs m _) -> mkAlgFromMap m
+    mappedPart -> Blocks mappedPart
+  where
+    go source@(Packed batch) = case C.mapBatchBases f batch of
+        Just (out, certified) | certified || all Maybe.isJust (keyImages f source) -> Packed out
+        _ -> fallback source
+    go source@(Short tree terms)
+        | all Maybe.isJust (keyImages f source) = Short tree (V.map (relabelTerm f) terms)
+        | otherwise = fallback source
+    go (Loose pairs) = Loose (mapped pairs)
+    go source@(Joined left right)
+        | compatibleImages (keyImages f left) (keyImages f right) = Joined (go left) (go right)
+        | otherwise = fallback source
+    go source@(Updated parent before after keys)
+        | all Maybe.isJust edges && compatibleImages edges (keyImages f parent) =
+            Updated (go parent) (mapped before) (mapped after) (fmap f keys)
+        | otherwise = fallback source
+      where
+        edges = keyImages f (Joined (Loose before) (Loose after) :: Part v b)
+
+    mapped (IndexedPairs m _) = indexed (relabelMap f m)
+    -- materialize on Blocks always yields a Liner. Keep even legacy empty or
+    -- singleton pairs intact until the enclosing expression has been combined.
+    fallback part = Loose (indexed (relabelMap f (_realg (materialize (Blocks part)))))
 
 ------------------------------------------------------------
 -- | Free extension: substitute every scalar entry @v :\@ b@ by the algebra

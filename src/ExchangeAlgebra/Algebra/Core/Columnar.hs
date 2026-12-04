@@ -24,6 +24,12 @@ module ExchangeAlgebra.Algebra.Core.Columnar
     , foldSelected
     , foldAmounts
     , foldRows
+    , reverseBatch
+    , mapBatchBases
+    , canonicalPosition
+    , sameBasis
+    , sharesAmountColumns
+    , sharesVaryingColumn
     , batchSize
     ) where
 
@@ -31,7 +37,8 @@ import Control.Monad.ST (ST, runST)
 import Data.Text (Text)
 import GHC.Float (castDoubleToWord64)
 import qualified Data.HashMap.Strict as H
-import Control.Monad (when)
+import Control.Monad (guard, when)
+import System.Mem.StableName (eqStableName, makeStableName)
 import Data.Bits (shiftL, shiftR, setBit, testBit)
 import Data.Hashable (hash)
 import Data.List (find, foldl')
@@ -70,7 +77,7 @@ data Schedule = Uniform !Int | Mixed !(U.Vector (Word8, Int))
 -- | Column readers for a fixed shape, or offsets and columns for variable-width rows.
 data Table v bp = Shaped !(Maybe Association) !Int !(V.Vector (Position v bp))
                 | Generic !(V.Vector (Maybe Association)) !(U.Vector Int)
-                          !(U.Vector Bool) !(Column bp) !(Axis bp) !(ReadAt v)
+                          !Bool !(U.Vector Bool) !(ReadAt bp) ![Axis bp] !(ReadAt v)
                 | Unused
 
 -- | Number of terms, scheduling information, and the tables of a single sum.
@@ -79,6 +86,24 @@ data Batch v bp = Batch !Int !Schedule !(V.Vector (Table v bp))
 -- | Return the number of stored terms in constant time.
 batchSize :: Batch v bp -> Int
 batchSize (Batch n _ _) = n
+
+-- | Reverse each template position and reinterpret the side bits of variable-width rows.
+-- Cost is proportional to the number of template positions and tables.
+reverseBatch :: Batch v bp -> Batch v bp
+reverseBatch (Batch total schedule tables) = Batch total schedule (V.map flipTable tables)
+  where
+    flipTable Unused = Unused
+    flipTable (Shaped origin n positions) = Shaped origin n (V.map flipPosition positions)
+    flipTable (Generic origins offsets hatBit bits basis axes at) =
+        Generic origins offsets (not hatBit) bits basis axes at
+    flipPosition (Position Hat bp axes at) = Position Not bp axes at
+    flipPosition (Position _ bp axes at) = Position Hat bp axes at
+
+-- | Compare row bits against the value representing the requested side.
+hasSide :: U.Vector Bool -> Bool -> Hat -> Int -> Bool
+hasSide bits hatBit side = (== wanted) . (bits U.!)
+  where
+    wanted = if side == Hat then hatBit else not hatBit
 
 -- | Fold scalar terms in the input order without constructing a map.
 {-# INLINABLE foldBatch #-}
@@ -89,12 +114,14 @@ foldBatch step = foldScheduled row
     row acc (Shaped _ _ terms) i = V.foldl' visit acc terms
       where
         visit a (Position side basis _ value) = step a side (basis i) (value i)
-    row acc (Generic _ offsets hats bases _ values) i = loop (offsets U.! i) acc
+    row acc (Generic _ offsets hatBit hats bases _ values) i = loop (offsets U.! i) acc
       where
         !end = offsets U.! (i + 1)
         loop j !a
             | j == end = a
-            | otherwise = loop (j + 1) (step a (if hats U.! j then Hat else Not) (readColumn bases j) (values j))
+            | otherwise =
+                let side = if hats U.! j == hatBit then Hat else Not
+                in loop (j + 1) (step a side (bases j) (values j))
 
 -- | Fold amounts alone. Avoid reconstructing any base or looking up a group.
 foldAmounts :: (s -> v -> s) -> s -> Batch v bp -> s
@@ -104,7 +131,8 @@ foldAmounts f start (Batch _ _ tables) = V.foldl' table start tables
     table a Unused = a
     table a (Shaped _ n positions) = V.foldl' position a positions
       where position acc (Position _ _ _ at) = rangeFold (\z i -> f z (at i)) acc n
-    table a (Generic _ _ hats _ _ at) = rangeFold (\z i -> f z (at i)) a (U.length hats)
+    table a (Generic _ _ _ hats _ _ at) =
+        rangeFold (\z i -> f z (at i)) a (U.length hats)
 
 -- | Opaque bases can expose ragged, heterogeneous coordinates. Exact queries
 -- follow whole-base equality. Wildcard queries use the same concrete-coordinate
@@ -199,10 +227,10 @@ foldPreparedGroupsST patterns prepare add zero emit start (Batch _ _ tables) = V
   where
     table a Unused = pure a
     table a (Shaped _ n positions) = V.foldM' (position n) a positions
-    table a (Generic _ _ hats col axis at) = each a Hat >>= \z -> each z Not
+    table a (Generic _ _ hatBit hats base axes at) = each a Hat >>= \z -> each z Not
       where
-        each acc side = groups acc side (U.length hats) (readColumn col) [axis] at
-            (\i -> hats U.! i == (side == Hat))
+        each acc side = groups acc side (U.length hats) base axes at
+            (hasSide hats hatBit side)
     position n a (Position side base axes at) =
         groups a side n base axes at (const True)
     groups a side n base axes at keep
@@ -300,12 +328,22 @@ foldExact key step start (Batch _ _ tables) = V.foldl' table start tables
   where
     table z Unused = z
     table z (Shaped _ n positions) = V.foldl' (position n) z positions
-    table z (Generic _ _ hats bases _ amount) = case bases of
-        Fixed actual | key == actual -> rangeFold row z (U.length hats)
-                     | otherwise -> z
-        Varying _ _ index -> foldCandidates row z (lookupRows key index)
+    table z (Generic _ _ hatBit hats base axes amount) = candidates axes
       where
-        row acc i = step acc (if hats U.! i then Hat else Not) (amount i)
+        row acc i = step acc (if hats U.! i == hatBit then Hat else Not) (amount i)
+        checked acc i | key == base i = row acc i
+                      | otherwise = acc
+        candidates [] = rangeFold checked z (U.length hats)
+        candidates (Whole (Fixed actual) _ : _)
+            | key == actual = rangeFold row z (U.length hats)
+            | otherwise = z
+        candidates (Whole (Varying _ _ index) _ : _) =
+            foldCandidates row z (lookupRows key index)
+        candidates (Axis field (Fixed x) : rest)
+            | field key == x = candidates rest
+            | otherwise = z
+        candidates (Axis field (Varying _ _ index) : _) =
+            foldCandidates checked z (lookupRows (field key) index)
 
     position n z (Position side base axes amount)
         | not (compatible axes key) = z
@@ -330,10 +368,10 @@ foldSelected queries add zero step start (Batch _ _ tables) = V.foldl' table sta
   where
     table a Unused = a
     table a (Shaped _ n positions) = V.foldl' (position n) a positions
-    table a (Generic _ _ hats col axis at) = foldl' each a [Hat, Not]
+    table a (Generic _ _ hatBit hats base axes at) = foldl' each a [Hat, Not]
       where
-        each acc side = select acc n side (readColumn col) [axis] at
-            (\i -> hats U.! i == (side == Hat))
+        each acc side = select acc n side base axes at
+            (hasSide hats hatBit side)
         n = U.length hats
     position n a (Position side base axes at) = select a n side base axes at (const True)
     select a n side base axes at keep = case viable of
@@ -385,12 +423,12 @@ foldRows :: (a -> Maybe Association -> Int -> (Int -> (Hat, bp, v)) -> a)
 foldRows visit = foldScheduled row
   where
     row acc Unused _ = acc
-    row acc (Generic origins offsets hats bases _ values) i =
+    row acc (Generic origins offsets hatBit hats bases _ values) i =
         visit acc (origins V.! i) (offsets U.! (i + 1) - begin) term
       where
         !begin = offsets U.! i
         term k = let j = begin + k
-                 in (if hats U.! j then Hat else Not, readColumn bases j, values j)
+                 in (if hats U.! j == hatBit then Hat else Not, bases j, values j)
     row acc (Shaped origin _ terms) i = visit acc origin (V.length terms) term
       where
         term k = case terms V.! k of
@@ -839,6 +877,149 @@ basisWriter pools previous (fn :$ project) = do
                 pure (Apply f (readColumn x), Axis project x : axes)
     pure (put, end)
 
+-- | A single position already has one representative per base when each
+-- varying field was interned after checking all equal values with sameElement.
+-- NarrowCodes is produced only by dictionary. Wide codes also occur in
+-- boxed columns, where equal elements can have different observable labels.
+canonicalPosition :: Batch v bp -> Bool
+canonicalPosition (Batch _ _ tables) = case V.toList tables of
+    [Shaped _ _ positions] -> case V.toList positions of
+        [Position _ _ axes _] -> all canonical axes
+        _ -> False
+    _ -> False
+  where
+    canonical (Axis _ (Fixed _)) = True
+    canonical (Axis _ (Varying _ (Codes _ (NarrowCodes _)) _)) = True
+    canonical _ = False
+
+-- | Positive evidence that an arbitrary relabelling function receives the same
+-- payload from both representatives, including fields ignored by their Eq.
+sameBasis :: forall bp. HasElementKeys bp => bp -> bp -> Bool
+sameBasis x y = sameObject x y || identical (basisLayout x)
+  where
+    identical :: Layout bp r -> Bool
+    identical Opaque = sameElement x y
+    identical (Constant _) = True
+    identical (fn :$ field) = sameElement (field x) (field y) && identical fn
+
+-- | Relabel the bases at their original row offsets. The flag certifies injectivity
+-- on a single position when copies of input columns preserve every varying field.
+-- Other shapes require the caller to check for collisions across positions.
+mapBatchBases :: (HasElementKeys bp, HasElementKeys out)
+              => (bp -> out) -> Batch v bp -> Maybe (Batch v out, Bool)
+mapBatchBases f (Batch total schedule tables) = do
+    mapped <- V.mapM mapTable tables
+    let certified = V.length mapped == 1 && snd (V.head mapped)
+    pure (Batch total schedule (V.map fst mapped), certified)
+  where
+    mapTable Unused = Just (Unused, False)
+    mapTable (Shaped origin n positions) = do
+        mapped <- V.mapM (mapPosition n) positions
+        let certified = V.length mapped == 1 && snd (V.head mapped)
+        pure (Shaped origin n (V.map fst mapped), certified)
+    mapTable (Generic origins offsets hatBit bits basis axes amount) = do
+        guard (tupleLayout (basis 0))
+        let values = V.generate (U.length bits) (f . basis)
+        (reader, output, _, _) <- mappedFields axes values (basisLayout (V.head values))
+        pure (Generic origins offsets hatBit bits (rowReader reader) output amount, False)
+
+    mapPosition n (Position side basis axes amount) = do
+        guard (all component axes)
+        let values = V.generate n (f . basis)
+        (reader, output, sources, copied) <- mappedFields axes values (basisLayout (V.head values))
+        let covered (i, Axis _ Varying{}) = elem i sources
+            covered _ = True
+        pure (Position side (rowReader reader) output amount,
+              copied && all covered (zip [0..] axes))
+
+    component Axis{} = True
+    component Whole{} = False
+    tupleLayout bp = case basisLayout bp of
+        Opaque -> False
+        _ -> True
+
+-- | Construct a tuple reader from the selected columns. Source indices identify
+-- fields copied in full, including copies used twice by the output tuple.
+mappedFields :: [Axis bp] -> V.Vector out -> Layout out r
+             -> Maybe (RowReader r, [Axis out], [Int], Bool)
+mappedFields _ _ Opaque = Nothing
+mappedFields _ _ (Constant value) = Just (Plain (const value), [], [], True)
+mappedFields axes values (fn :$ field) = do
+    (left, fields, used, copied) <- mappedFields axes values fn
+    let (col, source) = selectColumn values field axes
+        preserved = case (col, source) of
+            (Varying{}, Nothing) -> False
+            _ -> True
+    pure (Apply left (readColumn col), Axis field col : fields,
+          maybe used (: used) source, copied && preserved)
+
+-- | Compare every row before sharing a frozen column. Newly computed fields
+-- keep their values in a boxed column with lazy codes and reverse index.
+selectColumn :: forall a bp out. Element a
+             => V.Vector out -> (out -> a) -> [Axis bp] -> (Column a, Maybe Int)
+selectColumn values field axes
+    | V.all (sameElement first . field) values = (Fixed first, Nothing)
+    | otherwise = choose 0 axes
+  where
+    first = field (V.head values)
+    choose _ [] = (fresh, Nothing)
+      where
+        fresh = runST $ do
+            pools <- newSTRef []
+            previous <- newSTRef []
+            elementColumn pools previous (V.map field values) >>= id
+    choose i (axis:rest) = case axis of
+        Axis _ col -> match i col rest
+        Whole col _ -> match i col rest
+
+    match :: forall b. Element b => Int -> Column b -> [Axis bp] -> (Column a, Maybe Int)
+    match i col rest = case eqTypeRep (typeRep @a) (typeRep @b) of
+        Just HRefl | sameRows (readColumn col) -> (col, Just i)
+        _ -> choose (i + 1) rest
+
+    sameRows at = go 0
+      where
+        go i = i == V.length values ||
+               (sameElement (field (values V.! i)) (at i) && go (i + 1))
+
+-- | Compare amount readers in corresponding positions, including generic tables.
+sharesAmountColumns :: Batch v a -> Batch v b -> IO Bool
+sharesAmountColumns (Batch _ _ left) (Batch _ _ right) = do
+    let readers = concatMap amounts . V.toList
+        amounts Unused = []
+        amounts (Shaped _ _ positions) = [at | Position _ _ _ at <- V.toList positions]
+        amounts (Generic _ _ _ _ _ _ at) = [at]
+        xs = readers left
+        ys = readers right
+    if null xs || length xs /= length ys
+        then pure False
+        else and <$> sequence (zipWith sameReference xs ys)
+
+-- | Check that every varying output column occurs in the input. Repeated
+-- output fields can point at the same column, including its codes and index.
+sharesVaryingColumn :: Batch v a -> Batch v b -> IO Bool
+sharesVaryingColumn (Batch _ _ left) (Batch _ _ right) = do
+    let axes = concatMap fields . V.toList
+        fields Unused = []
+        fields (Shaped _ _ positions) = concat [xs | Position _ _ xs _ <- V.toList positions]
+        fields (Generic _ _ _ _ _ axes _) = axes
+        varyingAxis (Axis _ Varying{}) = True
+        varyingAxis (Whole Varying{} _) = True
+        varyingAxis _ = False
+        same (Axis _ a) = matches a
+        same (Whole a _) = matches a
+        matches :: Column x -> Axis y -> IO Bool
+        matches a (Axis _ b) = sameReference a b
+        matches a (Whole b _) = sameReference a b
+        sources = axes left
+        targets = filter varyingAxis (axes right)
+    if null targets
+        then pure False
+        else and <$> mapM (\t -> or <$> mapM (same t) sources) targets
+
+sameReference :: a -> b -> IO Bool
+sameReference !x !y = eqStableName <$> makeStableName x <*> makeStableName y
+
 -- | Each table writes incoming rows and registers its columns in the shared pools.
 data Writer s v bp = Writer
     (Int -> Maybe Association -> Row v bp -> ST s ())
@@ -909,7 +1090,7 @@ genericWriter pools = do
             amount <- either const valueReader <$> endValue total
             pure $ do
                 bp <- basis
-                pure (Generic os ends bits bp (wholeAxis bp) amount)
+                pure (Generic os ends True bits (readColumn bp) [wholeAxis bp] amount)
     pure (Writer put end)
 
 -- | Encode the width and sides of a short row without allocating a side vector.
