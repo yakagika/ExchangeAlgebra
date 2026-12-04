@@ -197,6 +197,10 @@ closingSide title = case vocabSpec title of
         | vocabContra title = pimoFlip (pimoFromDivision (asDivision spec))
         | otherwise = pimoFromDivision (asDivision spec)
 
+-- A group containing an invalid posting must report its normalized source,
+-- even if its other postings would cancel.
+data ClosingAmount v = NoPostings | InvalidAmount | ClosingAmount !(Accum v)
+
 -- | The first check that a title fails as a closing target.
 data ClosingTargetViolation
     = ClosingTargetIsWildcard
@@ -288,8 +292,8 @@ closingEntries ledger = case closingTargetViolation target of
     Just violation -> Left (InvalidClosingTarget target violation)
     Nothing -> either (Left . ClosingTransferError) Right
         (case ledger of
-            Core.Blocks _ -> closeGroups Zero ordered
-            Core.Small _ _ -> closeGroups Zero ordered
+            Core.Blocks _ -> closeGroups [] ordered
+            Core.Small _ _ -> closeGroups [] ordered
             _ -> Map.foldlWithKey' close (Right Zero) balances)
   where
     target :: TitleOf b
@@ -305,23 +309,38 @@ closingEntries ledger = case closingTargetViolation target of
     -- Stable sorting the prepended groups retains the last inserted key as
     -- the representative, including for equal keys with distinct labels.
     ordered = sortBy (comparing fst) $
-        Core.foldPreparedGroups prepare addValue (False, False, emptyAccum) insertGroup [] ledger
-    prepare :: Hat -> BasePart b -> Maybe (Hat,b)
+        Core.foldPreparedGroups prepare addClosing NoPostings insertGroup [] ledger
+    prepare :: Hat -> BasePart b -> Maybe b
     prepare side key =
-        let source = merge side key in case (hat source, closingSide (getAccountTitle source)) of
-            (Hat, Just _) -> Just (Hat, toNot source)
-            (Not, Just _) -> Just (Not, source)
-            _ -> Nothing
-    insertGroup acc _ (False, _, _) = acc
-    insertGroup acc (side,key) (True,invalid,total)
-        | side == Hat = (key,(invalid,total,emptyAccum)) : acc
-        | otherwise = (key,(invalid,emptyAccum,total)) : acc
-    closeGroups entries [] = Right entries
+        let source = merge side key
+        in case hat source of
+            HatNot -> Nothing
+            _ -> source <$ closingSide (getAccountTitle source)
+    addClosing InvalidAmount _ = InvalidAmount
+    addClosing old value
+        | isZeroValue value = old
+        | isErrorValue value = InvalidAmount
+        | otherwise = case old of
+            NoPostings -> ClosingAmount (addAccum value emptyAccum)
+            ClosingAmount s -> ClosingAmount (addAccum value s)
+    insertGroup acc _ NoPostings = acc
+    insertGroup acc source total = case hat source of
+        Hat -> (toNot source, reverseAmount total) : acc
+        _ -> (source,total) : acc
+    reverseAmount (ClosingAmount s) = ClosingAmount (negateAccum s)
+    reverseAmount x = x
+    combine (ClosingAmount x) (ClosingAmount y) = ClosingAmount (mergeAccum x y)
+    combine _ _ = InvalidAmount
+    closeGroups records [] = Right $ case records of
+        [] -> Zero
+        _  -> Core.linerFromMap (HashMap.fromListWith Core.pairAppend records)
     closeGroups entries ((key,total):rest) = run total rest
       where
-        run !s ((k,t):ts) | compare k key == EQ = run (addTotals s t) ts
+        run !s ((k,t):ts) | compare k key == EQ = run (combine s t) ts
         run s ts = do
-            next <- closeUsing True (Right entries) key s
+            next <- case s of
+                ClosingAmount amount -> closeNet entries (prependRecords entries) key amount
+                _ -> Left (NonFiniteBalance key)
             closeGroups next ts
 
     collectPair table key pair = case (hats, nots) of
@@ -367,47 +386,48 @@ closingEntries ledger = case closingTargetViolation target of
           -> b
           -> (Bool, Accum v, Accum v)
           -> Either (TransferApplyError v b) (Alg v b)
-    close = closeUsing False
+    close result source (invalid, hatTotal, notTotal) = do
+        entries <- result
+        if invalid then Left (NonFiniteBalance source) else do
+            additions <- closeNet Zero emitPairs source (mergeAccum notTotal (negateAccum hatTotal))
+            pure (entries .+ additions)
 
-    closeUsing columnar result source (invalid, hatTotal, notTotal) = do
-        entries   <- result
-        additions <- netEntries columnar source invalid (mergeAccum notTotal (negateAccum hatTotal))
-        pure (entries .+ additions)
-
-    netEntries :: Bool -> b -> Bool -> Accum v -> Either (TransferApplyError v b) (Alg v b)
-    netEntries columnar source invalid amount
-        | invalid = Left (NonFiniteBalance source)
-        | otherwise = case signAccum amount of
-            Just EQ -> Right Zero
-            Just LT -> splitPairs columnar source (toHat source) (negateAccum amount)
-            Just GT -> splitPairs columnar source source amount
-            Nothing -> Left (NonFiniteBalance source)
-
-    splitPairs :: Bool -> b -> b -> Accum v -> Either (TransferApplyError v b) (Alg v b)
-    splitPairs columnar source balanceBase amount = case splitAccum amount of
+    closeNet skip emit source amount = case signAccum amount of
+        Just EQ -> Right skip
+        Just LT -> split (toHat source) (negateAccum amount)
+        Just GT -> split source amount
         Nothing -> Left (NonFiniteBalance source)
-        Just values -> case closingSide (getAccountTitle balanceBase) of
-            Nothing -> Right Zero
-            Just side -> Right (emitPairs columnar side balanceBase values)
-
-    emitPairs columnar side balanceBase (first : rest@(_ : _))
-        | columnar
-        , Core.Liner seed _ <- pair first
-        , HashMap.size seed == 2 =
-            -- The two validated bases are distinct and unchanged for all pieces.
-            -- Reuse the order and key representatives of the first pair.
-            let amounts = Seq.fromList (first : mapMaybe checkedPiece rest)
-            in Core.linerFromMap (HashMap.map (reuse amounts) seed)
       where
-        pair value = closingPairBy (targetSide side) target value balanceBase
-        checkedPiece v = case v .@ revHat balanceBase of
-            checked :@ _ -> Just checked
-            _ -> Nothing
-        reuse amounts (Core.HatOne _) = Core.mkPair amounts Seq.empty
-        reuse amounts (Core.NotOne _) = Core.mkPair Seq.empty amounts
-        reuse _ original = original
-    emitPairs _ side balanceBase values =
+        split balanceBase magnitude = case splitAccum magnitude of
+            Nothing -> Left (NonFiniteBalance source)
+            Just values -> case closingSide (getAccountTitle balanceBase) of
+                Nothing -> Right skip
+                Just side -> Right (emit side balanceBase values)
+
+    emitPairs side balanceBase values =
         mconcat [closingPairBy (targetSide side) target value balanceBase | value <- values]
+
+    -- Groups arrive in ascending source order. Visiting the newest group
+    -- first and prepending on a collision keeps each side in posting order.
+    prependRecords records side source values@(first : rest)
+        | a :@ reversal <- first .@ revHat source
+        , _ :@ destination <- first .@ setAccountTitle (targetSide side source) target
+        , let r = base reversal
+              d = base destination
+        , r /= d =
+            let pair b = case rest of
+                    [] | isHat b -> Core.HatOne a
+                       | otherwise -> Core.NotOne a
+                    _ | isHat b -> Core.mkPair amounts Seq.empty
+                      | otherwise -> Core.mkPair Seq.empty amounts
+                amounts = Seq.fromList (a : mapMaybe checkedPiece rest)
+                checkedPiece v = case v .@ reversal of
+                    checked :@ _ -> Just checked
+                    _ -> Nothing
+            in (d, pair destination) : (r, pair reversal) : records
+        | otherwise = Core.foldPairs (\xs k p -> (k,p):xs) records
+            (emitPairs side source values)
+    prependRecords records _ _ [] = records
 
     targetSide :: ClosingSide -> b -> b
     targetSide side = case side of

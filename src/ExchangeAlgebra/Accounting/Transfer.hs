@@ -480,9 +480,11 @@ transferEntriesWith rounding (TransferTable rows) ledger = do
                             current)
                 Just values ->
                     let additions :: Alg v b
-                        additions = mconcat
-                            [ Core.unions [value .@ revHat balanceBase, value .@ destination]
-                            | value <- values, value > zeroValue ]
+                        additions = case values of
+                            [value] | value > zeroValue -> entryPair value
+                            _ -> mconcat [entryPair value | value <- values, value > zeroValue]
+                        entryPair value = Core.unions
+                            [value .@ revHat balanceBase, value .@ destination]
                         next :: Map.Map b (Accum v, Accum v)
                         next = foldl' feed current values
                     in (unclassified, failures, entries .+ additions, next)

@@ -18,6 +18,7 @@ module ExchangeAlgebra.Algebra.Core.Columnar
     , foldBatch
     , foldBatchEntries
     , foldPreparedGroups
+    , GroupMode(..)
     , foldPreparedGroupsST
     , supplementaryQuery
     , hasSupplementaryCoordinates
@@ -302,16 +303,20 @@ groupOrder n digits = runST $ do
 -- | Group a position by its dictionary labels. For sparse shared dictionaries
 -- the tuple-key fallback bounds scratch space by the number of local rows.
 {-# INLINE foldPreparedGroups #-}
-foldPreparedGroups :: Element bp => Maybe [bp] -> (Hat -> bp -> Maybe k) -> (s -> v -> s) -> s
+foldPreparedGroups :: Element bp => GroupMode -> Maybe [bp] -> (Hat -> bp -> Maybe k) -> (s -> v -> s) -> s
                    -> (a -> Hat -> k -> s -> a) -> a -> Batch v bp -> a
-foldPreparedGroups patterns prepare add zero emit start batch = runST $
-    foldPreparedGroupsST patterns prepare add zero (\z h k s -> pure $! emit z h k s) start batch
+foldPreparedGroups mode patterns prepare add zero emit start batch = runST $
+    foldPreparedGroupsST mode patterns prepare add zero (\z h k s -> pure $! emit z h k s) start batch
+
+-- | Closing can skip a position with no eligible bases. A global residual
+-- table can instead accept individual contributions for compound keys.
+data GroupMode = LocalGroups | ClosingGroups | ResidualGroups deriving Eq
 
 -- | Consume completed groups in order, sharing the caller's mutable state.
 {-# INLINE foldPreparedGroupsST #-}
-foldPreparedGroupsST :: Element bp => Maybe [bp] -> (Hat -> bp -> Maybe k) -> (s -> v -> s) -> s
+foldPreparedGroupsST :: Element bp => GroupMode -> Maybe [bp] -> (Hat -> bp -> Maybe k) -> (s -> v -> s) -> s
                      -> (a -> Hat -> k -> s -> ST t a) -> a -> Batch v bp -> ST t a
-foldPreparedGroupsST patterns prepare add zero emit start (Batch _ _ tables) = V.foldM' table start tables
+foldPreparedGroupsST mode patterns prepare add zero emit start (Batch _ _ tables) = V.foldM' table start tables
   where
     table a Unused = pure a
     table a (Shaped _ n positions) = V.foldM' (position n) a positions
@@ -323,6 +328,10 @@ foldPreparedGroupsST patterns prepare add zero emit start (Batch _ _ tables) = V
         groups a side n base axes at (const True)
     groups a side n base axes at keep
         | Just [] <- viable = pure a
+        | mode == ClosingGroups, first : rest <- columns
+        , any (not . shares first) rest, all dictionaryCodes columns, excluded 0 = pure a
+        | mode == ResidualGroups, first : others <- columns
+        , any (not . shares first) others = stream 0 a
         | otherwise = case digits of
             [] -> fixed 0
               where
@@ -369,12 +378,28 @@ foldPreparedGroupsST patterns prepare add zero emit start (Batch _ _ tables) = V
               where
                 buckets = rangeFold (\m i -> if keep i then H.alter (update i) [digit code i | Codes _ code <- digits] m else m) H.empty n
       where
+        -- Narrow codes identify the complete stored payload, even for an
+        -- element whose equality ignores a label. Boxed columns may retain
+        -- distinct payloads under a single code, so keep their usual groups.
+        columns = axisDigits axes
+        dictionaryCodes (Codes _ NarrowCodes{}) = True
+        dictionaryCodes _ = False
+        excluded i
+            | i == n = True
+            | keep i, Just _ <- prepare side (base i) = False
+            | otherwise = excluded (i+1)
+        shares x y = isTrue# (reallyUnsafePtrEquality# x y)
+        stream !i !z
+            | i == n = pure z
+            | keep i = case target i of
+                Just key -> emit z side key (add zero (at i)) >>= stream (i+1)
+                Nothing -> stream (i+1) z
+            | otherwise = stream (i+1) z
         viable = Prelude.filter (compatible axes) <$> patterns
         digits
             | all (\(Codes width _) -> dense width) columns = foldr distinct [] columns
             | otherwise = columns
           where
-            columns = axisDigits axes
             -- Keep the last occurrence to preserve the radix ordering. A
             -- column shared by two fields supplies the same label each time.
             distinct codes rest

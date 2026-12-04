@@ -1,6 +1,7 @@
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE TypeSynonymInstances #-}
 {-# OPTIONS_GHC -Wall #-}
 
@@ -20,8 +21,9 @@ import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
 import Data.Word (Word64)
-import ExchangeAlgebra.Accounting.Account (AccountTitles(..))
-import ExchangeAlgebra.Accounting.Closing (ClosingError(..), ClosingTargetViolation, closingEntries)
+import ExchangeAlgebra.Accounting.Account (AccountTitles(..), AccountVocabulary(..), accountSpec)
+import ExchangeAlgebra.Accounting.Closing (ClosingError(..), ClosingTargetViolation(..),
+                                           closingEntries, closingSide)
 import ExchangeAlgebra.Accounting.Exchange (ExBaseClass(..))
 import ExchangeAlgebra.Accounting.Transfer (TransferError(InvalidPosting),
                                            TransferJournalError(TransferFailed),
@@ -1344,6 +1346,220 @@ checkBucketReadouts = do
     check "stored zero coexists with nonzero at its own base"
         (bits (signed (Core.materialize storedInBlock))) (bits (signed storedInBlock))
 
+checkClosingObservations :: String -> Ledger -> IO (Ledger, Ledger)
+checkClosingObservations name input = do
+    expected <- requireRight (closingEntries reference)
+    actual <- requireRight (closingEntries input)
+    let expectedBalance = EA.bar (reference .+ Core.materialize expected)
+        actualBalance = EA.bar (input .+ actual)
+        probes = List.nub (map (EA.base . snd) (foldPostings (input .+ expected)))
+    checkBaseObservations (name ++ " closing entries") probes expected actual
+    checkBaseObservations (name ++ " closing balance") probes expectedBalance actualBalance
+    pure (actual, actualBalance)
+  where
+    reference = Core.materialize input
+
+closingBits :: Ledger -> Map.Map Basis [Word64]
+closingBits = grouped . map (Bifunctor.first castDoubleToWord64) . foldPostings
+
+checkClosingAndBar :: IO ()
+checkClosingAndBar = do
+    check "closing model stores two rows with a constant title and varying owner"
+        ([4], [[posting 9 Not Sales 1, posting 4 Not Cash (-1)],
+               [posting 2 Not Sales 2, posting 3 Not Cash (-1)]])
+        (map C.batchSize modelBatches, concatMap batchRows modelBatches)
+    check "closing joins two packed batches" ((8, 8), [4, 4])
+        (columnarCounts joined, map C.batchSize (Core.columnarBatches joined))
+    check "closing joined input repeats a side, shares a base across sides, and cancels Sales 2"
+        [[4, 6], [9], [3], [2], [2]]
+        (map (onSide joined) [notPurchases, notSales, hatSales, notSalesTwo, hatSalesTwo])
+    check "closing update adds one term on an existing side outside the batches"
+        ((8, 9), [4, 4], [9, 5])
+        (columnarCounts updated, map C.batchSize (Core.columnarBatches updated),
+         onSide updated notSales)
+    check "closing opening balance is stored in a Liner" True $
+        case opening of
+            Core.Liner {} -> True
+            _ -> False
+    check "closing mixed period combines a two-term map with a packed batch"
+        ((4, 6), [11])
+        (columnarCounts mixed, onSide mixed (snd (posting 0 Not RetainedEarnings 1)))
+    check "closing non-target batch contains only excluded account titles"
+        ((2, 2), [Nothing, Nothing])
+        (columnarCounts assets, map (closingSide . getAccountTitle . snd) (foldPostings assets))
+    check "closing varying title shares a position across eligible and excluded titles"
+        ([[posting 8 Not Sales 1], [posting 3 Not Cash 1], [posting 2 Not Purchases 1]],
+         (3, 3))
+        (concatMap batchRows (Core.columnarBatches varyingTitle), columnarCounts varyingTitle)
+    check "closing hand-worked cost and revenue input stays Small with four terms"
+        (True, (0, 4)) (isSmall small, columnarCounts small)
+    check "closing empty input is Zero" True $
+        case empty of
+            Core.Zero -> True
+            _ -> False
+    (modelEntries, modelBalance) <- checkClosingObservations "reference-shaped batch" model
+    check "hand-worked closing revenue at two owners"
+        (grouped [ posting 9 Hat Sales 1, posting 9 Not RetainedEarnings 1
+                 , posting 2 Hat Sales 2, posting 2 Not RetainedEarnings 2 ])
+        (grouped (foldPostings modelEntries))
+    check "hand-worked closing balance for two owners"
+        (grouped [ posting 7 Not Cash (-1)
+                 , posting 9 Not RetainedEarnings 1, posting 2 Not RetainedEarnings 2 ])
+        (grouped (foldPostings modelBalance))
+    (smallEntries, smallBalance) <- checkClosingObservations "Small" small
+    check "hand-worked cost and negative revenue close to the same side in source order"
+        (grouped [ posting 7 Hat Purchases 1, posting 7 Hat RetainedEarnings 1
+                 , posting 4 Not Sales 1, posting 4 Hat RetainedEarnings 1 ])
+        (grouped (foldPostings smallEntries))
+    check "hand-worked closing balance for cost and negative revenue"
+        (grouped [posting 1 Not Cash 1, posting 11 Hat RetainedEarnings 1])
+        (grouped (foldPostings smallBalance))
+    (joinedEntries, joinedBalance) <- checkClosingObservations "Joined" joined
+    check "cancelled Sales 2 emits no reversal and leaves no balance"
+        (replicate 4 [])
+        [ onSide joinedEntries notSalesTwo, onSide joinedEntries hatSalesTwo
+        , onSide joinedBalance notSalesTwo, onSide joinedBalance hatSalesTwo ]
+    forM_ [ ("Updated", updated), ("opening map and packed current period", mixed)
+          , ("varying account title", varyingTitle), ("Zero", empty) ] $ \(name, input) ->
+        checkClosingObservations name input
+    (assetEntries, _) <- checkClosingObservations "excluded account batch" assets
+    check "excluded account batch emits no entries" True (EA.isZero assetEntries)
+  where
+    model = EA.sigma
+        [ [posting 9 Not Sales 1, posting 4 Not Cash (-1)]
+        , [posting 2 Not Sales 2, posting 3 Not Cash (-1)] ] row
+    modelBatches = Core.columnarBatches model
+    right = EA.sigma
+        [ [posting 3 Hat Sales 1, posting 4 Not Purchases 1]
+        , [posting 2 Hat Sales 2, posting 6 Not Purchases 1] ] row
+    joined = model .+ right
+    updated = joined .+ 5 .@ notSales
+    opening = directMapReference [[posting 11 Not RetainedEarnings 1, posting 12 Not Cash 1]]
+    mixed = opening .+ model
+    assets = EA.sigma [posting 2 Not Cash 1, posting 3 Not Cash 2] (uncurry (.@))
+    varyingTitle = EA.sigma
+        [posting 8 Not Sales 1, posting 3 Not Cash 1, posting 2 Not Purchases 1]
+        (uncurry (.@))
+    small = row [posting 6 Not Sales 1, posting 10 Hat Sales 1,
+                 posting 7 Not Purchases 1, posting 1 Not Cash 1]
+    empty = I.Zero
+    notPurchases = snd (posting 0 Not Purchases 1)
+    notSales = snd (posting 0 Not Sales 1)
+    hatSales = snd (posting 0 Hat Sales 1)
+    notSalesTwo = snd (posting 0 Not Sales 2)
+    hatSalesTwo = snd (posting 0 Hat Sales 2)
+    onSide ledger basis = Map.findWithDefault [] basis (grouped (foldPostings ledger))
+    isSmall Core.Small {} = True
+    isSmall _ = False
+    batchRows = reverse . C.foldRows collectBatchRow []
+    collectBatchRow acc _ width term =
+        [ (amount, side :< basis) | offset <- [0 .. width - 1]
+        , let (side, basis, amount) = term offset ] : acc
+
+checkClosingRounding :: IO ()
+checkClosingRounding = do
+    check "closing bar rounding fixture spans two cash batches"
+        ((4, 4), [2, 2], Just [large, 1, 1])
+        (columnarCounts input, map C.batchSize (Core.columnarBatches input),
+         Map.lookup focus (grouped (foldPostings input)))
+    check "closing bar rounding fixture changes under a naive Double fold"
+        True (((large + 1) + 1) /= (large + (1 + 1)))
+    (_, actual) <- checkClosingObservations "closing bar rounds once" input
+    referenceEntries <- requireRight (closingEntries reference)
+    check "closing bar residual bits match the materialized path"
+        (closingBits (EA.bar (reference .+ referenceEntries))) (closingBits actual)
+    check "closing bar residual rounds to the next representable Double"
+        (Just [castDoubleToWord64 (large + 2)]) (Map.lookup focus (closingBits actual))
+  where
+    large = 9007199254740992 :: Double
+    focus = snd (posting 0 Not Cash 1)
+    first = EA.sigma [posting large Not Cash 1, posting 1 Not Cash 1] (uncurry (.@))
+    second = EA.sigma [posting 1 Not Cash 1, posting 7 Not Cash 2] (uncurry (.@))
+    input = first .+ second
+    reference = Core.materialize input
+
+newtype BadClosingTitle = BadClosingTitle AccountTitles deriving (Eq, Ord, Show, Generic)
+
+instance Hashable BadClosingTitle
+
+instance Element BadClosingTitle where
+    wildcard = BadClosingTitle wildcard
+
+instance AccountVocabulary BadClosingTitle where
+    vocabSpec (BadClosingTitle title) = accountSpec title
+    closingTarget = BadClosingTitle AccountTitle
+
+instance ExBaseClass (HatBase (BadClosingTitle, Int)) where
+    type TitleOf (HatBase (BadClosingTitle, Int)) = BadClosingTitle
+    getAccountTitle (_ :< (title, _)) = title
+    setAccountTitle (side :< (_, owner)) title = side :< (title, owner)
+
+checkClosingFailures :: IO ()
+checkClosingFailures = do
+    check "closing error fixture keeps malformed postings alongside four packed terms"
+        ((4, 7), Just [True], Just [True, False], Just [1e308, 1e308],
+         Just [Just EA.NegativeValue])
+        (columnarCounts combined, map isNaN <$> Map.lookup nanBasis terms,
+         map isInfinite <$> Map.lookup infinityBasis terms, Map.lookup overflowBasis terms,
+         map EA.valueError <$> Map.lookup negativeBasis terms)
+    check "closing error fixture overflows only when finite terms are totaled"
+        True (not (isInfinite huge) && isInfinite (huge + huge))
+    forM_ [ ("negative value", negativeBasis, valid .+ negative)
+          , ("finite overflow", overflowBasis, amounts)
+          , ("infinity takes precedence over overflow", infinityBasis, infinity .+ amounts)
+          , ("earlier NaN takes precedence over infinity, overflow, and a negative value",
+             snd (posting 0 Not Sales 1), combined) ] $ \(name, basis, input) -> do
+        let result = Bifunctor.first observeClosingFailure . closingEntries
+            reference = result (Core.materialize input)
+        check ("closing " ++ name ++ " in reference") (Left (ClosingBalance basis)) reference
+        check ("closing " ++ name ++ " agrees with reference") reference (result input)
+    check "closing invalid target fixture packs valid sales alongside an invalid posting"
+        ((2, 3), [(BadClosingTitle Sales, False), (BadClosingTitle Sales, False),
+                  (BadClosingTitle Sales, True)])
+        (columnarCounts badTarget, sort
+            [(getAccountTitle basis, isInfinite amount) | (amount, basis) <- foldPostings badTarget])
+    forM_ [badTarget, Core.materialize badTarget] $ \input ->
+        case closingEntries input of
+            Left (InvalidClosingTarget title violation) ->
+                check "closing invalid target precedes the non-finite posting"
+                    (BadClosingTitle AccountTitle, ClosingTargetIsWildcard) (title, violation)
+            other -> fail ("unexpected invalid-target result: " ++ show other)
+    check "closing exceptional bar fixture stores two NaN payloads and an infinity"
+        ((2, 5), Just [nanBits, castDoubleToWord64 2, otherNanBits], Just [castDoubleToWord64 (1/0)])
+        (columnarCounts assetInput, Map.lookup cashOne (closingBits assetInput),
+         Map.lookup cashTwoHat (closingBits assetInput))
+    expectedEntries <- requireRight (closingEntries (Core.materialize assetInput))
+    actualEntries <- requireRight (closingEntries assetInput)
+    check "closing skips invalid amounts on excluded bases" [True, True]
+        (map EA.isZero [expectedEntries, actualEntries])
+    check "closing bar preserves each exceptional pair and its original amount bits"
+        (closingBits (EA.bar (Core.materialize assetInput .+ expectedEntries)))
+        (closingBits (EA.bar (assetInput .+ actualEntries)))
+  where
+    huge = 1e308 :: Double
+    nanBits = 0x7ff8000000000005
+    otherNanBits = 0x7ff8000000000007
+    nanBasis = snd (posting 0 Hat Sales 1)
+    infinityBasis = snd (posting 0 Not Sales 2)
+    overflowBasis = snd (posting 0 Not Sales 3)
+    negativeBasis = snd (posting 0 Not Sales 4)
+    valid = EA.sigma [posting 2 Not Sales 1, posting 3 Not Sales 2] (uncurry (.@))
+    amounts = EA.sigma
+        [posting huge Not Sales 3, posting huge Not Sales 3,
+         posting 2 Not Sales 1, posting 3 Not Sales 2] (uncurry (.@))
+    infinity = I.Single (1/0) infinityBasis
+    negative = I.Single (-1) negativeBasis
+    combined = infinity .+ amounts .+ I.Single (castWord64ToDouble nanBits) nanBasis .+ negative
+    terms = grouped (foldPostings combined)
+    sales owner = Not :< (BadClosingTitle Sales, owner)
+    badTarget = EA.sigma [1, 2] (\owner -> (2 :: Double) .@ sales owner)
+        .+ I.Single (1/0) (sales (1 :: Int))
+    cashOne = snd (posting 0 Not Cash 1)
+    cashTwoHat = snd (posting 0 Hat Cash 2)
+    assetBatch = EA.sigma [posting 2 Not Cash 1, posting 3 Not Cash 2] (uncurry (.@))
+    assetInput = I.Single (castWord64ToDouble nanBits) cashOne .+ assetBatch
+        .+ I.Single (castWord64ToDouble otherNanBits) cashOne .+ I.Single (1/0) cashTwoHat
+
 runTests :: IO ()
 runTests = do
     checkConstruction
@@ -1368,3 +1584,6 @@ runTests = do
     checkLabelDependentBaseTransform
     checkDisjointBatchFallback
     checkBucketReadouts
+    checkClosingAndBar
+    checkClosingRounding
+    checkClosingFailures

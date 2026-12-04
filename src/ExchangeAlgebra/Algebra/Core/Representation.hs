@@ -775,7 +775,7 @@ summarizeBatch add zero finish combine batch
     | C.canonicalPosition batch && not (hasHashCollision groups) = groups
     | otherwise = restoreBatch combine (\side v -> finish side (add zero v)) batch
   where
-    ~groups = C.foldPreparedGroups Nothing (\_ bp -> Just bp) add zero
+    ~groups = C.foldPreparedGroups C.LocalGroups Nothing (\_ bp -> Just bp) add zero
         (\m side bp s -> Map.insert bp (finish side s) m) Map.empty batch
 
 shortMapWith :: HatBaseClass b => (p -> p -> p) -> (Hat -> v -> p)
@@ -1414,7 +1414,7 @@ normAccum initial other = foldPairsWith Map.foldlWithKey'
 foldColumnGroups :: (HatVal v, HatBaseClass b)
                  => Maybe [BasePart b] -> (Hat -> BasePart b -> Bool) -> (s -> v -> s) -> s
                  -> (a -> Hat -> BasePart b -> s -> a) -> a -> Alg v b -> a
-foldColumnGroups patterns eligible = groupsWith patterns prepare
+foldColumnGroups patterns eligible = groupsWith C.LocalGroups patterns prepare
   where
     prepare h bp | eligible h bp = Just bp
                  | otherwise = Nothing
@@ -1424,14 +1424,14 @@ foldColumnGroups patterns eligible = groupsWith patterns prepare
 foldPreparedGroups :: (HatVal v, HatBaseClass b)
                    => (Hat -> BasePart b -> Maybe k) -> (s -> v -> s) -> s
                    -> (a -> k -> s -> a) -> a -> Alg v b -> a
-foldPreparedGroups prepare add initial emit = groupsWith Nothing prepare add initial (\z _ -> emit z)
+foldPreparedGroups prepare add initial emit = groupsWith C.ClosingGroups Nothing prepare add initial (\z _ -> emit z)
 
 {-# INLINE groupsWith #-}
 groupsWith :: (HatVal v, HatBaseClass b)
-           => Maybe [BasePart b] -> (Hat -> BasePart b -> Maybe k) -> (s -> v -> s) -> s
+           => C.GroupMode -> Maybe [BasePart b] -> (Hat -> BasePart b -> Maybe k) -> (s -> v -> s) -> s
            -> (a -> Hat -> k -> s -> a) -> a -> Alg v b -> a
-groupsWith patterns prepare add initial emit start algebra = case algebra of
-    Blocks parts -> foldParts (C.foldPreparedGroups patterns prepare add initial emit) short loose start parts
+groupsWith mode patterns prepare add initial emit start algebra = case algebra of
+    Blocks parts -> foldParts (C.foldPreparedGroups mode patterns prepare add initial emit) short loose start parts
     Small _ terms -> short start terms
     _ -> foldPairsWith Map.foldlWithKey' pair start algebra
   where
@@ -1537,7 +1537,7 @@ foldBarGroups emit start parts = runST $ do
                         MV.mapM_ (relocate bigger) cells
                         writeSTRef state $! (next,bigger)
         group () h k s = insert k (if h == Hat then negateAccum s else s)
-        visit (Packed batch) = C.foldPreparedGroupsST Nothing (\_ k -> Just k)
+        visit (Packed batch) = C.foldPreparedGroupsST C.ResidualGroups Nothing (\_ k -> Just k)
             (flip addAccum) emptyAccum group () batch
         visit (Short _ xs) = V.mapM_ (\(C.Term v b) -> group () (hat b) (base b) (addAccum v emptyAccum)) xs
         visit (Joined left right) = visit left >> visit right
