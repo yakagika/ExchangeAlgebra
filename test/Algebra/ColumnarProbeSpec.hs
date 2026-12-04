@@ -1359,8 +1359,166 @@ checkClosingObservations name input = do
   where
     reference = Core.materialize input
 
-closingBits :: Ledger -> Map.Map Basis [Word64]
-closingBits = grouped . map (Bifunctor.first castDoubleToWord64) . foldPostings
+postingBits :: Ord b => [(Double, b)] -> Map.Map b [Word64]
+postingBits = grouped . map (Bifunctor.first castDoubleToWord64)
+
+closingBits :: HatBaseClass b => Alg Double b -> Map.Map b [Word64]
+closingBits = postingBits . foldPostings
+
+checkPackedExceptionalBar :: IO ()
+checkPackedExceptionalBar =
+    forM_ [ ("local aggregation", (2, "second"), 2, True)
+          , ("streaming",       (3, "third"),  3, False) ] $
+        \(name, infinityBase, width, local) -> do
+            let input = EA.sigma (rows infinityBase) (uncurry I.Single)
+                batches = Core.columnarBatches input
+                packed = postingBits (concatMap readBatch batches)
+                exceptional = postingBits
+                    [ term Not focus (castWord64ToDouble nanFirst)
+                    , term Hat focus 4
+                    , term Not infinityBase (1/0)
+                    , term Not focus 2
+                    , term Hat infinityBase 1
+                    , term Hat focus (castWord64ToDouble nanHat)
+                    , term Not focus (castWord64ToDouble nanSecond)
+                    , term Not infinityBase 5
+                    , term Hat focus 6
+                    , term Not focus 3
+                    , term Hat infinityBase 2
+                    ]
+                expected = Map.union exceptional (postingBits [term Not finiteBase 5])
+                reference = closingBits (EA.bar (Core.materialize input))
+                actual = closingBits (EA.bar input)
+            check (name ++ " exceptional fixture stores every term in one Packed")
+                ((15, 15), [15]) (columnarCounts input, map C.batchSize batches)
+            check (name ++ " exceptional fixture has two independent dictionary columns")
+                [(8, [width, width], local), (7, [width, width], local)]
+                (concatMap C.residualPositionShapes batches)
+            check (name ++ " Packed positions keep both NaN payloads, infinity and finite terms in order")
+                exceptional (Map.intersection packed exceptional)
+            check (name ++ " map bar keeps exceptional pairs and reduces finite postings")
+                expected reference
+            check (name ++ " Packed bar matches the map bar bits by base and side")
+                reference actual
+  where
+    focus = (1, "first")
+    finiteBase = (1, "second")
+    cancelledBase = (2, "first")
+    nanFirst = 0x7ff8000000000005
+    nanSecond = 0x7ff8000000000007
+    nanHat = 0x7ff8000000000009
+    term :: Hat -> (Int, String) -> Double -> (Double, HatBase (AccountTitles, Int, Text.Text, CountUnit))
+    term side (owner, company) value = (value, side :< (Cash, owner, Text.pack company, Yen))
+    -- The raw singleton is deliberate. The public constructor rejects the
+    -- non-finite values, while sigma copies these terms into the batch.
+    rows infinityBase =
+        [ term Not focus (castWord64ToDouble nanFirst)
+        , term Hat focus 4
+        , term Not infinityBase (1/0)
+        , term Not focus 2
+        , term Hat infinityBase 1
+        , term Hat focus (castWord64ToDouble nanHat)
+        , term Not focus (castWord64ToDouble nanSecond)
+        , term Not finiteBase 7
+        , term Hat finiteBase 2
+        , term Not cancelledBase 8
+        , term Hat cancelledBase 8
+        , term Not infinityBase 5
+        , term Hat focus 6
+        , term Not focus 3
+        , term Hat infinityBase 2
+        ]
+    readBatch = reverse . C.foldBatch (\acc side basis value -> (value, side :< basis) : acc) []
+
+checkPackedStreamingRounding :: IO ()
+checkPackedStreamingRounding = do
+    check "signed residual fixture packs both positions with independent sparse columns"
+        (((14, 14), [14]), [(7, [3, 3], False), (7, [3, 3], False)])
+        ((columnarCounts input, map C.batchSize batches), concatMap C.residualPositionShapes batches)
+    check "signed residual fixture adds three Not terms and subtracts the large Hat term"
+        (Just (map castDoubleToWord64 [large, 1, 1]), Just [castDoubleToWord64 large])
+        (Map.lookup (basis Not focus) terms, Map.lookup (basis Hat focus) terms)
+    check "rounding each signed addition loses the two unit terms"
+        0 (((large + 1) + 1) - large)
+    check "materialized bar keeps both unit terms and the signed residuals"
+        expected reference
+    check "streamed signed residuals match the map bar bits"
+        reference (closingBits (EA.bar input))
+  where
+    large = 9007199254740992 :: Double
+    focus = (1, "first")
+    first = (1, "second")
+    second = (2, "first")
+    third = (3, "third")
+    basis :: Hat -> (Int, String) -> HatBase (AccountTitles, Int, Text.Text, CountUnit)
+    basis side (owner, company) = side :< (Cash, owner, Text.pack company, Yen)
+    rows =
+        [ ((focus, large), (focus, large))
+        , ((focus,     1), (first,     2))
+        , ((focus,     1), (second,    1))
+        , ((first,     7), (first,     2))
+        , ((second,    8), (second,    8))
+        , ((third,     5), (third,     3))
+        , ((first,     3), (first,     4))
+        ]
+    input = EA.sigma rows $ \((notKey, notAmount), (hatKey, hatAmount)) ->
+        notAmount .@ basis Not notKey .+ hatAmount .@ basis Hat hatKey
+    batches = Core.columnarBatches input
+    terms = closingBits input
+    expected = postingBits
+        [ (2, basis Not focus)
+        , (2, basis Not first)
+        , (1, basis Hat second)
+        , (2, basis Not third)
+        ]
+    reference = closingBits (EA.bar (Core.materialize input))
+
+checkPackedDenseExactResiduals :: IO ()
+checkPackedDenseExactResiduals = do
+    check "exact residual fixture packs both positions with independent dense columns"
+        (((12, 12), [12]), [(8, [2, 2], True), (4, [2, 2], True)])
+        ((columnarCounts input, map C.batchSize batches), concatMap C.residualPositionShapes batches)
+    check "same dense slot stores each finite component in order"
+        (postingBits rows) (closingBits input)
+    -- Rounding the three-component sum gives large. Its exact residual
+    -- middle + 1 needs two more words because middle has an ULP above one.
+    check "third component cannot fit in the low word" True
+        (large + middle == large && middle + 1 == middle)
+    check "two finite terms overflow only when their sum is rounded" (False, True)
+        (isInfinite huge, isInfinite (huge + huge))
+    check "map bar keeps the spill, finite overflow and two-word residuals exactly"
+        expected reference
+    check "dense Packed bar matches the exact map bar bits"
+        reference (closingBits (EA.bar input))
+  where
+    spill = (1, "first")
+    overflow = (1, "second")
+    twoWords = (2, "first")
+    large, middle, huge, rounding :: Double
+    large = encodeFloat 1 120
+    middle = encodeFloat 1 60
+    huge = encodeFloat 1 1023
+    rounding = encodeFloat 1 53
+    basis :: Hat -> (Int, String) -> HatBase (AccountTitles, Int, Text.Text, CountUnit)
+    basis side (owner, company) = side :< (Cash, owner, Text.pack company, Yen)
+    rows =
+        [ (large,    basis Not spill)
+        , (huge,     basis Not overflow)
+        , (rounding, basis Not twoWords)
+        , (large,    basis Hat spill)
+        , (middle,   basis Not spill)
+        , (huge,     basis Hat overflow)
+        , (1,        basis Not twoWords)
+        , (middle,   basis Hat spill)
+        , (huge,     basis Not overflow)
+        , (1,        basis Not spill)
+        , (1,        basis Not twoWords)
+        , (rounding, basis Hat twoWords)
+        ]
+    input = EA.sigma rows (uncurry (.@))
+    batches = Core.columnarBatches input
+    expected = postingBits [(1, basis Not spill), (huge, basis Not overflow), (2, basis Not twoWords)]
+    reference = closingBits (EA.bar (Core.materialize input))
 
 checkClosingAndBar :: IO ()
 checkClosingAndBar = do
@@ -1587,3 +1745,6 @@ runTests = do
     checkClosingAndBar
     checkClosingRounding
     checkClosingFailures
+    checkPackedExceptionalBar
+    checkPackedStreamingRounding
+    checkPackedDenseExactResiduals

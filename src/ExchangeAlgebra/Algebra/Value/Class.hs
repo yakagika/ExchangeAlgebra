@@ -200,6 +200,9 @@ class   ( Show n
         --   string, and the same @Binary@ encoding.
         -- * For every @d :: Double@, @to (from d)@ has exactly the bits of @d@,
         --   including the sign of zero and NaN payloads.
+        -- * Adding a finite value to the accumulator has the exact effect of
+        --   adding its binary64 image. Negating that image before addition
+        --   gives the same residual as subtracting the singleton accumulator.
         valueStorage :: ValueStorage n
         valueStorage = Boxed
 

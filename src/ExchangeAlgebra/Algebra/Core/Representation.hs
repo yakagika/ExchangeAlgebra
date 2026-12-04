@@ -125,6 +125,7 @@ import Control.Monad.ST (runST)
 import Data.STRef (newSTRef, readSTRef, writeSTRef)
 import qualified Data.Vector.Mutable as MV
 import qualified Data.Vector.Strict as V
+import qualified Data.Vector.Unboxed.Mutable as UM
 import qualified Data.List as L (foldl', sort, sortOn, any, filter)
 import Prelude hiding (map, head, filter, tail, traverse, mapM)
 import Data.Hashable (Hashable, hash)
@@ -1449,6 +1450,24 @@ groupsWith mode patterns prepare add initial emit start algebra = case algebra o
         sequenceSide h xs z | Seq.null xs = z
                             | otherwise = side z h bp (Foldable.foldl' add initial xs)
 
+#ifdef EA_COUNT_BAR_WORK
+#define LOOKUP_HASH (C.countBar C.LookupHash . hash)
+#define RELOCATE_HASH (C.countBar C.RelocateHash . hash)
+#define BAR_ADD barCountAdd
+#define BAR_NEGATE (C.countBar C.Negate . negateAccum)
+#define BAR_MERGE barCountMerge
+barCountAdd :: HatVal v => v -> Accum v -> Accum v
+barCountAdd v s = C.countBar C.Add (addAccum v s)
+barCountMerge :: HatVal v => Accum v -> Accum v -> Accum v
+barCountMerge a b = C.countBar C.Merge (mergeAccum a b)
+#else
+#define LOOKUP_HASH hash
+#define RELOCATE_HASH hash
+#define BAR_ADD addAccum
+#define BAR_NEGATE negateAccum
+#define BAR_MERGE mergeAccum
+#endif
+
 -- | Net the unrounded side totals of all operands. For a nonfinite input
 -- the original bar retains the whole pair, including its order and zeroes.
 {-# INLINABLE barColumns #-}
@@ -1460,11 +1479,11 @@ barColumns algebra
     reduced = Map.fromList $ case algebra of
         Blocks parts -> foldBarGroups keep [] parts
         _ -> foldResiduals keep [] $
-            foldColumnGroups Nothing (\_ _ -> True) (flip addAccum) emptyAccum residualGroup [] algebra
+            foldColumnGroups Nothing (\_ _ -> True) (flip BAR_ADD) emptyAccum residualGroup [] algebra
     keep pairs bp amount = maybe pairs (\p -> (bp,p) : pairs) (settle bp amount)
     settle bp amount = case signAccum amount of
         Just EQ -> Nothing
-        Just LT -> finish Hat (roundAccum (negateAccum amount))
+        Just LT -> finish Hat (roundAccum (BAR_NEGATE amount))
         _       -> finish Not (roundAccum amount)
       where
         finish side value
@@ -1482,64 +1501,101 @@ barColumns algebra
         save a h bp v | bp == key = pairAppend a (if h == Hat then HatOne v else NotOne v)
                       | otherwise = a
 
+-- A separate occupancy vector guards the uninitialized key and amount slots.
+-- Duplicate postings can update the residual without rebuilding a cell.
+data BarTable s k v = BarTable !(UM.MVector s Bool) !(MV.MVector s k) !(MV.MVector s v)
+
 -- | Flush each local group to the residual table before reading the next.
 {-# INLINE foldBarGroups #-}
 foldBarGroups :: (HatBaseClass b, HatVal v)
               => (a -> BasePart b -> Accum v -> a) -> a -> Part v b -> a
 foldBarGroups emit start parts = runST $ do
-    -- Size the first table from a map already present in the ledger. Batches
-    -- with many repeated rows only grow the table when a distinct base arrives.
     let known = foldParts const const (\n (IndexedPairs pairs _) -> max n (Map.size pairs)) 0 parts
-    initial <- MV.replicate (max 32 (known + known `quot` 2 + 1)) Vacant
-    state <- newSTRef (0 :: Int, initial)
-    let place cells key amount = probe (hash key `mod` capacity)
+        largest = foldParts (\n batch -> max n (C.largestPosition batch)) const const 0 parts
+        seed = max 32 (known + known `quot` 2 + 1)
+        -- Allow for overlap between positions and cap a sparse dictionary's
+        -- contribution by the largest observed map. Aim for 60% occupancy
+        -- before the table's 75% growth threshold.
+        initialCapacity
+            | known > 0, largest > 0 =
+                let estimate = known + min (4 * known) largest
+                in max seed (estimate + (2 * estimate) `quot` 3 + 1)
+            | otherwise = seed
+    initial <- newTable initialCapacity
+    tableRef <- newSTRef initial
+    usedSlots <- UM.replicate 1 (0 :: Int)
+    let {-# INLINE place #-}
+        place (BarTable occupied keys amounts) key ~initialAmount update =
+            probe (LOOKUP_HASH key `mod` capacity)
           where
-            capacity = MV.length cells
+            capacity = UM.length occupied
             probe i = do
-                slot <- MV.read cells i
-                case slot of
-                    Vacant -> do
-                        MV.write cells i $! Occupied key amount
+                present <- UM.read occupied i
+                if present
+                    then do
+                        old <- MV.read keys i
+                        if old == key
+                            then do
+                                total <- MV.read amounts i
+                                MV.write keys i $! key
+                                MV.write amounts i $! update total
+                                pure False
+                            else probe (if i + 1 == capacity then 0 else i + 1)
+                    else do
+                        MV.write keys i $! key
+                        MV.write amounts i $! initialAmount
+                        UM.write occupied i True
                         pure True
-                    Occupied old total
-                        | old == key -> do
-                            MV.write cells i $! Occupied key (mergeAccum total amount)
-                            pure False
-                        | otherwise -> probe (if i + 1 == capacity then 0 else i + 1)
-        walk cells visit = loop 0
+        walk (BarTable occupied keys amounts) visit = loop 0
           where
             loop i !z
-                | i == MV.length cells = pure z
+                | i == UM.length occupied = pure z
                 | otherwise = do
-                    slot <- MV.read cells i
-                    case slot of
-                        Vacant -> loop (i + 1) z
-                        Occupied k s -> visit z k s >>= loop (i + 1)
-        relocate cells slot = case slot of
-            Vacant -> pure ()
-            Occupied key _ -> seek (hash key `mod` capacity)
+                    present <- UM.read occupied i
+                    if present
+                        then do
+                            key <- MV.read keys i
+                            total <- MV.read amounts i
+                            visit z key total >>= loop (i + 1)
+                        else loop (i + 1) z
+        relocate (BarTable occupied keys amounts) () key total =
+            seek (RELOCATE_HASH key `mod` capacity)
           where
-            capacity = MV.length cells
+            capacity = UM.length occupied
             seek i = do
-                current <- MV.read cells i
-                case current of
-                    Vacant -> MV.write cells i slot
-                    _ -> seek (if i + 1 == capacity then 0 else i + 1)
-        insert key amount = do
-            (used,cells) <- readSTRef state
-            fresh <- place cells key amount
-            when fresh $ do
-                let next = used + 1
-                if next < MV.length cells - MV.length cells `quot` 4
-                    then writeSTRef state $! (next,cells)
+                present <- UM.read occupied i
+                if present
+                    then seek (if i + 1 == capacity then 0 else i + 1)
                     else do
-                        bigger <- MV.replicate (2 * MV.length cells + 1) Vacant
-                        MV.mapM_ (relocate bigger) cells
-                        writeSTRef state $! (next,bigger)
-        group () h k s = insert k (if h == Hat then negateAccum s else s)
-        visit (Packed batch) = C.foldPreparedGroupsST C.ResidualGroups Nothing (\_ k -> Just k)
-            (flip addAccum) emptyAccum group () batch
-        visit (Short _ xs) = V.mapM_ (\(C.Term v b) -> group () (hat b) (base b) (addAccum v emptyAccum)) xs
+                        MV.write keys i key
+                        MV.write amounts i total
+                        UM.write occupied i True
+        {-# INLINE change #-}
+        change key ~initialAmount update = do
+            cells@(BarTable occupied _ _) <- readSTRef tableRef
+            fresh <- place cells key initialAmount update
+            when fresh $ do
+                used <- UM.read usedSlots 0
+                let next = used + 1
+                    capacity = UM.length occupied
+                UM.write usedSlots 0 next
+                when (next >= capacity - capacity `quot` 4) $ do
+                    bigger <- newTable (2 * capacity + 1)
+                    walk cells (relocate bigger) ()
+                    writeSTRef tableRef bigger
+        {-# INLINE insert #-}
+        insert k s = change k s (\old -> BAR_MERGE old s)
+        -- AsDouble is the private storage witness of Double and MoneyDouble.
+        -- Both use the exact FloatingState accumulator. Other instances keep
+        -- their original singleton state and merge operations.
+        row = case valueStorage of
+            Boxed -> \h k v -> group h k (BAR_ADD v emptyAccum)
+            AsDouble to from -> \h k v ->
+                let signed = if h == Hat then from (negate (to v)) else v
+                in change k (BAR_ADD signed emptyAccum) (BAR_ADD signed)
+        group h k s = insert k (if h == Hat then BAR_NEGATE s else s)
+        visit (Packed batch) = C.foldBarBatch BAR_ADD emptyAccum group row batch
+        visit (Short _ xs) = V.mapM_ (\(C.Term v b) -> group (hat b) (base b) (BAR_ADD v emptyAccum)) xs
         visit (Joined left right) = visit left >> visit right
         visit (Loose pairs) = loose pairs
         visit (Updated parent before after _) = loose before >> visit parent >> loose after
@@ -1547,12 +1603,25 @@ foldBarGroups emit start parts = runST $ do
           where
             write k p ~rest | pairNull p = rest
                             | otherwise = insert k (residual p) >> rest
-            residual (HatOne v) = negateAccum (addAccum v emptyAccum)
-            residual (NotOne v) = addAccum v emptyAccum
+            residual (HatOne v) = BAR_NEGATE (BAR_ADD v emptyAccum)
+            residual (NotOne v) = BAR_ADD v emptyAccum
+#ifdef EA_COUNT_BAR_WORK
+            residual (PairSeq hs ns) = BAR_MERGE (Foldable.foldl' (flip barCountAdd) emptyAccum ns)
+                (BAR_NEGATE (Foldable.foldl' (flip barCountAdd) emptyAccum hs))
+#else
             residual p = netPairState p
+#endif
     visit parts
-    (_,cells) <- readSTRef state
+    cells <- readSTRef tableRef
     walk cells (\z k s -> pure $! emit z k s) start
+  where
+    newTable n = BarTable <$> UM.replicate n False <*> MV.new n <*> MV.new n
+
+#undef LOOKUP_HASH
+#undef RELOCATE_HASH
+#undef BAR_ADD
+#undef BAR_NEGATE
+#undef BAR_MERGE
 
 -- | Visit full-base pairs without rebuilding every posting's base.
 -- The fold visits keys with the same hash in 'Ord' order.

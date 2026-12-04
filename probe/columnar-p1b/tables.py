@@ -15,6 +15,8 @@ STAGES = ("build", "norm", "transfer", "query", "closing")
 TERMS = (2, 3, 4)
 ALL_TERMS = (1, *TERMS)
 PEAK_STAGES = ("before", *STAGES, "validation")
+CLOSING_INTERVALS = ("closing_to_alg", "closing_entries", "closing_plus",
+                     "closing_bar", "closing_force")
 DIGEST_CONDITIONS = {"default": "既定条件", "shared": "共有列"}
 FIXED_SCENARIOS = ("default-prod", "plus-prod")
 FIXED_STAGES = ("build", "read")
@@ -24,6 +26,7 @@ CHUNKS = "塊に入った posting (%)"
 MAX_LIVE = "最大生存量 (B)"
 RESIDENCY = re.compile(r"^\s*([\d,]+) bytes maximum residency\b", re.MULTILINE)
 TERM_METRIC = re.compile(r"term ([1-4]) (\w+) (-?\d+)(?: (-?\d+))?")
+TERM_GC = re.compile(r"term ([1-4]) gc_(\w+) (\d+) (\d+) (\d+)")
 SINGLE_METRIC = re.compile(r"(\w+) (-?\d+)")
 
 
@@ -106,6 +109,29 @@ def model_peak(log, companies):
             sample[f"第 {term} 期 {stage} で更新 (B)"] = peak - previous
             previous = peak
     sample[MAX_LIVE] = max_residency(log)
+    return sample
+
+
+def model_closing_split(log, companies):
+    collections = {}
+    for line in log.splitlines():
+        if match := TERM_GC.fullmatch(line):
+            key = int(match[1]), match[2]
+            if key in collections:
+                raise ValueError(f"duplicate GC measurement for term {key[0]} {key[1]}")
+            counts = tuple(map(int, match.groups()[2:]))
+            if counts[1] > counts[0]:
+                raise ValueError(f"major GC count exceeds total for term {key[0]} {key[1]}")
+            collections[key] = counts
+    sample = {}
+    for term, row in model_metrics(log, companies, ALL_TERMS).items():
+        for interval in CLOSING_INTERVALS:
+            sample[f"第 {term} 期 {interval} (ns)"] = row[interval]
+            sample[f"第 {term} 期 {interval} の確保量 (B)"] = row[f"{interval}_alloc"]
+        for stage in STAGES:
+            counts = collections[term, stage]
+            for metric, value in zip(("gcs", "major_gcs", "gc_elapsed_ns"), counts):
+                sample[f"第 {term} 期 {stage} {metric}"] = value
     return sample
 
 
@@ -254,6 +280,8 @@ def read_runs(directory):
                 samples[case, variant].append(model_residency(log, CASES[case].arguments[0]))
             elif case.startswith("model") and case.endswith("-peak"):
                 samples[case, variant].append(model_peak(log, CASES[case].arguments[0]))
+            elif "--closing-split" in CASES[case].arguments:
+                samples[case, variant].append(model_closing_split(log, CASES[case].arguments[0]))
             elif case.startswith("model"):
                 samples[case, variant].append(model_sample(log, CASES[case].arguments[0]))
             elif case.startswith("exact-"):
@@ -357,6 +385,7 @@ def digest_table(title, digests, outcomes):
 def default_baseline_table(samples):
     cases = (case for case in CASES if case.startswith("model")
              and not case.endswith(("-residency", "-peak"))
+             and "--closing-split" not in CASES[case].arguments
              and CASES[case].arguments[0] == CASES["model"].arguments[0])
     baselines = samples["model", "dev"]
     if not baselines:
@@ -431,7 +460,8 @@ def main():
         print(f"計測結果がありません ({args.logs})")
         return 0
     print("各プロセスで第 2–4 期の中央値を求め、プロセス間の中央値を表示します。"
-          "5 段の和は期ごとに計算します。表中の倍率は同じ条件の dev に対する比です。\n")
+          "5 段の和は期ごとに計算します。表中の倍率は同じ条件の dev に対する比です。"
+          "決算の内訳と GC の差分は各期を表示します。\n")
     sections = [sample_table(case, samples, outcomes, counts) for case in CASES
                 if case != "digest"
                 and not case.startswith("exact-")

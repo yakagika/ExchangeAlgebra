@@ -42,12 +42,12 @@ import Data.Binary (Binary)
 import qualified Data.HashMap.Strict as HashMap
 import Data.Hashable (Hashable)
 import Data.Int (Int64)
-#ifdef EA_COUNT_MATERIALIZE
+#if defined(EA_COUNT_MATERIALIZE) || defined(EA_COUNT_BAR_WORK)
 import Data.IORef (newIORef, readIORef, writeIORef)
 #endif
 import Data.List (intercalate, nub, partition)
 import qualified Data.Map.Strict as Map
-import Data.Word (Word64)
+import Data.Word (Word32, Word64)
 import ExchangeAlgebra.Accounting.Account (AccountTitles(..))
 import ExchangeAlgebra.Accounting.Closing (closingEntries)
 import ExchangeAlgebra.Accounting.Exchange (ExBaseClass(..))
@@ -70,6 +70,9 @@ import ExchangeAlgebra.Algebra
     , (.@)
     )
 import qualified ExchangeAlgebra.Algebra as EA
+#ifdef EA_COUNT_BAR_WORK
+import ExchangeAlgebra.Algebra.Core.Columnar (readBarWork)
+#endif
 #ifdef EA_COUNT_MATERIALIZE
 import ExchangeAlgebra.Algebra.Core.Representation (readMaterializeCount)
 #endif
@@ -89,7 +92,7 @@ import GHC.Generics (Generic)
 import GHC.IO (IO(..))
 import GHC.Stats
     ( GCDetails(gcdetails_live_bytes)
-    , RTSStats(gc, max_live_bytes)
+    , RTSStats(gc, gc_elapsed_ns, gcs, major_gcs, max_live_bytes)
     , getRTSStats
     , getRTSStatsEnabled
     )
@@ -456,6 +459,24 @@ constructCarry options ledger = do
     evaluate (forceAlg carried)
     pure carried
 
+-- | Demand each intermediate to WHNF. The closing check only demands the
+-- Either constructor, so the addition may demand the entries inside Right.
+constructSplitCarry :: Options -> Ledger -> IO (Alg, [(String, Operation)])
+constructSplitCarry options ledger = do
+    (algebra, conversion) <- measure $ evaluate (EJ.toAlg ledger)
+    (outcome, checking) <- measure $ evaluate (closingEntries (closingInput options algebra))
+    entries <- checked outcome
+    (joined, addition) <- measure $ evaluate (algebra .+ entries)
+    (carried, netting) <- measure $ evaluate (EA.bar (closingInput options joined))
+    ((), forcing) <- measure $ evaluate (forceAlg carried)
+    pure (carried,
+        [ ("closing_to_alg", conversion)
+        , ("closing_entries", checking)
+        , ("closing_plus", addition)
+        , ("closing_bar", netting)
+        , ("closing_force", forcing)
+        ])
+
 openingNormAt :: Inputs -> Term -> Alg -> Double
 openingNormAt inputs term opening
     | term == 1 = 2100 * fromIntegral (length (companies inputs))
@@ -514,13 +535,13 @@ runTerm options inputs rules term opening = do
 -- | Print one term's measurements in execution order.
 printTerm :: Term -> Sample -> IO ()
 printTerm term sample = do
-    forM_ (operations sample) printOperation
+    forM_ (operations sample) (printOperation term)
     printf "term %d ledger_live_bytes %d\n" term (liveBytes sample)
     printf "term %d postings %d\n" term (postingCount sample)
-  where
-    printOperation :: (String, Operation) -> IO ()
-    printOperation (label, Operation elapsed allocated) =
-        printf "term %d %s %d %d\n" term label elapsed allocated
+
+printOperation :: Term -> (String, Operation) -> IO ()
+printOperation term (label, Operation elapsed allocated) =
+    printf "term %d %s %d %d\n" term label elapsed allocated
 
 -- | The middle value in three samples.
 medianOfThree :: Ord a => a -> a -> a -> a
@@ -562,7 +583,8 @@ parseArguments arguments = case counts of
 
     usage :: String
     usage = "Usage: sparse-trade-model <company-count> [--bulk-query] [--shared-columns] [--map-closing]"
-         ++ " [--digest|--digest-both|--observe|--residency|--peak|--materialize-counts]"
+         ++ " [--digest|--digest-both|--observe|--residency|--peak|--closing-split"
+         ++ "|--materialize-counts|--bar-work]"
          ++ " [+RTS -N1 -T] (at least 11 companies)"
 
 -- | List the enabled flags in a fixed order for the measurement header.
@@ -649,7 +671,7 @@ runCombinedDigest arguments = do
 
 -- * Heap and materialization diagnostics
 
-data Diagnostic = Residency | Peak | Materialization
+data Diagnostic = Residency | Peak | Materialization | BarWork
     deriving Eq
 
 type Checkpoint = Term -> String -> IO ()
@@ -672,6 +694,24 @@ diagnosticCheckpoint Materialization = do
 #else
 diagnosticCheckpoint Materialization =
     die "Compile boxed-counts or unboxed-counts to use --materialize-counts"
+#endif
+#ifdef EA_COUNT_BAR_WORK
+diagnosticCheckpoint BarWork = do
+    querySnapshot <- newIORef []
+    pure $ \term stage -> case stage of
+        "query" -> readBarWork >>= writeIORef querySnapshot
+        "closing" -> do
+            current <- readBarWork
+            before <- readIORef querySnapshot
+            case zipWith (-) current before of
+                [lookupHash, relocateHash, packedBase, add, negate, merge] ->
+                    printf "term %d bar_work %d %d %d %d %d %d\n"
+                        term lookupHash relocateHash packedBase add negate merge
+                _ -> die "Expected six bar work counters"
+        _ -> pure ()
+#else
+diagnosticCheckpoint BarWork =
+    die "Compile with EA_COUNT_BAR_WORK to use --bar-work"
 #endif
 
 -- | Retain the same journal, transfer, and query views across the three
@@ -746,6 +786,68 @@ runDiagnostic diagnostic arguments = do
     printf "validated sparse-trade-model N=%d E=%d T=4 options=%s\n"
         count (Network.edgeCount (network inputs)) (optionLabel options)
 
+data StageGC = StageGC !Word32 !Word32 !Int64
+
+measureStageGC :: IO a -> IO (a, StageGC)
+measureStageGC action = do
+    before <- getRTSStats
+    result <- action
+    after <- getRTSStats
+    let !delta = StageGC (gcs after - gcs before)
+                        (major_gcs after - major_gcs before)
+                        (gc_elapsed_ns after - gc_elapsed_ns before)
+    pure (result, delta)
+
+data ClosingSplitSample = ClosingSplitSample ![(String, StageGC)] ![(String, Operation)]
+
+runClosingSplitTerm :: Options -> Inputs -> TransferTable HatBase2 -> Term -> Alg
+                    -> IO (Alg, ClosingSplitSample)
+runClosingSplitTerm options inputs rules term opening = do
+    (ledger, buildGC) <- keepingAlive (inputs, opening) $ do
+        -- Match the timed run's two collections and its retention of the
+        -- opening and new ledger. The build interval excludes both collections.
+        performMajorGC
+        (built, collections) <- measureStageGC (constructLedger options inputs term opening)
+        keepingAlive built performMajorGC
+        pure (built, collections)
+    (observedNorm, normGC) <- measureStageGC $ evaluate $ unwrap $ EA.norm ledger
+    (transfer, transferGC) <- measureStageGC (constructTransfer rules ledger)
+    (balances, queryGC) <- measureStageGC $ evaluate $ force $
+        queryBalances options (companies inputs) ledger transfer
+    ((carry, intervals), closingGC) <- measureStageGC (constructSplitCarry options ledger)
+
+    validate inputs term (openingNormAt inputs term opening) observedNorm balances
+    pure (carry, ClosingSplitSample
+        [ ("build", buildGC)
+        , ("norm", normGC)
+        , ("transfer", transferGC)
+        , ("query", queryGC)
+        , ("closing", closingGC)
+        ] intervals)
+
+-- | Collect the five GC deltas and closing intervals per term, then print
+-- after all four terms validate, outside the measured stages.
+runClosingSplit :: [String] -> IO ()
+runClosingSplit arguments = do
+    (count, options) <- either die pure (parseArguments arguments)
+    statsEnabled <- getRTSStatsEnabled
+    unless statsEnabled (die "Enable RTS statistics with +RTS -N1 -T")
+    inputs <- prepareInputs count
+    rules <- checked grossProfitRules
+    let opening = initialOpening (companies inputs)
+        measuredTerm = runClosingSplitTerm options inputs rules
+    evaluate (forceAlg opening)
+    (carry1, first)  <- measuredTerm 1 opening
+    (carry2, second) <- measuredTerm 2 carry1
+    (carry3, third)  <- measuredTerm 3 carry2
+    (_, fourth)     <- measuredTerm 4 carry3
+    printf "validated sparse-trade-model N=%d E=%d T=4 options=%s\n"
+        count (Network.edgeCount (network inputs)) (optionLabel options)
+    forM_ (zip [1..] [first, second, third, fourth]) $ \(term, ClosingSplitSample collections intervals) -> do
+        forM_ collections $ \(label, StageGC total major elapsed) ->
+            printf "term %d gc_%s %d %d %d\n" term label total major elapsed
+        forM_ intervals (printOperation term)
+
 -- | Run the original timed benchmark unless an inspection mode is selected.
 main :: IO ()
 main = do
@@ -757,12 +859,16 @@ main = do
         (["--observe"], rest)     -> runInspection Observations rest
         (["--residency"], rest)   -> runDiagnostic Residency rest
         (["--peak"], rest)        -> runDiagnostic Peak rest
+        (["--closing-split"], rest) -> runClosingSplit rest
         (["--materialize-counts"], rest) -> runDiagnostic Materialization rest
+        (["--bar-work"], rest)    -> runDiagnostic BarWork rest
         _                         -> die "Choose at most one inspection flag"
   where
     specialModes :: [String]
     specialModes =
-        ["--digest", "--digest-both", "--observe", "--residency", "--peak", "--materialize-counts"]
+        [ "--digest", "--digest-both", "--observe", "--residency", "--peak", "--closing-split"
+        , "--materialize-counts", "--bar-work"
+        ]
 
 -- | Run four validated terms for a network of at least eleven companies.
 -- Print measurements only after every term passes validation.

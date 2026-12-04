@@ -5,6 +5,7 @@
 {-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeApplications #-}
+{-# LANGUAGE UnboxedTuples #-}
 {-# LANGUAGE TypeOperators #-}
 
 -- | Column storage for checked, nonempty rows of terms.
@@ -19,7 +20,12 @@ module ExchangeAlgebra.Algebra.Core.Columnar
     , foldBatchEntries
     , foldPreparedGroups
     , GroupMode(..)
-    , foldPreparedGroupsST
+#ifdef EA_COUNT_BAR_WORK
+    , BarWork(..), countBar, readBarWork
+#endif
+    , foldBarBatch
+    , residualPositionShapes
+    , largestPosition
     , supplementaryQuery
     , hasSupplementaryCoordinates
     , foldExact
@@ -37,6 +43,10 @@ module ExchangeAlgebra.Algebra.Core.Columnar
     , batchSize
     ) where
 
+#ifdef EA_COUNT_BAR_WORK
+import qualified Data.IORef as IO
+import System.IO.Unsafe (unsafePerformIO)
+#endif
 import Control.Monad.ST (ST, runST)
 import Data.Text (Text)
 import GHC.Float (castDoubleToWord64)
@@ -62,7 +72,27 @@ import GHC.Exts (isTrue#, reallyUnsafePtrEquality#)
 import ExchangeAlgebra.Algebra.Base.Representation (Hat(..))
 import ExchangeAlgebra.Algebra.Element.Representation
     ( CountUnit, Element(..), ElementKey(..), HasElementKeys(..), matchesQuery )
+import ExchangeAlgebra.Algebra.Value.Accum (twoSum)
 import ExchangeAlgebra.Algebra.Value.Class (HatVal(..), ValueStorage(..))
+
+#ifdef EA_COUNT_BAR_WORK
+-- Counts evaluated operations only in a diagnostic executable.
+data BarWork = LookupHash | RelocateHash | PackedBase | Add | Negate | Merge
+    deriving (Enum, Bounded)
+
+{-# NOINLINE barCounters #-}
+barCounters :: V.Vector (IO.IORef Int)
+barCounters = unsafePerformIO (V.replicateM (fromEnum (maxBound :: BarWork) + 1) (IO.newIORef 0))
+
+{-# NOINLINE countBar #-}
+countBar :: BarWork -> a -> a
+countBar work result = unsafePerformIO $ do
+    IO.atomicModifyIORef' (barCounters V.! fromEnum work) (\n -> (n + 1, ()))
+    pure result
+
+readBarWork :: IO [Int]
+readBarWork = mapM IO.readIORef (V.toList barCounters)
+#endif
 
 -- | A term whose value and hat base have passed the singleton check.
 data Term v b = Term !v !b
@@ -308,9 +338,46 @@ foldPreparedGroups :: Element bp => GroupMode -> Maybe [bp] -> (Hat -> bp -> May
 foldPreparedGroups mode patterns prepare add zero emit start batch = runST $
     foldPreparedGroupsST mode patterns prepare add zero (\z h k s -> pure $! emit z h k s) start batch
 
--- | Closing can skip a position with no eligible bases. A global residual
--- table can instead accept individual contributions for compound keys.
-data GroupMode = LocalGroups | ClosingGroups | ResidualGroups deriving Eq
+-- | Closing can skip a position with no eligible bases.
+data GroupMode = LocalGroups | ClosingGroups deriving Eq
+
+-- The product is bounded by the number of rows, including while multiplying.
+-- Mixed-radix offsets identify actual tuples even when dictionaries overlap.
+denseProduct :: Int -> [Codes] -> Maybe (Int, Int -> Int)
+denseProduct n cs@(Codes w x : Codes u y : more)
+    | w > 0, u > 0, w <= n `quot` u = extend (w*u) more
+  where
+    extend width [] = Just (width, case more of
+        [] -> \i -> digit x i * u + digit y i
+        _  -> \i -> foldl' (\j (Codes size ds) -> j * size + digit ds i) 0 cs)
+    extend width (Codes size _:rest)
+        | size > 0, width <= n `quot` size = extend (width * size) rest
+        | otherwise = Nothing
+denseProduct _ _ = Nothing
+
+independentCodes :: [Codes] -> [Codes]
+independentCodes = foldr keep []
+  where
+    keep code rest | any (sameObject code) rest = rest
+                   | otherwise = code : rest
+
+-- | Row count, distinct dictionary widths and compound-array selection.
+residualPositionShapes :: Batch v bp -> [(Int, [Int], Bool)]
+residualPositionShapes (Batch _ _ tables) =
+    [ (n, [w | Codes w _ <- cs], maybe False (const True) (denseProduct n cs))
+    | Shaped _ n positions <- V.toList tables, Position _ _ axes _ <- V.toList positions
+    , let cs = independentCodes (axisDigits axes) ]
+
+-- | Upper bound on distinct tuples in the largest shaped position.
+largestPosition :: Batch v bp -> Int
+largestPosition (Batch _ _ tables) = V.foldl' table 0 tables
+  where
+    table z (Shaped _ n ps) = V.foldl' (position n) z ps
+    table z _ = z
+    position n z (Position _ _ axes _) = max z $ case independentCodes (axisDigits axes) of
+        [] -> 1
+        [Codes w _] -> min n w
+        cs -> maybe n fst (denseProduct n cs)
 
 -- | Consume completed groups in order, sharing the caller's mutable state.
 {-# INLINE foldPreparedGroupsST #-}
@@ -330,8 +397,6 @@ foldPreparedGroupsST mode patterns prepare add zero emit start (Batch _ _ tables
         | Just [] <- viable = pure a
         | mode == ClosingGroups, first : rest <- columns
         , any (not . shares first) rest, all dictionaryCodes columns, excluded 0 = pure a
-        | mode == ResidualGroups, first : others <- columns
-        , any (not . shares first) others = stream 0 a
         | otherwise = case digits of
             [] -> fixed 0
               where
@@ -389,12 +454,6 @@ foldPreparedGroupsST mode patterns prepare add zero emit start (Batch _ _ tables
             | keep i, Just _ <- prepare side (base i) = False
             | otherwise = excluded (i+1)
         shares x y = isTrue# (reallyUnsafePtrEquality# x y)
-        stream !i !z
-            | i == n = pure z
-            | keep i = case target i of
-                Just key -> emit z side key (add zero (at i)) >>= stream (i+1)
-                Nothing -> stream (i+1) z
-            | otherwise = stream (i+1) z
         viable = Prelude.filter (compatible axes) <$> patterns
         digits
             | all (\(Codes width _) -> dense width) columns = foldr distinct [] columns
@@ -432,6 +491,106 @@ foldPreparedGroupsST mode patterns prepare add zero emit start (Batch _ _ tables
         update i Nothing = let !s = add zero (at i) in Just (i, s)
         update i (Just (first,s)) = let !next = add s (at i) in Just (first,next)
         finish z first s = maybe (pure z) (\key -> emit z side key s) (target first)
+
+-- | Fold one batch into the residual table. Indexed positions reconstruct a
+-- key once per occupied bucket. Sparse compound tuples go straight to the
+-- caller, which can add a term to the existing state without a singleton sum.
+{-# INLINE foldBarBatch #-}
+foldBarBatch :: HatVal v => (v -> Accum v -> Accum v) -> Accum v -> (Hat -> bp -> Accum v -> ST t ())
+             -> (Hat -> bp -> v -> ST t ()) -> Batch v bp -> ST t ()
+foldBarBatch add zero group single (Batch _ _ tables) = V.mapM_ table tables
+  where
+    table Unused = pure ()
+    table (Shaped _ n ps) = V.mapM_ (position n) ps
+    table (Generic _ _ hatBit hats basis axes at) = do
+        let side h = collect h (U.length hats) basis axes at (hasSide hats hatBit h)
+        side Hat
+        side Not
+    position n (Position h basis axes at) = collect h n basis axes at (const True)
+    collect side n basis axes at keep = case independentCodes (axisDigits axes) of
+        [] -> fixed 0
+        [Codes width ds] | toInteger width <= max 1024 (4 * toInteger n) ->
+            indexed width (digit ds)
+        cs -> case denseProduct n cs of
+            Just (width, index) -> indexed width index
+            Nothing -> stream 0
+      where
+#ifdef EA_COUNT_BAR_WORK
+        key i = countBar PackedBase (basis i)
+#else
+        key = basis
+#endif
+        fixed i
+            | i == n = pure ()
+            | keep i = group side (key i) (rangeFold step zero n)
+            | otherwise = fixed (i+1)
+        step s i | keep i = add (at i) s
+                 | otherwise = s
+        stream i
+            | i == n = pure ()
+            | otherwise = do
+                when (keep i) (single side (key i) (at i))
+                stream (i+1)
+        {-# INLINE indexed #-}
+        indexed width index = case valueStorage of
+            Boxed -> do
+                amounts <- MV.new width
+                buckets width index (\k v -> MV.write amounts k (add v zero))
+                    (\k v -> MV.modify amounts (add v) k) (MV.read amounts)
+            AsDouble to from -> do
+                highs <- UM.new width
+                lows <- UM.new width
+                spills <- MV.replicate width Nothing
+                -- The two unboxed components sum exactly. On overflow or a
+                -- third component, replay the intact pair and the new value
+                -- through the ordinary accumulator, then keep that slot there.
+                let state hi lo = let s = add (from hi) zero
+                                  in if lo == 0 then s else add (from lo) s
+                    first k v = do
+                        UM.write highs k (to v)
+                        UM.write lows k (0 :: Double)
+                    more k v = do
+                        saved <- MV.read spills k
+                        case saved of
+                            Just s -> MV.write spills k $! Just $! add v s
+                            Nothing -> do
+                                hi <- UM.read highs k
+                                lo <- UM.read lows k
+                                let spill = MV.write spills k $! Just $! add v (state hi lo)
+                                case twoSum hi (to v) of
+                                    (# h, e #)
+                                        | isInfinite h || isNaN h -> spill
+                                        | otherwise -> case twoSum lo e of
+                                            (# l, r #)
+                                                | r == 0 && not (isInfinite l) ->
+                                                    UM.write highs k h >> UM.write lows k l
+                                                | otherwise -> spill
+                    final k = do
+                        saved <- MV.read spills k
+                        case saved of
+                            Just s -> pure s
+                            Nothing -> state <$> UM.read highs k <*> UM.read lows k
+                buckets width index first more final
+        {-# INLINE buckets #-}
+        buckets width index first more final = do
+            rows <- UM.replicate width (-1 :: Int)
+            let gather i
+                    | i == n = pure ()
+                    | otherwise = do
+                        when (keep i) $ do
+                            let slot = index i
+                            original <- UM.read rows slot
+                            if original < 0 then UM.write rows slot i >> first slot (at i)
+                                            else more slot (at i)
+                        gather (i+1)
+                flush slot
+                    | slot == width = pure ()
+                    | otherwise = do
+                        original <- UM.read rows slot
+                        when (original >= 0) $ final slot >>= group side (key original)
+                        flush (slot+1)
+            gather 0
+            flush 0
 
 -- | Fold both sides of one complete key with the batch's existing row index.
 -- Each candidate still has to match the whole key when other columns vary.

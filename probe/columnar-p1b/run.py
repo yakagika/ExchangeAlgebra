@@ -67,6 +67,14 @@ CASES = {
     "model-shared-peak": Case("Model", ("10000", "--peak", "--shared-columns"), 1, 30),
     "model-bulk-shared-peak": Case("Model", ("10000", "--peak", "--bulk-query", "--shared-columns"),
                                    1, 30),
+    "model-closing-split": Case("Model", ("10000", "--closing-split"), 1, 30),
+    "model-closing-split-256m": Case("Model", ("10000", "--closing-split"), 1, 30,
+                                    rts=("-A256m",)),
+    "model-bulk-shared-closing-split": Case(
+        "Model", ("10000", "--closing-split", "--bulk-query", "--shared-columns"), 1, 30),
+    "model-bulk-shared-closing-split-256m": Case(
+        "Model", ("10000", "--closing-split", "--bulk-query", "--shared-columns"), 1, 30,
+        rts=("-A256m",)),
     "fixed-price": Case("FixedPriceIO", ("--time",), 2, 5),
     "fixed-price-digest": Case("FixedPriceIO", ("--digest",), 1, 5),
     **{

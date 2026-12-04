@@ -31,6 +31,7 @@ module ExchangeAlgebra.Algebra.Value.Accum
       FloatingState
       -- * Operations (one per accumulator method)
     , emptyFloating
+    , twoSum
     , addFloating
     , mergeFloating
     , negateFloating

@@ -35,8 +35,8 @@ case "$variant" in
         ;;
     boxed) defines=(-DCOLUMNAR) ;;
     unboxed) defines=(-DCOLUMNAR -DEA_UNBOXED_COLUMNS) ;;
-    boxed-counts) defines=(-DCOLUMNAR -DEA_COUNT_MATERIALIZE) ;;
-    unboxed-counts) defines=(-DCOLUMNAR -DEA_UNBOXED_COLUMNS -DEA_COUNT_MATERIALIZE) ;;
+    boxed-counts) defines=(-DCOLUMNAR -DEA_COUNT_MATERIALIZE -DEA_COUNT_BAR_WORK) ;;
+    unboxed-counts) defines=(-DCOLUMNAR -DEA_UNBOXED_COLUMNS -DEA_COUNT_MATERIALIZE -DEA_COUNT_BAR_WORK) ;;
     *) printf '%s\n' "Unknown variant: $variant" >&2; exit 2 ;;
 esac
 
