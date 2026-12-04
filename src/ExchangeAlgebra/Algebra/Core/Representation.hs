@@ -125,7 +125,7 @@ import Control.Monad.ST (runST)
 import Data.STRef (newSTRef, readSTRef, writeSTRef)
 import qualified Data.Vector.Mutable as MV
 import qualified Data.Vector.Strict as V
-import qualified Data.List as L (foldl', sort, sortOn, any)
+import qualified Data.List as L (foldl', sort, sortOn, any, filter)
 import Prelude hiding (map, head, filter, tail, traverse, mapM)
 import Data.Hashable (Hashable, hash)
 import qualified Data.HashMap.Strict as Map
@@ -738,11 +738,17 @@ sidePair _ = NotOne
 restoreParts :: HatBaseClass b
              => (Map.HashMap (BasePart b) (Pair v) -> Map.HashMap (BasePart b) p)
              -> (p -> p -> p) -> (Hat -> v -> p) -> Part v b -> Map.HashMap (BasePart b) p
-restoreParts fromPairs append make = restore
+restoreParts fromPairs append make = restorePartsWith (restoreBatch append make) fromPairs append make
+
+restorePartsWith :: HatBaseClass b
+                 => (C.Batch v (BasePart b) -> Map.HashMap (BasePart b) p)
+                 -> (Map.HashMap (BasePart b) (Pair v) -> Map.HashMap (BasePart b) p)
+                 -> (p -> p -> p) -> (Hat -> v -> p) -> Part v b -> Map.HashMap (BasePart b) p
+restorePartsWith packed fromPairs append make = restore
   where
     restore (Loose (IndexedPairs m _)) = fromPairs m
     restore (Short origin terms) = shortMapWith append make origin terms
-    restore (Packed batch) = C.foldRows addRow Map.empty batch
+    restore (Packed batch) = packed batch
     restore (Joined left right) = Map.unionWith append (restore left) (restore right)
     restore (Updated parent (IndexedPairs before _) (IndexedPairs after _) keys) =
         let prefix = fromPairs before
@@ -751,9 +757,26 @@ restoreParts fromPairs append make = restore
                 let withPrefix = maybe m (\p -> Map.insertWith append key p m) (Map.lookup key prefix)
                 in maybe withPrefix (\p -> Map.insertWith (flip append) key p withPrefix) (Map.lookup key suffix)
         in Foldable.foldl' update (restore parent) keys
+
+restoreBatch :: (Hashable bp, Eq bp) => (p -> p -> p) -> (Hat -> v -> p)
+             -> C.Batch v bp -> Map.HashMap bp p
+restoreBatch append make = C.foldRows addRow Map.empty
+  where
     addRow m (Just C.Leaf) _ term = case term 0 of
         (h, bp, v) -> Map.insertWith (flip append) bp (make h v) m
     addRow m origin width term = Map.unionWith append m (rowMapWith append make origin width term)
+
+-- A one-position dictionary has one observable representative per group.
+-- Reordering distinct hashes preserves native traversal. A hash collision
+-- still needs the original insertion order within its collision bucket.
+summarizeBatch :: HasElementKeys bp => (s -> v -> s) -> s -> (Hat -> s -> p)
+               -> (p -> p -> p) -> C.Batch v bp -> Map.HashMap bp p
+summarizeBatch add zero finish combine batch
+    | C.canonicalPosition batch && not (hasHashCollision groups) = groups
+    | otherwise = restoreBatch combine (\side v -> finish side (add zero v)) batch
+  where
+    ~groups = C.foldPreparedGroups Nothing (\_ bp -> Just bp) add zero
+        (\m side bp s -> Map.insert bp (finish side s) m) Map.empty batch
 
 shortMapWith :: HatBaseClass b => (p -> p -> p) -> (Hat -> v -> p)
              -> C.Association -> V.Vector (C.Term v b) -> Map.HashMap (BasePart b) p
@@ -2102,22 +2125,14 @@ foldSourceKeys add = visit
         Foldable.foldl' add (keysOf (visit (keysOf z before) parent) after) keys
     keysOf z (IndexedPairs m _) = Map.foldlWithKey' (\a bp _ -> add a bp) z m
 
--- | Resolve ambiguous source representatives before calling the supplied function.
--- It can distinguish labels that base equality ignores, or be undefined on a
--- discarded label. Keep an unambiguous sibling packed when these labels meet
--- only within a child. A loose map has already selected its representatives.
-canonicalParts :: forall v b. (HatVal v, HatBaseClass b) => Part v b -> Part v b
-canonicalParts p@(Loose _) = p
-canonicalParts p@(Packed batch) | C.canonicalPosition batch = p
-canonicalParts p = verify prepared
+-- | A leaf with observably different representatives needs the native
+-- representative before an arbitrary function can inspect its payload.
+canonicalLeaf :: forall v b. (HatVal v, HatBaseClass b) => Part v b -> Part v b
+canonicalLeaf p@(Packed batch) | C.canonicalPosition batch = p
+canonicalLeaf p
+    | Maybe.isJust (foldSourceKeys remember (Just M.empty) p) = p
+    | otherwise = Loose (indexed (_realg (materialize (Blocks p))))
   where
-    prepared = case p of
-        Joined l r -> Joined (canonicalParts l) (canonicalParts r)
-        Updated parent before after keys -> Updated (canonicalParts parent) before after keys
-        other -> other
-    verify part
-        | Maybe.isJust (foldSourceKeys remember (Just M.empty) part) = part
-        | otherwise = Loose (indexed (_realg (materialize (Blocks part))))
     remember Nothing _ = Nothing
     remember (Just seen) bp = case M.lookup bp seen of
         Nothing -> Just (M.insert bp bp seen)
@@ -2133,21 +2148,18 @@ keyImages f = foldSourceKeys add M.empty
     agree a b | a == b = a
               | otherwise = Nothing
 
--- | Subtrees may be mapped independently when every common target has the
--- same unique source on both sides. Other collisions stay inside one child.
-compatibleImages :: (Eq bp, Ord out)
-                 => M.Map out (Maybe bp) -> M.Map out (Maybe bp) -> Bool
-compatibleImages a b = and (M.intersectionWith agree a b)
-  where
-    agree x y = Maybe.isJust x && x == y
-
 remapParts :: forall v b c. (HatVal v, HatBaseClass b, HatBaseClass c)
            => (BasePart b -> BasePart c) -> Part v b -> Alg v c
-remapParts f parts = case go (canonicalParts parts) of
+remapParts f parts = case result of
     Short tree terms -> Small tree terms
     Loose (IndexedPairs m _) -> mkAlgFromMap m
     mappedPart -> Blocks mappedPart
   where
+    result = case parts of
+        Joined{} -> remapJoined f parts
+        Updated{} -> remapJoined f parts
+        Loose{} -> go parts
+        _ -> go (canonicalLeaf parts)
     go source@(Packed batch) = case C.mapBatchBases f batch of
         Just (out, certified) | certified || all Maybe.isJust (keyImages f source) -> Packed out
         _ -> fallback source
@@ -2155,20 +2167,70 @@ remapParts f parts = case go (canonicalParts parts) of
         | all Maybe.isJust (keyImages f source) = Short tree (V.map (relabelTerm f) terms)
         | otherwise = fallback source
     go (Loose pairs) = Loose (mapped pairs)
-    go source@(Joined left right)
-        | compatibleImages (keyImages f left) (keyImages f right) = Joined (go left) (go right)
-        | otherwise = fallback source
-    go source@(Updated parent before after keys)
-        | all Maybe.isJust edges && compatibleImages edges (keyImages f parent) =
-            Updated (go parent) (mapped before) (mapped after) (fmap f keys)
-        | otherwise = fallback source
-      where
-        edges = keyImages f (Joined (Loose before) (Loose after) :: Part v b)
+    go tree = remapJoined f tree
 
     mapped (IndexedPairs m _) = indexed (relabelMap f m)
     -- materialize on Blocks always yields a Liner. Keep even legacy empty or
     -- singleton pairs intact until the enclosing expression has been combined.
     fallback part = Loose (indexed (relabelMap f (_realg (materialize (Blocks part)))))
+
+-- | Choose the representatives of all source keys before applying f. For
+-- non-injective images, the first and last leaf containing each collision
+-- identify the smallest subtree that must replay the old append order.
+remapJoined :: forall v b c. (HatVal v, HatBaseClass b, HatBaseClass c)
+            => (BasePart b -> BasePart c) -> Part v b -> Part v c
+remapJoined f root
+    | Map.size images == Map.size owners = injective root
+    | otherwise = apply 0 root (Map.elems ranges)
+  where
+    representatives = restorePartsWith packedKeys (Map.map (const ())) const (\_ _ -> ()) root
+    packedKeys = summarizeBatch (\() _ -> ()) () (\_ () -> ()) const
+    images = Map.mapWithKey (\bp _ -> f bp) representatives
+    imageOf bp = images Map.! bp
+    owners = Map.foldlWithKey' (\m _ target -> Map.insertWith (\_ _ -> True) target False m)
+                Map.empty images
+
+    ~(_,ranges) = locate 0 Map.empty root
+    locate i acc (Joined l r) =
+        let (next,left) = locate i acc l in locate next left r
+    locate i acc (Updated parent before after keys) =
+        let addEdge = Map.foldlWithKey' (\m bp _ -> record i m bp)
+            IndexedPairs pre _ = before
+            IndexedPairs post _ = after
+            edges = Foldable.foldl' (record i) (addEdge (addEdge acc pre) post) keys
+        in locate (i+1) edges parent
+    locate i acc leaf = (i+1, foldSourceKeys (record i) acc leaf)
+    record i m bp
+        | Map.lookup target owners == Just True =
+            Map.insertWith (\(_,end) (start,_) -> (start,end)) target (i,i) m
+        | otherwise = m
+      where target = imageOf bp
+
+    leaves :: Part v b -> Int
+    leaves (Joined l r) = leaves l + leaves r
+    leaves (Updated parent _ _ _) = 1 + leaves parent
+    leaves _ = 1
+    apply _ part [] = injective part
+    apply i part@(Joined l r) conflicts
+        | any (\(lo,hi) -> lo < mid && mid <= hi) conflicts = fallback part
+        | otherwise = Joined (apply i l (L.filter ((<mid) . snd) conflicts))
+                             (apply mid r (L.filter ((>=mid) . fst) conflicts))
+      where mid = i + leaves l
+    apply i part@(Updated parent before after keys) conflicts
+        | any ((== i) . fst) conflicts = fallback part
+        | otherwise = Updated (apply (i+1) parent conflicts) (mapped before) (mapped after) (fmap imageOf keys)
+    apply _ part _ = fallback part
+
+    injective part@(Packed batch) = case C.mapBatchBases imageOf batch of
+        Just (out, _) -> Packed out
+        Nothing -> fallback part
+    injective (Short tree terms) = Short tree (V.map (relabelTerm imageOf) terms)
+    injective (Loose pairs) = Loose (mapped pairs)
+    injective (Joined l r) = Joined (injective l) (injective r)
+    injective (Updated parent pre post keys) =
+        Updated (injective parent) (mapped pre) (mapped post) (fmap imageOf keys)
+    mapped (IndexedPairs m _) = indexed (relabelMap imageOf m)
+    fallback part = Loose (indexed (relabelMap imageOf (_realg (materialize (Blocks part)))))
 
 ------------------------------------------------------------
 -- | Free extension: substitute every scalar entry @v :\@ b@ by the algebra
@@ -2644,6 +2706,41 @@ balanceBy plusBases minusBases alg =
     roundAccum (mergeAccum (projectedNetState plusBases alg)
         (negateAccum (projectedNetState minusBases alg)))
 
+-- Keep the native full-base representatives and hash traversal order before
+-- projecting an arbitrary key. Both can be observed by a label-sensitive
+-- projection or by the representative of an ordered output bucket.
+foldBucketStates :: (HatVal v, HatBaseClass b)
+                 => (s -> BasePart b -> Accum v -> s) -> s -> Alg v b -> s
+foldBucketStates collect initial (Blocks parts) =
+    foldExactBuckets collect initial sums original
+  where
+    sums = restorePartsWith packed (Map.map netPairState) mergeAccum signedTerm parts
+    packed = summarizeBatch (flip addAccum) emptyAccum signSide mergeAccum
+    ~original = restoreParts id pairAppend sidePair parts
+foldBucketStates collect initial (Small origin terms) =
+    foldExactBuckets collect initial (shortMapWith mergeAccum signedTerm origin terms)
+        (shortMapWith pairAppend sidePair origin terms)
+foldBucketStates collect initial alg =
+    foldPairsWith Map.foldlWithKey' (\z bp pair -> collect z bp (netPairState pair)) initial alg
+
+-- Unchecked legacy pairs can contain distinct NaN payloads. IEEE addition
+-- can select a different payload on reassociation, so replay the original
+-- pair order only if the projection demands an unordered residual.
+foldExactBuckets :: (HatVal v, Eq bp, Hashable bp)
+                 => (a -> bp -> Accum v -> a) -> a -> Map.HashMap bp (Accum v)
+                 -> Map.HashMap bp (Pair v) -> a
+foldExactBuckets collect initial totals ~original = Map.foldlWithKey' visit initial totals
+  where
+    visit z bp state = collect z bp $
+        if signAccum state == Nothing then netPairState (original Map.! bp) else state
+
+signSide :: HatVal v => Hat -> Accum v -> Accum v
+signSide Hat = negateAccum
+signSide _ = id
+
+signedTerm :: HatVal v => Hat -> v -> Accum v
+signedTerm side v = signSide side (addAccum v emptyAccum)
+
 -- | Aggregate the net balance of an 'Alg' by a key, in a single pass.
 --
 -- @balanceMapBy keyOf@ is the bucketed form of 'balanceBy': for every entry it
@@ -2680,11 +2777,11 @@ balanceBy plusBases minusBases alg =
 {-# SPECIALIZE balanceMapBy :: (HatBaseClass b, Ord k) => (BasePart b -> Maybe k) -> Alg MoneyDecimal b -> M.Map k MoneyDecimal #-}
 balanceMapBy :: (HatVal v, HatBaseClass b, Ord k)
              => (BasePart b -> Maybe k) -> Alg v b -> M.Map k v
-balanceMapBy keyOf = M.map roundAccum . foldPairsWith Map.foldlWithKey' collect M.empty
+balanceMapBy keyOf = M.map roundAccum . foldBucketStates collect M.empty
   where
-    collect totals basePart pair = case keyOf basePart of
+    collect totals basePart state = case keyOf basePart of
         Nothing -> totals
-        Just key -> M.insertWith mergeAccum key (netPairState pair) totals
+        Just key -> M.insertWith mergeAccum key state totals
 
 -- | Aggregate the per-base /netted/ balance of an 'Alg' by a key, keeping the
 -- winning side, in a single pass.
@@ -2739,13 +2836,11 @@ balanceMapBy keyOf = M.map roundAccum . foldPairsWith Map.foldlWithKey' collect 
 {-# SPECIALIZE netPairMapBy :: (HatBaseClass b, Ord k) => (BasePart b -> Maybe k) -> Alg MoneyDecimal b -> M.Map k (MoneyDecimal, MoneyDecimal) #-}
 netPairMapBy :: (HatVal v, HatBaseClass b, Ord k)
              => (BasePart b -> Maybe k) -> Alg v b -> M.Map k (v, v)
-netPairMapBy keyOf = M.map finish . foldPairsWith Map.foldlWithKey' collect M.empty
+netPairMapBy keyOf = M.map finish . foldBucketStates collect M.empty
   where
-    collect totals basePart pair = case keyOf basePart of
+    collect totals basePart state = case keyOf basePart of
         Nothing -> totals
-        Just key ->
-            let state = netPairState pair
-            in case signAccum state of
+        Just key -> case signAccum state of
                 Just EQ -> totals
                 Just GT -> M.insertWith combine key (state, emptyAccum) totals
                 Just LT -> M.insertWith combine key (emptyAccum, negateAccum state) totals

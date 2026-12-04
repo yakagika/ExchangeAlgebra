@@ -41,7 +41,7 @@ import ExchangeAlgebra.Algebra.Value (MoneyDecimal, moneyDecimalFromText)
 import qualified ExchangeAlgebra.Journal as EJ
 import ExchangeAlgebra.Journal.Core.Representation (columnarJournalCounts)
 import qualified ExchangeAlgebra.Journal.Core.Representation as JournalCore
-import GHC.Float (castDoubleToWord64)
+import GHC.Float (castDoubleToWord64, castWord64ToDouble)
 import GHC.Generics (Generic)
 import Support (assertEqual)
 import System.Exit (exitFailure)
@@ -423,6 +423,11 @@ checkDecimalColumns = do
         (encodings actual)
     check "decimal columns preserve each scale in Binary" (Binary.encode expected)
         (Binary.encode actual)
+    let cancelled = actual .+ (EA..^) actual
+    check "signed decimal bucket preserves the scale of a cancelled balance"
+        (Binary.encode (EA.balanceMapBy Just (Core.materialize cancelled)))
+        (Binary.encode (EA.balanceMapBy Just cancelled))
+    check "cancelled decimal bucket has no residual pair" Map.empty (EA.netPairMapBy Just cancelled)
     check "decimal scale round trip" (encodings expected) (encodings decoded)
 
 checkHatNot :: IO ()
@@ -1004,6 +1009,26 @@ checkPackedBaseTransforms = do
     checkTradeSharing "generic reuses the split company field twice" cash products True
     checkBaseObservations "generic repeated relabelling" probes
         (EA.mapBasePart (toProducts . toCash) (mapRows [wideRow])) products
+    let repeated = [1,2,1,2,3,3,1,2,3,4,4,4] :: [Int]
+        dictionaryRows = [[(fromIntegral n, Not :< (Sales,wildcard,k,Yen))]
+                         | (n,k) <- zip [1::Int ..] repeated]
+        dictionary = EA.sigma dictionaryRows makeRow :: TradeLedger
+        oldDictionary = mapRows dictionaryRows
+        mergeCompanies, changeFourth :: TradeBase -> TradeBase
+        mergeCompanies (_,_,k,_) = (Cash,wildcard,k `mod` 2,Yen)
+        changeFourth (_,_,k,_) = (Cash,wildcard,if k == 4 then 8 else k,Yen)
+        probes' = [(Cash,wildcard,k,Yen) | k <- [0,1,4,8]]
+    check "repeated company fixture has four codes and twelve entries" (4,12)
+        (length (List.nub repeated),length (foldPostings dictionary))
+    check "repeated company fixture uses the checked single-position dictionary" [True]
+        (map C.canonicalPosition (Core.columnarBatches dictionary))
+    checkTradeSharing "duplicated dictionary company" dictionary (EA.mapBasePart toProducts dictionary) True
+    checkTradeSharing "last distinct company changed" dictionary (EA.mapBasePart changeFourth dictionary) False
+    check "dictionary relabelling merges four companies into two" 2 (length (List.nub (map (`mod` 2) repeated)))
+    checkBaseTransform "repeated codes keep non-injective source order" probes'
+        (EA.mapBasePart mergeCompanies) oldDictionary dictionary
+    checkBaseTransform "last distinct code moves alone" probes'
+        (EA.mapBasePart changeFourth) oldDictionary dictionary
     checkTradeSharing "hat" purchases ((EA..^) purchases) True
     checkTradeSharing "toCash" purchases (EA.mapBasePart toCash purchases) True
     checkTradeSharing "toProducts with a duplicated company" sales
@@ -1120,7 +1145,11 @@ checkLabelDependentBaseTransform = do
     check "label-dependent map would produce two distinct integer coordinates" [1, 2] $
         sort (List.nub [company | (_, company) <- map relabel keys])
     check "label-dependent map fixture packs all three terms" (3, 3) (columnarCounts packed)
-    forM_ [("Small", row entries), ("Packed", packed)] $ \(name, input) -> do
+    let left = EA.sigma [[(5, Not :< red)],[(1, Not :< blue)]] row
+        right = EA.sigma [[(6, Hat :< blue)],[(9, Not :< blue)]] row
+        joined = left .+ right
+        updated = (1 .@ Hat :< red) .+ (joined .+ (1 .@ Not :< blue))
+    forM_ [("Small", row entries), ("Packed", packed), ("Joined", joined), ("Updated", updated)] $ \(name, input) -> do
         let reference = Core.materialize input
             old = EA.mapBasePart relabel reference :: Alg Double (HatBase (AccountTitles, Int))
             actual = EA.mapBasePart relabel input
@@ -1139,6 +1168,12 @@ checkLabelDependentBaseTransform = do
                         | otherwise = error "mapBasePart evaluated a discarded label"
                 checkBaseObservations ("label-dependent " ++ name ++ " discarded label is unused")
                     probes (EA.mapBasePart onlyChosen reference) (EA.mapBasePart onlyChosen input)
+                check ("label-dependent " ++ name ++ " signed bucket uses only the chosen label")
+                    (Binary.encode (EA.balanceMapBy (Just . onlyChosen) reference))
+                    (Binary.encode (EA.balanceMapBy (Just . onlyChosen) input))
+                check ("label-dependent " ++ name ++ " pair bucket uses only the chosen label")
+                    (Binary.encode (EA.netPairMapBy (Just . onlyChosen) reference))
+                    (Binary.encode (EA.netPairMapBy (Just . onlyChosen) input))
             observedLabels -> fail (labelled
                 ("expected one materialized label in " ++ name ++ ", saw " ++ show observedLabels))
   where
@@ -1193,6 +1228,69 @@ checkDisjointBatchFallback = do
     reference = Core.sigmaMap collapsing (uncurry (.@)) .+ Core.sigmaMap sibling (uncurry (.@))
     actual = EA.mapBasePart relabel joined :: TradeLedger
 
+checkBucketReadouts :: IO ()
+checkBucketReadouts = do
+    let t = 2^(53 :: Int) :: Double
+        basis k = (Cash, 1, k, Yen) :: TradeBase
+        entry side k v = v .@ (side :< basis k)
+        batch = flip EA.sigma (\(side,k,v) -> entry side k v)
+        left = batch [(Not,1,t), (Not,1,1), (Not,3,6), (Not,4,9)]
+        right = batch [(Hat,2,t), (Hat,3,6), (Hat,4,7), (Hat,4,2)]
+        joined = left .+ right :: TradeLedger
+        updated = joined .+ entry Hat 1 1
+        bucket (_,_,k,_) | k <= 2 = Just (0 :: Int)
+                         | k == 3 = Just 1
+                         | otherwise = Nothing
+        signed x = EA.balanceMapBy bucket x
+        pairs x = EA.netPairMapBy bucket x
+        bits = Map.map castDoubleToWord64
+        pairBits = Map.map (Bifunctor.bimap castDoubleToWord64 castDoubleToWord64)
+        postings = grouped (foldPostings joined)
+    check "bucket fixture joins two batches" [4,4] (map C.batchSize (Core.columnarBatches joined))
+    check "bucket edge adds one posting outside both batches" (8,9) (columnarCounts updated)
+    check "bucket fixture has repeated terms on one side" (Just [t,1]) (Map.lookup (Not :< basis 1) postings)
+    check "bucket fixture has both sides at the cancelled base" [Just [6],Just [6]]
+        [Map.lookup (side :< basis 3) postings | side <- [Hat,Not]]
+    check "bucket fixture contains an excluded base" (Nothing,Just [7,2])
+        (bucket (basis 4),Map.lookup (Hat :< basis 4) postings)
+    check "bucket fixture separates the two floating addition orders" (0,1) ((t+1)-t,(t-t)+1)
+    forM_ [("joined",joined,1),("updated",updated,0)] $ \(name,input,balance) -> do
+        let old = Core.materialize input
+        check (name ++ " signed buckets including exact zero") (bits (Map.fromList [(0,balance),(1,0)]))
+            (bits (signed input))
+        check (name ++ " residual winners omit the cancelled base") (pairBits (Map.singleton 0 (t,t)))
+            (pairBits (pairs input))
+        check (name ++ " signed bucket bits match the map fold") (bits (signed old)) (bits (signed input))
+        check (name ++ " pair bucket bits match the map fold") (pairBits (pairs old)) (pairBits (pairs input))
+    let zeroKey = basis 3
+        stored = Core.linerFromMap (HashMap.singleton zeroKey (Core.NotOne 0)) :: TradeLedger
+        storedInBlock = left .+ stored
+        zeroOnly x = EA.balanceMapBy (\bp -> if bp == zeroKey then Just () else Nothing) x
+        onlyZero = EA.sigma [Not,Hat] (\side -> entry side 3 0) :: TradeLedger
+    check "checked zero postings yield no bucket" Map.empty (signed onlyZero)
+    check "a stored zero pair yields a zero signed bucket" (Map.singleton () 0) (zeroOnly stored)
+    let unrelated = batch [(Not,1,4),(Not,2,5)] :: TradeLedger
+        attached = unrelated .+ stored
+    check "a stored zero pair survives next to a batch" (Map.singleton () 0) (zeroOnly attached)
+    check "a stored zero pair gives no residual winner" Map.empty
+        (EA.netPairMapBy (\bp -> if bp == zeroKey then Just () else Nothing) attached)
+    let nan bits64 = castWord64ToDouble bits64
+        rawPair side amount = Core.linerFromMap (HashMap.singleton (basis 1) (side amount)) :: TradeLedger
+        exceptional = unrelated .+ rawPair Core.HatOne (nan 0x7ff8000000000005)
+                                .+ rawPair Core.NotOne (nan 0x7ff8000000000007)
+        oldExceptional = Core.materialize exceptional
+    check "bucket fixture has two different stored NaN payloads" 2 $
+        length (List.nub [castDoubleToWord64 x | (x,_) <- foldPostings exceptional, isNaN x])
+    check "signed bucket preserves legacy NaN payload" (bits (signed oldExceptional)) (bits (signed exceptional))
+    check "pair bucket preserves legacy NaN payload" (pairBits (pairs oldExceptional)) (pairBits (pairs exceptional))
+    forM_ [("empty", I.Zero),("all checked zeros",onlyZero)] $ \(name,input) -> do
+        check (name ++ " starts with no postings") (0,0) (columnarCounts input)
+        checkBaseObservations (name ++ " hat") [zeroKey] input ((EA..^) input)
+        checkBaseObservations (name ++ " base map") [zeroKey] input
+            (EA.mapBasePart (const (basis 4)) input)
+    check "stored zero coexists with nonzero at its own base"
+        (bits (signed (Core.materialize storedInBlock))) (bits (signed storedInBlock))
+
 runTests :: IO ()
 runTests = do
     checkConstruction
@@ -1216,3 +1314,4 @@ runTests = do
     checkSmallBaseTransformExamples
     checkLabelDependentBaseTransform
     checkDisjointBatchFallback
+    checkBucketReadouts

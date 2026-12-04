@@ -97,7 +97,9 @@ reverseBatch (Batch total schedule tables) = Batch total schedule (V.map flipTab
     flipTable (Generic origins offsets hatBit bits basis axes at) =
         Generic origins offsets (not hatBit) bits basis axes at
     flipPosition (Position Hat bp axes at) = Position Not bp axes at
-    flipPosition (Position _ bp axes at) = Position Hat bp axes at
+    flipPosition (Position Not bp axes at) = Position Hat bp axes at
+    -- Invariant: sigma supplies only Hat or Not by testing isHat at row entry.
+    flipPosition (Position HatNot _ _ _) = error "reverseBatch: wildcard side in a posting"
 
 -- | Compare row bits against the value representing the requested side.
 hasSide :: U.Vector Bool -> Bool -> Hat -> Int -> Bool
@@ -914,19 +916,24 @@ mapBatchBases f (Batch total schedule tables) = do
   where
     mapTable Unused = Just (Unused, False)
     mapTable (Shaped origin n positions) = do
-        mapped <- V.mapM (mapPosition n) positions
+        let singlePosition = V.length tables == 1 && V.length positions == 1
+        mapped <- V.mapM (mapPosition n singlePosition) positions
         let certified = V.length mapped == 1 && snd (V.head mapped)
         pure (Shaped origin n (V.map fst mapped), certified)
     mapTable (Generic origins offsets hatBit bits basis axes amount) = do
         guard (tupleLayout (basis 0))
         let values = V.generate (U.length bits) (f . basis)
-        (reader, output, _, _) <- mappedFields axes values (basisLayout (V.head values))
+        (reader, output, _, _) <- mappedFields axes (denseRows values)
+            (basisLayout (V.head values))
         pure (Generic origins offsets hatBit bits (rowReader reader) output amount, False)
 
-    mapPosition n (Position side basis axes amount) = do
+    mapPosition n singlePosition (Position side basis axes amount) = do
         guard (all component axes)
-        let values = V.generate n (f . basis)
-        (reader, output, sources, copied) <- mappedFields axes values (basisLayout (V.head values))
+        let rows
+                | singlePosition = mapPositionRows n (f . basis) axes
+                | otherwise = denseRows (V.generate n (f . basis))
+        (reader, output, sources, copied) <- mappedFields axes rows
+            (basisLayout (mappedRow rows 0))
         let covered (i, Axis _ Varying{}) = elem i sources
             covered _ = True
         pure (Position side (rowReader reader) output amount,
@@ -938,9 +945,50 @@ mapBatchBases f (Batch total schedule tables) = do
         Opaque -> False
         _ -> True
 
+-- Map output samples to representative input offsets for comparison, and
+-- map each input offset back to its sample for constructing a new column.
+data MappedRows a = MappedRows !Int !(V.Vector a) !(ReadAt Int) !(ReadAt Int)
+
+denseRows :: V.Vector a -> MappedRows a
+denseRows values = MappedRows (V.length values) values id id
+
+mappedRow :: MappedRows a -> ReadAt a
+mappedRow (MappedRows _ values _ sampleAt) = (values V.!) . sampleAt
+
+-- With one varying axis and narrow codes, each code fixes the complete
+-- input payload. Use the first row of each code and retain the original row
+-- order if a new column has to be written. Shared pools may have unused codes.
+mapPositionRows :: Int -> ReadAt a -> [Axis bp] -> MappedRows a
+mapPositionRows n f axes
+    | [Codes width digits@NarrowCodes{}] <- axisDigits axes
+    , width < n =
+        let (representatives, samples) = sampleOffsets width digits n
+        in MappedRows n (V.generate (U.length representatives) (f . (representatives U.!)))
+            (representatives U.!) ((samples U.!) . digit digits)
+    | otherwise = denseRows (V.generate n f)
+
+sampleOffsets :: Int -> Digits -> Int -> (U.Vector Int, U.Vector Int)
+sampleOffsets width digits n = runST $ do
+    samples <- UM.replicate width (-1)
+    rows <- UM.new width
+    let visit !i !used
+            | i == n = pure used
+            | otherwise = do
+                let code = digit digits i
+                index <- UM.read samples code
+                remember i used code index
+        remember i used code index
+            | index >= 0 = visit (i + 1) used
+            | otherwise = do
+                UM.write samples code used
+                UM.write rows used i
+                visit (i + 1) (used + 1)
+    used <- visit 0 0
+    (,) <$> U.unsafeFreeze (UM.take used rows) <*> U.unsafeFreeze samples
+
 -- | Construct a tuple reader from the selected columns. Source indices identify
 -- fields copied in full, including copies used twice by the output tuple.
-mappedFields :: [Axis bp] -> V.Vector out -> Layout out r
+mappedFields :: [Axis bp] -> MappedRows out -> Layout out r
              -> Maybe (RowReader r, [Axis out], [Int], Bool)
 mappedFields _ _ Opaque = Nothing
 mappedFields _ _ (Constant value) = Just (Plain (const value), [], [], True)
@@ -953,21 +1001,21 @@ mappedFields axes values (fn :$ field) = do
     pure (Apply left (readColumn col), Axis field col : fields,
           maybe used (: used) source, copied && preserved)
 
--- | Compare every row before sharing a frozen column. Newly computed fields
--- keep their values in a boxed column with lazy codes and reverse index.
+-- | Compare every sample before sharing a frozen column. For a single varying
+-- dictionary, all rows of a sample have the same input and output payload.
 selectColumn :: forall a bp out. Element a
-             => V.Vector out -> (out -> a) -> [Axis bp] -> (Column a, Maybe Int)
-selectColumn values field axes
+             => MappedRows out -> (out -> a) -> [Axis bp] -> (Column a, Maybe Int)
+selectColumn rows@(MappedRows n values representative _) field axes
     | V.all (sameElement first . field) values = (Fixed first, Nothing)
     | otherwise = choose 0 axes
   where
-    first = field (V.head values)
+    first = field (mappedRow rows 0)
     choose _ [] = (fresh, Nothing)
       where
         fresh = runST $ do
             pools <- newSTRef []
             previous <- newSTRef []
-            elementColumn pools previous (V.map field values) >>= id
+            elementColumn pools previous (V.generate n (field . mappedRow rows)) >>= id
     choose i (axis:rest) = case axis of
         Axis _ col -> match i col rest
         Whole col _ -> match i col rest
@@ -980,7 +1028,7 @@ selectColumn values field axes
     sameRows at = go 0
       where
         go i = i == V.length values ||
-               (sameElement (field (values V.! i)) (at i) && go (i + 1))
+               (sameElement (field (values V.! i)) (at (representative i)) && go (i + 1))
 
 -- | Compare amount readers in corresponding positions, including generic tables.
 sharesAmountColumns :: Batch v a -> Batch v b -> IO Bool
@@ -1149,6 +1197,8 @@ buildBatch origin first rest = runST $ do
                     usedGeneric <- UM.read counts 4
                     numShapes <- length <$> readSTRef shapes
                     let numTables = if usedGeneric == 0 then numShapes else 5
+                    -- Invariant: a writer is registered only in choose, immediately
+                    -- before add writes its first nonempty row. Empty slots stay Unused.
                     pending <- V.generateM numTables $ \t -> do
                         table <- MV.read writers t
                         size <- UM.read counts t
