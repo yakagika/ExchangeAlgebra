@@ -1805,7 +1805,7 @@ foldEntries :: forall v b acc. (HatVal v, HatBaseClass b)
             -> acc
 foldEntries f acc (Blocks parts) = foldParts visitBatch visitShort visitMap acc parts
   where
-    visitBatch = C.foldBatch (\z h bp v -> f z v (merge h bp))
+    visitBatch a batch = C.foldBatchEntries (\z h bp v -> f z v (merge h bp)) a batch
     visitShort = V.foldl' (\a (C.Term v b) -> f a v b)
     visitMap a (IndexedPairs m _) = foldMapEntries f a (linerFromMap m)
 foldEntries f acc other = foldMapEntries f acc other
@@ -2150,6 +2150,9 @@ keyImages f = foldSourceKeys add M.empty
 
 remapParts :: forall v b c. (HatVal v, HatBaseClass b, HatBaseClass c)
            => (BasePart b -> BasePart c) -> Part v b -> Alg v c
+remapParts f parts
+    | not (C.supportsColumnMap f) =
+        mkAlgFromMap (relabelMap f (_realg (materialize (Blocks parts))))
 remapParts f parts = case result of
     Short tree terms -> Small tree terms
     Loose (IndexedPairs m _) -> mkAlgFromMap m
@@ -2751,7 +2754,7 @@ signedTerm side v = signSide side (addAccum v emptyAccum)
 -- floating-point values it is not the difference of two rounded 'projNetNorm'
 -- results.
 -- @keyOf@ sees only the 'BasePart', not the Hat\/Not side, so it cannot split one
--- key across sides.
+-- key across sides. Equal bases must give equal results under @keyOf@.
 --
 -- This replaces @[ (k, balanceBy [Not:<k] [Hat:<k] alg) | k <- keys ]@ — one
 -- wildcard projection per key — with a single fold; both readouts sum exactly
@@ -2777,11 +2780,18 @@ signedTerm side v = signSide side (addAccum v emptyAccum)
 {-# SPECIALIZE balanceMapBy :: (HatBaseClass b, Ord k) => (BasePart b -> Maybe k) -> Alg MoneyDecimal b -> M.Map k MoneyDecimal #-}
 balanceMapBy :: (HatVal v, HatBaseClass b, Ord k)
              => (BasePart b -> Maybe k) -> Alg v b -> M.Map k v
-balanceMapBy keyOf = M.map roundAccum . foldBucketStates collect M.empty
+balanceMapBy keyOf alg = M.map roundAccum $ case alg of
+    Blocks parts -> foldParts (C.foldBalanceGroups keyOf insert) short loose M.empty parts
+    Small _ terms -> short M.empty terms
+    _ -> foldPairsWith Map.foldlWithKey' pair M.empty alg
   where
-    collect totals basePart state = case keyOf basePart of
+    insert totals key state = M.insertWith mergeAccum key state totals
+    collect totals bp ~state = case keyOf bp of
         Nothing -> totals
-        Just key -> M.insertWith mergeAccum key state totals
+        Just key -> insert totals key state
+    short = V.foldl' (\z (C.Term v b) -> collect z (base b) (signedTerm (hat b) v))
+    loose totals (IndexedPairs m _) = Map.foldlWithKey' pair totals m
+    pair z bp p = collect z bp (netPairState p)
 
 -- | Aggregate the per-base /netted/ balance of an 'Alg' by a key, keeping the
 -- winning side, in a single pass.

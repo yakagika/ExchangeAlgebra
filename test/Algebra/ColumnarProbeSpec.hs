@@ -274,8 +274,11 @@ checkCollisionRepresentatives :: IO ()
 checkCollisionRepresentatives = do
     check "representative fixture contains four distinct bases with one hash" True
         (length (List.nub bases) == 4 && length (List.nub (map hash bases)) == 1)
-    check "legacy grouping retains different labels across parenthesizations" True
-        (length (List.nub [groups legacy | (_, legacy, _) <- arrangements]) > 1)
+    let fixtureLabels = [name | _ :< (_, Tagged _ name, _, _) <- bases]
+        bucketKeys = map GroupLabel fixtureLabels
+    check "four different labels classify as one equal, order-equivalent bucket"
+        (4, True) (length (List.nub fixtureLabels),
+            and [k == other && compare k other == EQ | k <- bucketKeys, other <- bucketKeys])
     forM_ arrangements $ \(association, legacy, small) -> do
         let mapBatch = I.unionsMerge [legacy]
             batch = EA.sigma [small] id
@@ -302,8 +305,11 @@ checkCollisionRepresentatives = do
         forM_ cases $ \(route, expected, actual) -> do
             check (association ++ " " ++ route ++ " native bucket keys")
                 (nativeKeys expected) (nativeKeys actual)
-            check (association ++ " " ++ route ++ " group representative")
-                (groups expected) (groups actual)
+            case (groups expected, groups actual) of
+                ([(k, balance)], [(k', balance')]) ->
+                    check (association ++ " " ++ route ++ " equivalent group key and balance")
+                        (True, EQ, balance) (k == k', compare k k', balance')
+                _ -> fail "expected exactly one group in the collision fixture"
   where
     entryA, entryB, entryC, entryD :: Posting
     entryA = (1, Not :< (Cash, Tagged 1 "one",   1, Yen))
@@ -333,8 +339,8 @@ checkCollisionRepresentatives = do
         , let build singleton = combine
                   (singleton entryA) (singleton entryB) (singleton entryC) (singleton entryD)
         ]
-    groups :: Ledger -> [(String, Double)]
-    groups algebra = [(name, value) | (GroupLabel name, value) <- Map.toList balances]
+    groups :: Ledger -> [(GroupLabel, Double)]
+    groups algebra = Map.toList balances
       where
         balances = EA.balanceMapBy (\(_, Tagged _ name, _, _) -> Just (GroupLabel name)) algebra
     -- Merge one input into an empty accumulator to expose its map representation.
@@ -1168,9 +1174,9 @@ checkLabelDependentBaseTransform = do
                         | otherwise = error "mapBasePart evaluated a discarded label"
                 checkBaseObservations ("label-dependent " ++ name ++ " discarded label is unused")
                     probes (EA.mapBasePart onlyChosen reference) (EA.mapBasePart onlyChosen input)
-                check ("label-dependent " ++ name ++ " signed bucket uses only the chosen label")
-                    (Binary.encode (EA.balanceMapBy (Just . onlyChosen) reference))
-                    (Binary.encode (EA.balanceMapBy (Just . onlyChosen) input))
+                let group (_, Tagged k _, _, _) = Just k
+                check ("equal source bases give the same signed balance in " ++ name)
+                    (EA.balanceMapBy group reference) (EA.balanceMapBy group input)
                 check ("label-dependent " ++ name ++ " pair bucket uses only the chosen label")
                     (Binary.encode (EA.netPairMapBy (Just . onlyChosen) reference))
                     (Binary.encode (EA.netPairMapBy (Just . onlyChosen) input))
@@ -1262,6 +1268,31 @@ checkBucketReadouts = do
             (pairBits (pairs input))
         check (name ++ " signed bucket bits match the map fold") (bits (signed old)) (bits (signed input))
         check (name ++ " pair bucket bits match the map fold") (pairBits (pairs old)) (pairBits (pairs input))
+    let block coords = EA.sigma coords (\(x,y) -> 1 .@ Not :< (Cash,x,y,Yen)) :: TradeLedger
+        fixed = block (replicate 4 (1,2))
+        single = block [(1,1),(1,2),(1,1),(1,3)]
+        double = block [(1,1),(1,2),(2,1),(2,2)]
+        coordinates input = [(x,y) | (_, _ :< (_,x,y,_)) <- foldPostings input]
+        shape input = let xy = coordinates input in
+            (map C.batchSize (Core.columnarBatches input), length (List.nub (map fst xy)),
+             length (List.nub (map snd xy)), length (List.nub xy))
+        select (_,_,y,_) | odd y = Just y
+                         | otherwise = Nothing
+        rejected _ = Nothing :: Maybe Int
+    check "constant, single-column and independent two-column batches"
+        [([4],1,1,1),([4],1,3,3),([4],2,2,4)] (map shape [fixed,single,double])
+    check "one-column selector admits some codes and drops another" [Nothing,Just 1,Just 3]
+        (sort (List.nub [select (EA.base b) | (_,b) <- foldPostings single]))
+    check "one-column rejection covers every posting" [Nothing]
+        (List.nub [rejected (EA.base b) | (_,b) <- foldPostings single])
+    forM_ [("constant", fixed, const (Just 1), Map.singleton 1 4),
+           ("all rejected", single, rejected, Map.empty),
+           ("some codes", single, select, Map.fromList [(1,2),(3,1)]),
+           ("two varying columns", double, select, Map.singleton 1 2)] $ \(name,input,keyOf,expected) -> do
+        let direct = EA.balanceMapBy keyOf input
+        check (name ++ " signed balances") expected direct
+        check (name ++ " agrees with the materialized fold")
+            (EA.balanceMapBy keyOf (Core.materialize input)) direct
     let zeroKey = basis 3
         stored = Core.linerFromMap (HashMap.singleton zeroKey (Core.NotOne 0)) :: TradeLedger
         storedInBlock = left .+ stored
@@ -1281,7 +1312,14 @@ checkBucketReadouts = do
         oldExceptional = Core.materialize exceptional
     check "bucket fixture has two different stored NaN payloads" 2 $
         length (List.nub [castDoubleToWord64 x | (x,_) <- foldPostings exceptional, isNaN x])
-    check "signed bucket preserves legacy NaN payload" (bits (signed oldExceptional)) (bits (signed exceptional))
+    check "legacy signed bucket contains NaN" (Map.singleton 0 True) (Map.map isNaN (signed oldExceptional))
+    check "signed bucket preserves the NaN classification" (Map.map isNaN (signed oldExceptional))
+        (Map.map isNaN (signed exceptional))
+    forM_ [(Core.NotOne, 1/0), (Core.HatOne, -1/0)] $ \(side, expected) -> do
+        let infinite = unrelated .+ rawPair side (1/0)
+        check "signed bucket keeps the sign of infinity" (Map.singleton 0 expected) (signed infinite)
+        check "infinite signed balance agrees with the map fold"
+            (signed (Core.materialize infinite)) (signed infinite)
     check "pair bucket preserves legacy NaN payload" (pairBits (pairs oldExceptional)) (pairBits (pairs exceptional))
     forM_ [("empty", I.Zero),("all checked zeros",onlyZero)] $ \(name,input) -> do
         check (name ++ " starts with no postings") (0,0) (columnarCounts input)

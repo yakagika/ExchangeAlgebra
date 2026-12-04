@@ -16,6 +16,7 @@ module ExchangeAlgebra.Algebra.Core.Columnar
     , Rows(..)
     , buildBatch
     , foldBatch
+    , foldBatchEntries
     , foldPreparedGroups
     , foldPreparedGroupsST
     , supplementaryQuery
@@ -23,6 +24,8 @@ module ExchangeAlgebra.Algebra.Core.Columnar
     , foldExact
     , foldSelected
     , foldAmounts
+    , foldBalanceGroups
+    , supportsColumnMap
     , foldRows
     , reverseBatch
     , mapBatchBases
@@ -42,6 +45,7 @@ import System.Mem.StableName (eqStableName, makeStableName)
 import Data.Bits (shiftL, shiftR, setBit, testBit)
 import Data.Hashable (hash)
 import Data.List (find, foldl')
+import Data.Maybe (isNothing)
 import qualified Data.IntSet as IS
 import qualified Data.Vector.Generic.Mutable as GM
 import qualified Data.Vector.Strict.Mutable as MV
@@ -125,6 +129,31 @@ foldBatch step = foldScheduled row
                 let side = if hats U.! j == hatBit then Hat else Not
                 in loop (j + 1) (step a side (bases j) (values j))
 
+-- | Fold scalar terms in construction order. Open the positions of a
+-- uniform batch before entering its row loop.
+{-# INLINE foldBatchEntries #-}
+foldBatchEntries :: (a -> Hat -> bp -> v -> a) -> a -> Batch v bp -> a
+foldBatchEntries step = entries
+  where
+    entries start batch@(Batch _ schedule tables) = case schedule of
+        Uniform 0 -> start
+        Uniform n
+            | Shaped _ _ positions <- V.head tables -> shaped start n positions
+        _ -> foldBatch step start batch
+    shaped start n positions
+        | width == 1
+        , Position side base _ amount <- V.head positions =
+            rangeFold (\acc i -> step acc side (base i) (amount i)) start n
+        | otherwise = rangeFold row start n
+      where
+        !width = V.length positions
+        row acc i = visit 0 acc
+          where
+            visit !j !a
+                | j == width = a
+                | Position side base _ amount <- positions V.! j =
+                    visit (j + 1) (step a side (base i) (amount i))
+
 -- | Fold amounts alone. Avoid reconstructing any base or looking up a group.
 foldAmounts :: (s -> v -> s) -> s -> Batch v bp -> s
 {-# INLINE foldAmounts #-}
@@ -135,6 +164,63 @@ foldAmounts f start (Batch _ _ tables) = V.foldl' table start tables
       where position acc (Position _ _ _ at) = rangeFold (\z i -> f z (at i)) acc n
     table a (Generic _ _ _ hats _ _ at) =
         rangeFold (\z i -> f z (at i)) a (U.length hats)
+
+-- | Fold signed amounts straight into the requested buckets. A code identifies
+-- one input basis when all other varying fields share that same column.
+{-# INLINE foldBalanceGroups #-}
+foldBalanceGroups :: HatVal v => (bp -> Maybe k) -> (a -> k -> Accum v -> a)
+                  -> a -> Batch v bp -> a
+foldBalanceGroups keyOf emit start (Batch _ _ tables) = V.foldl' table start tables
+  where
+    table z Unused = z
+    table z (Shaped _ n positions) = V.foldl' (position n) z positions
+    table z (Generic _ _ hatBit hats basis axes amount) =
+        groups z (U.length hats) basis axes add id
+      where
+        add acc i
+            | hats U.! i == hatBit = mergeAccum acc (negateAccum (addAccum (amount i) emptyAccum))
+            | otherwise = addAccum (amount i) acc
+    position n z (Position side basis axes amount) =
+        groups z n basis axes (\acc i -> addAccum (amount i) acc)
+            (if side == Hat then negateAccum else id)
+    groups z n basis axes add finish
+        | any opaque axes = byRow
+        | [] <- columns = case keyOf (basis 0) of
+            Nothing -> z
+            Just key -> emit z key (finish (rangeFold add emptyAccum n))
+        | first : rest <- columns
+        , all (sharesCodes first) rest =
+            let Codes width digits = first
+                (rows, sampleAt) = sampleOffsets width digits n
+                keys = V.generate (U.length rows) (keyOf . basis . (rows U.!))
+            in if V.all isNothing keys then z else runST $ do
+                sums <- MV.replicate (V.length keys) emptyAccum
+                let gather i
+                        | i == n = pure ()
+                        | otherwise = do
+                            let k = sampleAt U.! digit digits i
+                            case keys V.! k of
+                                Nothing -> pure ()
+                                Just _ -> MV.modify sums (\acc -> add acc i) k
+                            gather (i + 1)
+                    flush acc k selected = case selected of
+                        Nothing -> pure acc
+                        Just key -> do
+                            total <- MV.read sums k
+                            pure $! emit acc key (finish total)
+                gather 0
+                V.ifoldM' flush z keys
+        | otherwise = byRow
+      where
+        columns = axisDigits axes
+        byRow = rangeFold (\acc i -> case keyOf (basis i) of
+            Nothing -> acc
+            Just key -> emit acc key (finish (add emptyAccum i))) z n
+    opaque Whole{} = True
+    opaque Axis{} = False
+    -- A missed pointer match only selects the row fold. Comparing the
+    -- unevaluated fields keeps independent boxed columns' code tables lazy.
+    sharesCodes a b = isTrue# (reallyUnsafePtrEquality# a b)
 
 -- | Opaque bases can expose ragged, heterogeneous coordinates. Exact queries
 -- follow whole-base equality. Wildcard queries use the same concrete-coordinate
@@ -330,20 +416,21 @@ foldExact key step start (Batch _ _ tables) = V.foldl' table start tables
   where
     table z Unused = z
     table z (Shaped _ n positions) = V.foldl' (position n) z positions
-    table z (Generic _ _ hatBit hats base axes amount) = candidates axes
+    table z (Generic _ _ hatBit hats base axes amount)
+        | all agrees axes = candidates axes
+        | otherwise = z
       where
+        agrees (Axis field (Fixed actual)) = field key == actual
+        agrees (Whole (Fixed actual) _) = key == actual
+        agrees _ = True
         row acc i = step acc (if hats U.! i == hatBit then Hat else Not) (amount i)
         checked acc i | key == base i = row acc i
                       | otherwise = acc
         candidates [] = rangeFold checked z (U.length hats)
-        candidates (Whole (Fixed actual) _ : _)
-            | key == actual = rangeFold row z (U.length hats)
-            | otherwise = z
+        candidates (Whole (Fixed _) _ : _) = rangeFold row z (U.length hats)
         candidates (Whole (Varying _ _ index) _ : _) =
             foldCandidates row z (lookupRows key index)
-        candidates (Axis field (Fixed x) : rest)
-            | field key == x = candidates rest
-            | otherwise = z
+        candidates (Axis _ (Fixed _) : rest) = candidates rest
         candidates (Axis field (Varying _ _ index) : _) =
             foldCandidates checked z (lookupRows (field key) index)
 
@@ -736,6 +823,11 @@ supplementaryCoordinates q keys = case keys of
     sameTypes (argument : rest) (ElementKey (_ :: a) : fields) =
         argument == SomeTypeRep (typeRep @a) && sameTypes rest fields
     sameTypes _ _ = False
+
+-- | Only these source and target type constructors admit a component layout.
+supportsColumnMap :: forall bp out. (HasElementKeys bp, HasElementKeys out) => (bp -> out) -> Bool
+supportsColumnMap _ = typeRepTyCon (typeRep @bp) `elem` tupleConstructors
+                   && typeRepTyCon (typeRep @out) `elem` tupleConstructors
 
 tupleConstructors :: [TyCon]
 tupleConstructors =
