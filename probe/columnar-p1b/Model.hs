@@ -45,9 +45,7 @@ import Data.Binary (Binary)
 import qualified Data.HashMap.Strict as HashMap
 import Data.Hashable (Hashable)
 import Data.Int (Int64)
-#if defined(EA_COUNT_MATERIALIZE) || defined(EA_COUNT_BAR_WORK)
 import Data.IORef (newIORef, readIORef, writeIORef)
-#endif
 import Data.List (intercalate, nub, partition)
 import qualified Data.Map.Strict as Map
 import Data.Word (Word32, Word64)
@@ -84,6 +82,8 @@ import qualified ExchangeAlgebra.Journal as EJ
 import ExchangeAlgebra.Journal (Note(..), (.|))
 import qualified ExchangeAlgebra.Simulation.Network as Network
 #ifdef COLUMNAR
+import qualified Data.Binary as Binary
+import qualified Algebra.ColumnarProbeSpec as IndexCases
 import qualified BarResult
 import qualified ExchangeAlgebra.Algebra.Core.Representation as Core
 import ExchangeAlgebra.Journal.Core.Representation (columnarJournalCounts)
@@ -93,6 +93,7 @@ import GHC.Conc (getNumCapabilities)
 import OwnerHeap (Root(..))
 import qualified OwnerHeap as Owners
 #ifdef COLUMNAR
+import qualified Data.Vector.Strict as V
 import qualified Data.Vector.Unboxed as U
 import qualified ExchangeAlgebra.Algebra.Core.Columnar as Column
 #endif
@@ -144,6 +145,8 @@ data EventName
     | SalesPurchase
     | Plank
     deriving stock (Eq, Ord, Show, Generic)
+
+instance Binary EventName
 
 instance Hashable EventName
 
@@ -510,13 +513,13 @@ checked :: Show e => Either e a -> IO a
 checked = either (die . show) pure
 
 -- | Measure one term and return its EA carry and scalar measurements.
-runTerm :: Options
+runTerm :: Bool -> Options
         -> Inputs
         -> TransferTable HatBase2
         -> Term
         -> Alg
         -> IO (Alg, Sample)
-runTerm options inputs rules term opening = do
+runTerm indexTimings options inputs rules term opening = do
     (ledger, buildTime, ledgerBytes) <- keepingAlive (inputs, opening) $ do
         before <- majorLiveBytes
         (built, timing) <- measure (constructLedger options inputs term opening)
@@ -525,10 +528,28 @@ runTerm options inputs rules term opening = do
 
     (observedNorm, normTime) <- measure $ evaluate $ unwrap $ EA.norm ledger
     (transfer, transferTime) <- measure (constructTransfer rules ledger)
-    (balances, queryTime) <- measure
-                           $ evaluate
-                           $ force
-                           $ queryBalances options (companies inputs) ledger transfer
+    ((balances, repeatQuery), queryTime) <- measure $ do
+        inventory <- evaluate (EJ.toAlg ledger)
+        profit <- evaluate (EJ.toAlg (ledger .+ transfer))
+        let firms = companies inputs
+            results = queryBalancesFrom options firms inventory profit
+        afterSweep <- case (indexTimings, firms, results) of
+            (True, company : _, (stock,_) : _) -> do
+                -- This is the first component of the actual sweep; forcing the
+                -- rest of the list below reuses it. Time the repeat after the sweep.
+                (first, cold) <- measure (evaluate stock)
+                key <- newIORef company
+                pure $ do
+                    firm <- readIORef key
+                    let bp = (Products, firm, firm, Amount)
+                    (again, warm) <- measure $
+                        evaluate (unwrap (EA.balanceBy [Not :< bp] [Hat :< bp] inventory))
+                    unless (again == first) (die "Repeated inventory query differs")
+                    pure [("first_inventory", cold), ("repeat_inventory", warm)]
+            _ -> pure (pure [])
+        forced <- evaluate (force results)
+        pure (forced, afterSweep)
+    singles <- repeatQuery
     (carry, closingTime) <- measure (constructCarry options ledger)
 
     validate inputs term (openingNormAt inputs term opening) observedNorm balances
@@ -539,7 +560,7 @@ runTerm options inputs rules term opening = do
             , ("transfer", transferTime)
             , ("query", queryTime)
             , ("closing", closingTime)
-            ]
+            ] ++ singles
         , liveBytes = ledgerBytes
         , postingCount = countLedger ledger
         }
@@ -612,6 +633,7 @@ optionLabel options = case names of
 
 data Inspection = Observations | Digest (Maybe String)
 #ifdef COLUMNAR
+                | IndexResult BarResult.Reference
                 | BarResult BarResult.Reference
 #endif
 
@@ -634,6 +656,46 @@ inspectTerm inspection options inputs rules term opening = do
     validate inputs term openingNorm observedNorm balances
     case inspection of
 #ifdef COLUMNAR
+        IndexResult reference -> do
+            let name = "term-" ++ show term
+                save = BarResult.member reference name
+                mapLedger = EJ.fromMap (HashMap.map Core.materialize (EJ.toMap ledger))
+                stock = Core.materialize (EJ.toAlg mapLedger)
+                company = Company 0
+                exact = Not :< (Products, company, company, Amount)
+                companyPattern = HatNot :< (wildcard, wildcard, company, wildcard)
+                pairPattern = HatNot :< (wildcard, company, company, wildcard)
+                noCompany = Company (length (companies inputs))
+                absent = HatNot :< (wildcard, wildcard, noCompany, wildcard)
+                verify field actual expected = do
+                    unless (actual == expected) (die (name ++ " map differs in " ++ field))
+                    save field actual
+            mapTransfer <- checked (transferEntriesBy id rules mapLedger)
+            mapClosingEntries <- checked (closingEntries stock)
+            let mapProfit = Core.materialize (EJ.toAlg (mapLedger .+ mapTransfer))
+                expected = queryBalancesFrom options (companies inputs) stock mapProfit
+            unless (expected == balances) (die (name ++ " company balances differ from map"))
+            BarResult.bytes reference name "balances" (Binary.encode balances)
+            unless (EJ.toMap transfer == EJ.toMap mapTransfer) (die (name ++ " transfer map"))
+            BarResult.bytes reference name "transfer-journal" (Binary.encode transfer)
+            BarResult.bytes reference name "transfer-show" (Binary.encode (show transfer))
+            forM_ (HashMap.toList (EJ.toMap transfer)) $ \(note, postings) ->
+                save ("transfer-" ++ show note) postings
+            let byBase a = (EA.balanceMapBy Just a, EA.netPairMapBy Just a)
+                grouped = byBase algebra
+            unless (grouped == byBase stock) (die (name ++ " grouped balances differ from map"))
+            BarResult.bytes reference name "grouped-balances" (Binary.encode grouped)
+            verify "transfer" (EJ.toAlg transfer) (EJ.toAlg mapTransfer)
+            verify "closing" closing mapClosingEntries
+            verify "carry" carry (EA.bar (stock .+ mapClosingEntries))
+            verify "hat" ((EA..^) algebra) ((EA..^) stock)
+            forM_ [("exact",exact), ("company",companyPattern),
+                   ("pair",pairPattern), ("absent",absent)] $ \(label, patternBase) -> do
+                let project = EA.proj [patternBase]
+                    scalar = EA.projNetNorm [patternBase]
+                verify label (project algebra) (project stock)
+                unless (scalar algebra == scalar stock) (die (name ++ " " ++ label ++ " norm"))
+                BarResult.bytes reference name (label ++ "-net") (Binary.encode (scalar algebra))
         BarResult reference -> do
             let firm = Company 0
                 exact = Not :< (Products, firm, firm, Amount)
@@ -895,12 +957,26 @@ ownerTerm options inputs rules fixed baseline term opening = do
     let queried = participant "balances" balances : views
     s6 <- step "first" s5 queried
 #ifdef COLUMNAR
+    let current = journalParticipant "ledger" ledger : participant "input" opening : fixed
+    when (term == 1) $ do
+        let rows = countLedger ledger - snd (Core.columnarCounts opening)
+        ownerLine term "current_rows" (toInteger rows)
+        _ <- ownerSample term "current_first" Nothing current
+        pure ()
     when (term == 2) $ do
         _ <- ownerSample term "opening_first" Nothing open
         pure ()
 #endif
     _ <- evaluate (force balances)
     s7 <- step "all" s6 queried
+#ifdef COLUMNAR
+    when (term == 1) $ do
+        _ <- ownerSample term "current_all" Nothing current
+        pure ()
+    when (term == 2) $ do
+        _ <- ownerSample term "opening_all" Nothing open
+        pure ()
+#endif
     algebra <- evaluate (EJ.toAlg ledger)
     let closing = algParticipant "closing_input" algebra : queried
     s8 <- step "closing_input" s7 closing
@@ -975,6 +1051,24 @@ flatEstimate arguments = do
         sideColumn = Participant "bar" sides (\xs -> [Root "order" xs])
     _ <- ownerSample 1 "flat" Nothing (sideColumn : algParticipant "bar" flat : fixed)
     printf "flat terms %d\n" (U.length sides)
+
+-- | Measure one queried varying axis with the specified number of distinct values.
+indexOwners :: String -> String -> IO ()
+indexOwners size cardinality = case (readMaybe size, readMaybe cardinality) of
+    (Just n, Just width) | width > 1 && width <= n -> do
+        requireOwnerRTS
+        let values = V.generate width (EA.Exactly :: Int -> EA.Wild Int)
+            post i = (1 :: Double) .@ Not :< (values V.! (i `rem` width), Yen)
+            result = EA.sigma [0 .. n - 1] post
+            q = (EA.Exactly (0 :: Int), Yen)
+            balance = EA.balanceBy [Not :< q] [Hat :< q] result
+            fields = concatMap (Column.ownerFields False Root) (Core.columnarBatches result)
+        unless (Core.columnarCounts result == (n,n)) (die "Expected a packed batch")
+        unless (balance == fromIntegral (1 + (n - 1) `quot` width)) (die "Wrong row count")
+        _ <- keepingAlive result majorLiveBytes
+        _ <- Owners.census 1 "synthetic" (Root "bar" result : fields)
+        printf "synthetic rows %d values %d\n" n width
+    _ -> die "Expected row and distinct value counts"
 
 -- | Count the result as the sole heap root after netting distinct integer bases.
 syntheticOwners :: String -> IO ()
@@ -1061,9 +1155,12 @@ main = do
     arguments <- getArgs
     case arguments of
 #ifdef COLUMNAR
+        "--index-record" : dir : rest -> indexCheck (BarResult.Record dir) rest
+        "--index-compare" : dir : rest -> indexCheck (BarResult.Compare dir) rest
         "--bar-record" : dir : rest -> barCheck (BarResult.Record dir) rest
         "--bar-compare" : dir : rest -> barCheck (BarResult.Compare dir) rest
 #ifdef EA_COUNT_OWNERS
+        ["--index-owners", n, width] -> indexOwners n width
         ["--bar-synthetic-owners", n] -> syntheticOwners n
         "--bar-flat-estimate" : rest -> flatEstimate rest
 #endif
@@ -1071,13 +1168,18 @@ main = do
         _ -> dispatch arguments
   where
 #ifdef COLUMNAR
+    indexCheck reference ["synthetic"] =
+        IndexCases.checkReverseIndexes (BarResult.bytes reference "index")
+    indexCheck reference rest = runInspection (IndexResult reference) rest
+
     barCheck :: BarResult.Reference -> [String] -> IO ()
     barCheck reference ["synthetic"] = BarResult.synthetic reference
     barCheck reference rest = runInspection (BarResult reference) rest
 #endif
     dispatch :: [String] -> IO ()
     dispatch args = case partition (`elem` specialModes) args of
-        ([], rest)                -> runTimed rest
+        ([], rest)                -> runTimed False rest
+        (["--index-time"], rest)   -> runTimed True rest
         (["--digest"], rest)      -> runInspection (Digest Nothing) rest
         (["--digest-both"], rest) -> runCombinedDigest rest
         (["--observe"], rest)     -> runInspection Observations rest
@@ -1092,7 +1194,8 @@ main = do
         _                         -> die "Choose at most one inspection flag"
     specialModes :: [String]
     specialModes =
-        [ "--digest", "--digest-both", "--observe", "--residency", "--peak", "--closing-split"
+        [ "--index-time", "--digest", "--digest-both", "--observe", "--residency", "--peak"
+        , "--closing-split"
 #ifdef EA_COUNT_OWNERS
         , "--owners"
 #endif
@@ -1101,8 +1204,8 @@ main = do
 
 -- | Run four validated terms for a network of at least eleven companies.
 -- Print measurements only after every term passes validation.
-runTimed :: [String] -> IO ()
-runTimed arguments = do
+runTimed :: Bool -> [String] -> IO ()
+runTimed indexTimings arguments = do
     (count, options) <- either die pure (parseArguments arguments)
 
     statsEnabled <- getRTSStatsEnabled
@@ -1113,10 +1216,10 @@ runTimed arguments = do
     let opening = initialOpening (companies inputs)
     evaluate (forceAlg opening)
 
-    (carry1, first)  <- runTerm options inputs rules 1 opening
-    (carry2, second) <- runTerm options inputs rules 2 carry1
-    (carry3, third)  <- runTerm options inputs rules 3 carry2
-    (_, fourth)     <- runTerm options inputs rules 4 carry3
+    (carry1, first)  <- runTerm indexTimings options inputs rules 1 opening
+    (carry2, second) <- runTerm indexTimings options inputs rules 2 carry1
+    (carry3, third)  <- runTerm indexTimings options inputs rules 3 carry2
+    (_, fourth)     <- runTerm indexTimings options inputs rules 4 carry3
 
     printf "validated sparse-trade-model N=%d E=%d T=4 options=%s\n"
         count (Network.edgeCount (network inputs)) (optionLabel options)

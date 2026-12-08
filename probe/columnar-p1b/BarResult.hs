@@ -4,7 +4,7 @@
 
 -- | The reference executable writes full observations. The candidate reads them
 -- without sorting, hashing, or decoding through the checked posting boundary.
-module BarResult (Reference(..), observe, synthetic) where
+module BarResult (Reference(..), observe, member, bytes, synthetic) where
 
 import Control.Monad (forM_, unless)
 import qualified Data.Binary as Binary
@@ -39,43 +39,46 @@ observe :: forall v b. (ExBaseClass b, EA.HatVal v, Binary.Binary v, Binary.Bina
         -> Alg v b
         -> IO ()
 observe reference name exact patternBase result = do
-    member "bar" result
-    member "append" (result .+ 3 .@ exact)
-    member "prepend" (3 .@ exact .+ result)
-    member "project" (EA.proj [patternBase] result)
-    member "project-exact" (EA.proj [exact] result)
-    member "bar-again" (EA.bar result)
-    member "hat" ((EA..^) result)
+    member reference name "bar" result
+    member reference name "append" (result .+ 3 .@ exact)
+    member reference name "prepend" (3 .@ exact .+ result)
+    member reference name "project" (EA.proj [patternBase] result)
+    member reference name "project-exact" (EA.proj [exact] result)
+    member reference name "bar-again" (EA.bar result)
+    member reference name "hat" ((EA..^) result)
     case closingEntries result of
-        Left err -> bytes "closing-status" (Binary.encode (show err))
-        Right entries -> bytes "closing-status" (Binary.encode ("Right" :: String))
-                      >> member "closing" entries
-  where
-    bytes :: String -> Bytes.ByteString -> IO ()
-    bytes field actual = case reference of
-        Record dir -> Bytes.writeFile (dir </> name ++ "." ++ field) actual
-        Compare dir -> do
-            expected <- Bytes.readFile (dir </> name ++ "." ++ field)
-            unless (actual == expected) (die (name ++ " differs in " ++ field))
+        Left err -> bytes reference name "closing-status" (Binary.encode (show err))
+        Right entries -> bytes reference name "closing-status" (Binary.encode ("Right" :: String))
+                      >> member reference name "closing" entries
 
-    member :: String -> Alg v b -> IO ()
-    member field actual = do
-        let pairs = Core.foldPairs (\acc k p -> (k,p) : acc) [] actual
-            file :: FilePath -> FilePath
-            file dir = dir </> name ++ "." ++ field ++ ".pairs"
-        case reference of
-            Record dir -> Binary.encodeFile (file dir) pairs
-            Compare dir -> do
-                stored <- Binary.decodeFile (file dir)
-                let expected = case stored of
-                        [] -> Core.Zero
-                        _ -> Core.linerFromMap (HashMap.fromList stored)
-                unless (expected == actual && actual == expected) $
-                    die (name ++ " differs in == for " ++ field)
-        bytes (field ++ ".binary") (Binary.encode actual)
-        bytes (field ++ ".list") (Binary.encode (EA.toList actual))
-        bytes (field ++ ".show") (Binary.encode (show actual))
-        bytes (field ++ ".norm") (Binary.encode (EA.norm actual))
+-- | Record or compare the complete byte stream for a named observation.
+bytes :: Reference -> String -> String -> Bytes.ByteString -> IO ()
+bytes reference name field actual = case reference of
+    Record dir -> Bytes.writeFile (dir </> name ++ "." ++ field) actual
+    Compare dir -> do
+        expected <- Bytes.readFile (dir </> name ++ "." ++ field)
+        unless (actual == expected) (die (name ++ " differs in " ++ field))
+
+-- | Check both sides of every base along with the externally visible term order.
+member :: (EA.HatVal v, EA.HatBaseClass b, Binary.Binary v, Binary.Binary b,
+           Binary.Binary (EA.BasePart b)) => Reference -> String -> String -> Alg v b -> IO ()
+member reference name field actual = do
+    let pairs = Core.foldPairs (\acc k p -> (k,p) : acc) [] actual
+        file :: FilePath -> FilePath
+        file dir = dir </> name ++ "." ++ field ++ ".pairs"
+    case reference of
+        Record dir -> Binary.encodeFile (file dir) pairs
+        Compare dir -> do
+            stored <- Binary.decodeFile (file dir)
+            let expected = case stored of
+                    [] -> Core.Zero
+                    _ -> Core.linerFromMap (HashMap.fromList stored)
+            unless (expected == actual && actual == expected) $
+                die (name ++ " differs in == for " ++ field)
+    bytes reference name (field ++ ".binary") (Binary.encode actual)
+    bytes reference name (field ++ ".list") (Binary.encode (EA.toList actual))
+    bytes reference name (field ++ ".show") (Binary.encode (show actual))
+    bytes reference name (field ++ ".norm") (Binary.encode (EA.norm actual))
 
 -- | Each fixture checks the input term stream and its independently specified
 -- residuals, including the order within each side of the retained invalid pair.

@@ -57,7 +57,7 @@ import GHC.Float (castDoubleToWord64)
 import qualified Data.HashMap.Strict as H
 import Control.Monad (guard, when)
 import System.Mem.StableName (eqStableName, makeStableName)
-import Data.Bits (countLeadingZeros, finiteBitSize, shiftL, shiftR, setBit, testBit)
+import Data.Bits ((.&.), countLeadingZeros, finiteBitSize, shiftL, shiftR, setBit, testBit)
 import Data.Hashable (hash)
 import Data.List (find, foldl', partition)
 import Data.Maybe (isNothing)
@@ -70,7 +70,7 @@ import Type.Reflection
     ( SomeTypeRep(..), TyCon, eqTypeRep, splitApps, typeRep, typeRepTyCon, (:~~:)(HRefl) )
 import qualified Data.Vector.Strict as V
 import qualified Data.Vector.Unboxed as U
-import Data.Word (Word8, Word32, Word64)
+import Data.Word (Word8, Word16, Word32, Word64)
 import GHC.Exts (isTrue#, reallyUnsafePtrEquality#)
 
 import ExchangeAlgebra.Algebra.Base.Representation (Hat(..))
@@ -267,8 +267,8 @@ foldBalanceGroups keyOf emit start (Batch _ _ tables) = V.foldl' table start tab
 -- | Opaque bases can expose ragged, heterogeneous coordinates. Exact queries
 -- follow whole-base equality. Wildcard queries use the same concrete-coordinate
 -- test as the map index, including the requirement that the coordinate exists.
-wholeAxis :: HasElementKeys bp => Column bp -> Axis bp
-wholeAxis col = Whole col candidates
+wholeAxis :: HasElementKeys bp => Int -> Column bp -> Axis bp
+wholeAxis n col = Whole col candidates
   where
     candidates q = case col of
         Fixed _ -> Nothing
@@ -282,7 +282,9 @@ wholeAxis col = Whole col candidates
     -- need a directory from component values to distinct whole-column values.
     directories = [case col of
         Fixed _ -> H.empty
-        Varying _ _ rows _ -> H.foldlWithKey' (insert p) H.empty rows | p <- [0..]]
+        Varying{} -> H.foldlWithKey' (insert p) H.empty distinct | p <- [0..]]
+    -- Reproduce the key representatives and collision order of the original buckets.
+    distinct = rangeFold (\m i -> H.insertWith (+) (readColumn col i) (1 :: Int) m) H.empty n
     insert p groups entry _ = case drop p (toElementKeys entry) of
         [] -> groups
         key : _ -> H.insertWith (++) key [entry] groups
@@ -875,16 +877,55 @@ data Codes = Codes !Int !Digits
 digit :: Digits -> Int -> Int
 digit (NarrowCodes xs) i = fromIntegral (xs U.! i)
 digit (WideCodes xs) i = xs U.! i
-data Column a = Fixed !a | Varying !(ReadAt a) Codes (H.HashMap a Candidates) (U.Vector Word8)
-data Candidates = Narrow !(U.Vector Word32) | Wide !(U.Vector Int) | Several [Candidates]
 
-lookupRows :: Element a => a -> H.HashMap a Candidates -> Candidates
-lookupRows = H.lookupDefault (Narrow U.empty)
+-- | A varying reader shares lazy grouping, lookup and selectivity data across positions.
+data Column a = Fixed !a | Varying !(ReadAt a) Codes (ReverseIndex a) (U.Vector Word8)
 
+-- | A page holds at most 65535 rows, so its exclusive end fits in a Word16 too.
+-- Each hash bucket occupies a slice of the page's permutation of local row numbers.
+data ReverseIndex a = Pages !Int !(ReadAt a) {-# NOUNPACK #-} !PageStarts !(U.Vector Word16)
+                    | Large !(H.HashMap a (U.Vector Int))
+
+-- | Keep the starts identifiable in the non-forcing ownership census.
+data PageStarts = PageStarts !(U.Vector Word16)
+
+-- | A probe describes a bucket in every page, or the exact rows of a large index.
+data Candidates = Narrow !Int !Int !(Int -> Bool) !PageStarts !(U.Vector Word16)
+                | Wide !(U.Vector Int)
+                | Several [Candidates]
+
+-- | Maximum page length including the representable exclusive end.
+pageSize :: Int
+pageSize = 65535
+
+-- | Locate candidate rows for one concrete value. Pages defer equality to the row fold.
+lookupRows :: Element a => a -> ReverseIndex a -> Candidates
+lookupRows x (Pages width at starts rows) =
+    Narrow width (hash x .&. (width - 1)) (\i -> x == at i) starts rows
+lookupRows x (Large groups) = Wide (H.lookupDefault U.empty x groups)
+
+-- | Visit exact matches in descending physical order within each supplied bucket.
+{-# INLINE foldCandidates #-}
 foldCandidates :: (z -> Int -> z) -> z -> Candidates -> z
-foldCandidates f z (Narrow xs) = U.foldl' (\a i -> f a (fromIntegral i)) z xs
+foldCandidates f z (Narrow width bucket matches (PageStarts starts) rows) =
+    pages ((U.length rows - 1) `quot` pageSize) z
+  where
+    pages page !acc
+        | page < 0 = acc
+        | otherwise = pages (page - 1) (visit end acc)
+      where
+        base = page * pageSize
+        slot = page * (width + 1) + bucket
+        begin = base + fromIntegral (starts U.! slot)
+        end = base + fromIntegral (starts U.! (slot + 1))
+        visit j !a
+            | j == begin = a
+            | matches i = visit (j - 1) (f a i)
+            | otherwise = visit (j - 1) a
+          where i = base + fromIntegral (rows U.! (j - 1))
 foldCandidates f z (Wide xs) = U.foldl' f z xs
 foldCandidates f z (Several buckets) = foldl' (foldCandidates f) z buckets
+
 data Axis bp where
     Axis :: Element a => !(bp -> a) -> !(Column a) -> Axis bp
     Whole :: HasElementKeys bp => !(Column bp) -> (bp -> Maybe Candidates) -> Axis bp
@@ -943,8 +984,7 @@ varying n at codes = Varying at codes index bins
                         UM.modify counts (+ 1) (countBucket (at i))
                         fill (i + 1)
         fill 0
-    index = packBuckets n (rangeFold insert H.empty n)
-    insert groups i = H.insertWith (++) (at i) [i] groups
+    index = reverseIndex n at
 
 -- A bounded frequency table is demanded only when two row indexes compete.
 countBuckets :: Int
@@ -953,11 +993,57 @@ countBuckets = 64
 countBucket :: Element a => a -> Int
 countBucket x = hash x `mod` countBuckets
 
-packBuckets :: Int -> H.HashMap a [Int] -> H.HashMap a Candidates
-packBuckets n
-    | toInteger n <= toInteger (maxBound :: Word32) =
-        H.map (Narrow . U.fromList . fmap fromIntegral)
-    | otherwise = H.map (Wide . U.fromList)
+-- | Build only when a query selects this axis. Count, prefix-sum, then scatter
+-- in physical order. Reading each slice backwards gives descending row numbers.
+-- Invariant: each page ends at or below maxBound :: Word16. Both output arrays
+-- are fully initialized and have no mutable uses after the page loop.
+reverseIndex :: Element a => Int -> ReadAt a -> ReverseIndex a
+reverseIndex n at
+    | toInteger n > toInteger (maxBound :: Word32) =
+        Large (H.map U.fromList (rangeFold insert H.empty n))
+    | otherwise = runST $ do
+        starts <- UM.new (pages * (width + 1))
+        rows <- UM.new n
+        cursors <- UM.new width
+        let pageLoop page
+                | page == pages = pure ()
+                | otherwise = do
+                    let base = page * pageSize
+                        size = min pageSize (n - base)
+                        slot = page * (width + 1)
+                        bucket i = hash (at (base + i)) .&. (width - 1)
+                        count i | i == size = pure ()
+                                | otherwise = UM.modify cursors (+ 1) (bucket i) >> count (i + 1)
+                        prefix k !pos
+                            | k == width = UM.write starts (slot + k) (fromIntegral pos)
+                            | otherwise = do
+                                len <- UM.read cursors k
+                                UM.write starts (slot + k) (fromIntegral pos)
+                                UM.write cursors k pos
+                                prefix (k + 1) (pos + len)
+                        scatter i
+                            | i == size = pure ()
+                            | otherwise = do
+                                let k = bucket i
+                                pos <- UM.read cursors k
+                                UM.write rows (base + pos) (fromIntegral i)
+                                UM.write cursors k (pos + 1)
+                                scatter (i + 1)
+                    UM.set cursors (0 :: Int)
+                    count 0
+                    prefix 0 0
+                    scatter 0
+                    pageLoop (page + 1)
+        pageLoop 0
+        ends <- U.unsafeFreeze starts
+        order <- U.unsafeFreeze rows
+        pure (Pages width at (PageStarts ends) order)
+  where
+    insert groups i = H.insertWith (++) (at i) [i] groups
+    pages = 1 + (n - 1) `quot` pageSize
+    -- A full page averages four to eight rows per bucket for uniform hashes.
+    target = max 1 (min pageSize n `quot` 4)
+    width = 1 `shiftL` (finiteBitSize target - 1 - countLeadingZeros target)
 
 boxedColumn :: Element a => V.Vector a -> Column a
 boxedColumn xs = varying n (xs V.!) codes
@@ -1307,7 +1393,7 @@ basisWriter pools previous Opaque = do
             resolve <- either (pure . pure . Fixed) (elementColumn pools previous) raw
             pure $ do
                 column <- resolve
-                pure (Plain (readColumn column), [wholeAxis column])
+                pure (Plain (readColumn column), [wholeAxis n column])
     pure (put, end)
 basisWriter _ _ (Constant result) = pure (\_ _ -> pure (), \_ -> pure (pure (Plain (const result), [])))
 basisWriter pools previous (fn :$ project) = do
@@ -1583,7 +1669,8 @@ genericWriter pools = do
             amount <- either const valueReader <$> endValue total
             pure $ do
                 bp <- basis
-                pure (Generic os ends True bits (readColumn bp) (columnsOf [wholeAxis bp]) amount)
+                pure (Generic os ends True bits (readColumn bp)
+                    (columnsOf [wholeAxis total bp]) amount)
     pure (Writer put end)
 
 -- | Encode the width and sides of a short row without allocating a side vector.

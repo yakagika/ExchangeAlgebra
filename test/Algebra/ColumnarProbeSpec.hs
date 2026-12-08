@@ -1,3 +1,4 @@
+{-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE ScopedTypeVariables #-}
@@ -6,7 +7,7 @@
 {-# OPTIONS_GHC -Wall #-}
 
 -- | Compare the experimental sigma result to the map-only construction.
-module Algebra.ColumnarProbeSpec (runTests) where
+module Algebra.ColumnarProbeSpec (runTests, checkReverseIndexes) where
 
 import Control.Exception (ErrorCall, displayException, evaluate, try)
 import Control.Monad (forM_, replicateM, unless)
@@ -30,7 +31,8 @@ import ExchangeAlgebra.Accounting.Exchange (ExBaseClass(..))
 import ExchangeAlgebra.Accounting.Transfer (TransferError(InvalidPosting),
                                            TransferJournalError(TransferFailed),
                                            TransferShare(Relabel),
-                                           mkTransferTable, transferEntriesBy, transferEntriesWith,
+                                           mkTransferTable, transferEntries, transferEntriesBy,
+                                           transferEntriesWith,
                                            (.->), (|%))
 import ExchangeAlgebra.Algebra (Alg, BaseClass, CountUnit(..), Element(..), ElementKey(..),
                                 HasElementKeys(..), Hashable(..), Hat(..), HatBase(..),
@@ -1415,6 +1417,125 @@ checkQueryIntersection = do
     check "overlapping intersections preserve projected term order"
         (listPostings (EA.proj overlap reference)) (listPostings (EA.proj overlap packed))
 
+-- | Colliding pairs, with ordinary equality and a separate wildcard.
+newtype IndexKey = IndexKey Int deriving (Eq, Ord, Show, Generic)
+instance Binary.Binary IndexKey
+instance Hashable IndexKey where
+    hashWithSalt salt (IndexKey i) = hashWithSalt salt (i `div` 2)
+instance Element IndexKey where
+    wildcard = IndexKey (-1)
+instance BaseClass IndexKey
+
+-- | Two skewed coordinates make opposite query columns selective.
+type IndexFields = (AccountTitles, IndexKey, EA.Wild Int, EA.Wild Int)
+instance ExBaseClass (HatBase IndexFields) where
+    getAccountTitle (_ :< (title, _, _, _)) = title
+    setAccountTitle (side :< (_, k, x, y)) title = side :< (title, k, x, y)
+
+-- | Expose the same coordinates from a non-tuple so basisLayout selects wholeAxis.
+newtype IndexWhole = IndexWhole IndexFields deriving (Eq, Ord, Show, Generic)
+instance Binary.Binary IndexWhole
+instance Hashable IndexWhole where
+    hashWithSalt salt (IndexWhole k) = hashWithSalt salt k
+instance Element IndexWhole where
+    wildcard = IndexWhole wildcard
+    haveWildcard (IndexWhole k) = haveWildcard k
+    ignoreWildcard (IndexWhole a) (IndexWhole b) = IndexWhole (ignoreWildcard a b)
+instance HasElementKeys IndexWhole where
+    toElementKeys (IndexWhole fields) = toElementKeys fields
+instance BaseClass IndexWhole
+instance ExBaseClass (HatBase IndexWhole) where
+    getAccountTitle (_ :< IndexWhole (title, _, _, _)) = title
+    setAccountTitle (side :< IndexWhole (_, k, x, y)) title =
+        side :< IndexWhole (title, k, x, y)
+
+-- | The standalone probe also records these observations against the baseline executable.
+checkReverseIndexes :: (String -> Bytes.ByteString -> IO ()) -> IO ()
+checkReverseIndexes record = do
+    check "distinct index values have the same hash" True $
+        IndexKey 0 /= IndexKey 1 && hash (IndexKey 0) == hash (IndexKey 1)
+    forM_ [512,128,100,1] $ \width -> do
+        let keys = map (fields width) [0..511]
+        check "index cardinality" width (length (List.nub [k | (_,k,_,_) <- keys]))
+        check "stored wildcard" True (any haveWildcard keys)
+        let bin a = hash a `mod` 64
+            left = [bin x | (_,_,x,_) <- keys]
+            right = [bin y | (_,_,_,y) <- keys]
+            freq bins k = length (List.filter (== bin (EA.Exactly (k :: Int))) bins)
+        check "left and right frequency classes exchange precedence" True $
+            freq left 2 == 1 && freq right 1 > 256 && freq right 2 == 1 && freq left 1 > 256
+        fixture ("tuple-" ++ show width) id keys
+        fixture ("whole-" ++ show width) IndexWhole keys
+    -- Retain the visit order across the last Word16 offset and the next page.
+    let size = 65538 :: Int
+        key i = (if i >= 65534 then Yen else Amount, Yen)
+        packed = EA.sigma [0..size-1] (\i -> fromIntegral (i+1) .@ Not :< key i)
+        selected = concatMap (C.foldExact (Yen,Yen) (\xs _ v -> v : xs) [])
+            (Core.columnarBatches packed)
+    check "descending candidates across page boundary" [65535..65538 :: Double] selected
+  where
+    fields width i = (Sales, IndexKey (i `rem` width), x, y)
+      where
+        x | i == 1 = EA.Exactly 2
+          | i == 3 = EA.Wild
+          | otherwise = EA.Exactly 1
+        y = EA.Exactly (if i == 2 then 2 else 1)
+    fixture :: forall a. (BaseClass a, HasElementKeys a, ExBaseClass (HatBase a), Binary.Binary a)
+            => String -> (IndexFields -> a) -> [IndexFields] -> IO ()
+    fixture label wrap keys = do
+        let rows :: [Alg Double (HatBase a)]
+            rows = zipWith (\i k -> fromIntegral (1 + i `rem` 11) .@ Not :< wrap k)
+                       [0 :: Int ..] keys
+            input = EA.sigma rows id
+            mapping = I.unionsMerge rows
+            patterns = [("exact", keys !! 1), ("one", (wildcard, IndexKey 0, wildcard, wildcard)),
+                        ("left", (wildcard,wildcard,EA.Exactly 2,EA.Exactly 1)),
+                        ("right", (wildcard,wildcard,EA.Exactly 1,EA.Exactly 2)),
+                        ("empty", (wildcard,IndexKey 999,wildcard,wildcard)),
+                        ("all", wildcard)]
+            save field actual expected = do
+                unless (actual == expected && expected == actual) (fail (label ++ " " ++ field))
+                record (label ++ "-" ++ field) $ Binary.encode
+                    (Binary.encode actual, Binary.encode (EA.toList actual), show actual)
+        check (label ++ " stores rows in a batch") (512,512) (columnarCounts input)
+        forM_ patterns $ \(name, query) -> do
+            let bp = wrap query
+                select = EA.proj [HatNot :< bp]
+                scalars alg = (EA.projNetNorm [HatNot :< bp] alg,
+                               EA.balanceBy [Not :< bp] [Hat :< bp] alg)
+                groups = concatMap (C.foldSelected [(HatNot,bp)] (flip (:)) []
+                                    (\xs _ _ values -> values : xs) []) (Core.columnarBatches input)
+            case name of
+                "left" -> check (label ++ " concrete x excludes the stored wildcard")
+                              2 (EA.norm (select input))
+                "right" -> check (label ++ " rare y selects only its posting")
+                               3 (EA.norm (select input))
+                "empty" -> check (label ++ " no matching key") True (EA.isZero (select input))
+                _ -> pure ()
+            save name (select input) (select mapping)
+            check (label ++ " projected term order " ++ name)
+                (listPostings (select mapping)) (listPostings (select input))
+            check (label ++ " indexed scalar " ++ name) (scalars mapping) (scalars input)
+            check (label ++ " selected rows " ++ name)
+                (EA.norm (select mapping)) (sum (concat groups))
+            record (label ++ "-rows-" ++ name) (Binary.encode (scalars input, groups))
+        let byBase a = (EA.balanceMapBy Just a, EA.netPairMapBy Just a)
+            observed = byBase input
+        check (label ++ " grouped balances") (byBase mapping) observed
+        record (label ++ "-grouped-balances") (Binary.encode observed)
+        rules <- requireRight (mkTransferTable
+            [wrap (Sales, wildcard, wildcard, wildcard)
+                .-> wrap (GrossProfit, wildcard, wildcard, wildcard) |% Relabel])
+        transferred <- requireRight (transferEntries rules input)
+        mapTransfer <- requireRight (transferEntries rules mapping)
+        unless (EA.norm transferred > 0) (fail (label ++ " empty transfer"))
+        save "transfer" transferred mapTransfer
+        save "hat" ((EA..^) input) ((EA..^) mapping)
+        save "bar" (EA.bar input) (EA.bar mapping)
+        result <- requireRight (closingEntries input)
+        reference <- requireRight (closingEntries mapping)
+        save "closing" result reference
+
 checkPagedResidualGrowth :: IO ()
 checkPagedResidualGrowth = do
     check "residual table grows across key pages without a map-backed opening"
@@ -1848,6 +1969,7 @@ checkClosingFailures = do
 
 runTests :: IO ()
 runTests = do
+    checkReverseIndexes (\_ _ -> pure ())
     checkQueryIntersection
     checkBarResult
     checkPagedResidualGrowth

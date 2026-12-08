@@ -67,7 +67,7 @@ for program in "${programs[@]}"; do
     if ! "$ghc" --make -v0 -j4 -O1 -XHaskell2010 -threaded -rtsopts -feager-blackholing \
         -optl-Wl,-ld_classic -pgmc "$DEVELOPER_DIR/usr/bin/clang" \
         -pgml "$DEVELOPER_DIR/usr/bin/clang" -no-user-package-db -package-db "$db" \
-        -i -i"$probe" -i"$source_dir" -outputdir "$probe/build/$variant" \
+        -i -i"$probe" -i"$source_dir" -i"$PWD/test" -outputdir "$probe/build/$variant" \
         ${objects[@]+"${objects[@]}"} ${defines[@]+"${defines[@]}"} ${main[@]+"${main[@]}"} "$probe/$program.hs" -o "$probe/bin/$variant-$program" \
         >"$log" 2>&1; then
         cat "$log" >&2

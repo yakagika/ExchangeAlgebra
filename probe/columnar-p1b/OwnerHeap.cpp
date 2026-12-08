@@ -19,9 +19,9 @@ namespace {
 const char *owners[] = {"input", "opening", "ledger", "transfer", "inventory",
     "profit", "balances", "closing_input", "entries", "joined", "bar"};
 enum Role { Order, Amount, Codes, Direct, Dictionary, Reverse, OpeningMap,
-            BarMap, Note, Association, Frequency, RoleCount };
+            BarMap, Note, Association, Frequency, ReverseStarts, RoleCount };
 const char *roles[] = {"order", "amount", "codes", "direct", "dictionary",
-    "reverse", "opening_map", "bar_map", "note", "association", "frequency"};
+    "reverse", "opening_map", "bar_map", "note", "association", "frequency", "reverse_starts"};
 struct Marks {
     unsigned owners = 0;
     unsigned roles = 0;
@@ -63,6 +63,7 @@ class Census {
 
 public:
     Graph graph;
+    std::vector<Closure *> pageStarts;
 
     // On this model a dictionary reader captures a raw digit array and a
     // boxed forward array. A direct reader captures only the boxed vector.
@@ -127,6 +128,9 @@ public:
             // Its work has no stored result at this checkpoint.
             if (structural && (bit == (1u << Codes) || bit == (1u << Reverse) || bit == (1u << Frequency)) && thunk(p))
                 continue;
+            if (structural && bit == (1u << Reverse) &&
+                strstr(constructor(p), ":ExchangeAlgebra.Algebra.Core.Columnar.PageStarts"))
+                pageStarts.push_back(p);
             children(p);
         }
     }
@@ -145,6 +149,7 @@ std::string category(Closure *p, const Marks &mark) {
     if (has(Direct)) return "direct";
     if (has(OpeningMap)) return "opening_map";
     if (has(BarMap)) return "bar_map";
+    if (raw && has(ReverseStarts)) return "reverse_starts";
     if (has(Reverse)) return raw ? "reverse_rows" : "reverse_map";
     if (has(Note)) return "note";
     return std::string(owners[__builtin_ctz(mark.owners)]) + "_other";
@@ -180,10 +185,12 @@ extern "C" uint64_t owner_census(int term, const char *stage, int count,
             if (!strcmp(label, roles[j])) census.walk(p, 1u << j, true);
     }
 
+    for (auto p : census.pageStarts) census.walk(p, 1u << ReverseStarts, true);
+
     std::map<unsigned, uint64_t> groups;
     std::map<std::string, uint64_t> structures;
     for (const char *label : {"amount", "codes", "order", "dictionary", "direct",
-                              "opening_map", "reverse_rows", "reverse_map", "bar_map", "note", "association", "frequency"})
+                              "opening_map", "reverse_rows", "reverse_starts", "reverse_map", "bar_map", "note", "association", "frequency"})
         structures[label] = 0;
     uint64_t singleField = 0, sharedFields = 0, directPointers = 0;
     uint64_t total = 0;
