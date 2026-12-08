@@ -84,6 +84,7 @@ import qualified ExchangeAlgebra.Journal as EJ
 import ExchangeAlgebra.Journal (Note(..), (.|))
 import qualified ExchangeAlgebra.Simulation.Network as Network
 #ifdef COLUMNAR
+import qualified BarResult
 import qualified ExchangeAlgebra.Algebra.Core.Representation as Core
 import ExchangeAlgebra.Journal.Core.Representation (columnarJournalCounts)
 #endif
@@ -609,6 +610,9 @@ optionLabel options = case names of
          ++ ["map-closing" | mapClosing options]
 
 data Inspection = Observations | Digest (Maybe String)
+#ifdef COLUMNAR
+                | BarResult BarResult.Reference
+#endif
 
 -- | Run the same term computation without collecting timing or live heap data.
 inspectTerm :: Inspection -> Options -> Inputs -> TransferTable HatBase2 -> Term -> Alg -> IO Alg
@@ -628,6 +632,13 @@ inspectTerm inspection options inputs rules term opening = do
     evaluate (forceAlg carry)
     validate inputs term openingNorm observedNorm balances
     case inspection of
+#ifdef COLUMNAR
+        BarResult reference -> do
+            let firm = Company 0
+                exact = Not :< (Products, firm, firm, Amount)
+                query = HatNot :< (Cash, wildcard, wildcard, Yen)
+            BarResult.observe reference ("term-" ++ show term) exact query carry
+#endif
         Digest condition -> do
             let postings = countLedger ledger
                 (chunked, total) = coverage postings ledger
@@ -882,6 +893,11 @@ ownerTerm options inputs rules fixed baseline term opening = do
     _ <- evaluate (force (take 1 balances))
     let queried = participant "balances" balances : views
     s6 <- step "first" s5 queried
+#ifdef COLUMNAR
+    when (term == 2) $ do
+        _ <- ownerSample term "opening_first" Nothing open
+        pure ()
+#endif
     _ <- evaluate (force balances)
     s7 <- step "all" s6 queried
     algebra <- evaluate (EJ.toAlg ledger)
@@ -900,6 +916,7 @@ ownerTerm options inputs rules fixed baseline term opening = do
     evaluate (forceAlg carry)
     s11 <- step "bar" s10 (algParticipant "bar" carry : combined)
 #ifdef COLUMNAR
+    ownerLine term "bar_terms" (toInteger (snd (Core.columnarCounts carry)))
     (hash, keys, amounts) <- Core.readOwnerCapacity
     forM_ [("hash", hash), ("keys", keys), ("amounts", amounts)] $ \(name, bytes) ->
         ownerLine term ("capacity_" ++ name) (toInteger bytes)
@@ -910,10 +927,7 @@ ownerTerm options inputs rules fixed baseline term opening = do
 runOwners :: [String] -> IO ()
 runOwners arguments = do
     (count, options) <- either die pure (parseArguments arguments)
-    enabled <- getRTSStatsEnabled
-    unless enabled (die "Enable RTS statistics with +RTS -N1 -T")
-    caps <- getNumCapabilities
-    unless (caps == 1) (die "--owners requires +RTS -N1")
+    requireOwnerRTS
     inputs <- prepareInputs count
     rules <- checked grossProfitRules
     let fixed = [participant "input" inputs, participant "input" rules]
@@ -928,7 +942,32 @@ runOwners arguments = do
     printf "validated sparse-trade-model N=%d E=%d T=4 options=%s\n"
         count (Network.edgeCount (network inputs)) (optionLabel options)
 
+-- | The heap walker needs a single capability and a live-heap sample after GC.
+requireOwnerRTS :: IO ()
+requireOwnerRTS = do
+    enabled <- getRTSStatsEnabled
+    unless enabled (die "Enable RTS statistics with +RTS -N1 -T")
+    caps <- getNumCapabilities
+    unless (caps == 1) (die "Owner measurements require +RTS -N1")
+
 #endif
+#if defined(EA_COUNT_OWNERS) && defined(COLUMNAR)
+-- | Count the result as the sole heap root after netting distinct integer bases.
+syntheticOwners :: String -> IO ()
+syntheticOwners size = case readMaybe size of
+    Just n | n > 1 -> do
+        requireOwnerRTS
+        let post :: Int -> EA.Alg Double (HatBase (EA.Wild Int, CountUnit))
+            post i = 1 .@ Not :< (EA.Exactly i, Yen)
+            result = EA.bar (EA.sigma [1 .. n :: Int] post)
+            (packed, terms) = Core.columnarCounts result
+        unless (terms == n && EA.norm result == fromIntegral n) (die "synthetic residuals")
+        _ <- keepingAlive result majorLiveBytes
+        live <- Owners.census 1 "synthetic" [Root "bar" result]
+        printf "synthetic terms %d packed %d bytes %d\n" terms packed live
+    _ -> die "Expected a residual base count greater than one"
+#endif
+
 data StageGC = StageGC !Word32 !Word32 !Int64
 
 measureStageGC :: IO a -> IO (a, StageGC)
@@ -995,7 +1034,23 @@ runClosingSplit arguments = do
 main :: IO ()
 main = do
     arguments <- getArgs
-    case partition (`elem` specialModes) arguments of
+    case arguments of
+#ifdef COLUMNAR
+        "--bar-record" : dir : rest -> barCheck (BarResult.Record dir) rest
+        "--bar-compare" : dir : rest -> barCheck (BarResult.Compare dir) rest
+#ifdef EA_COUNT_OWNERS
+        ["--bar-synthetic-owners", n] -> syntheticOwners n
+#endif
+#endif
+        _ -> dispatch arguments
+  where
+#ifdef COLUMNAR
+    barCheck :: BarResult.Reference -> [String] -> IO ()
+    barCheck reference ["synthetic"] = BarResult.synthetic reference
+    barCheck reference rest = runInspection (BarResult reference) rest
+#endif
+    dispatch :: [String] -> IO ()
+    dispatch args = case partition (`elem` specialModes) args of
         ([], rest)                -> runTimed rest
         (["--digest"], rest)      -> runInspection (Digest Nothing) rest
         (["--digest-both"], rest) -> runCombinedDigest rest
@@ -1009,7 +1064,6 @@ main = do
         (["--materialize-counts"], rest) -> runDiagnostic Materialization rest
         (["--bar-work"], rest)    -> runDiagnostic BarWork rest
         _                         -> die "Choose at most one inspection flag"
-  where
     specialModes :: [String]
     specialModes =
         [ "--digest", "--digest-both", "--observe", "--residency", "--peak", "--closing-split"

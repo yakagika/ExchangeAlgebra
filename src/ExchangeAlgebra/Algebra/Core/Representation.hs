@@ -1489,7 +1489,7 @@ barCountMerge a b = C.countBar C.Merge (mergeAccum a b)
 barColumns :: (HatVal v, HatBaseClass b) => Alg v b -> Alg v b
 barColumns algebra
     | Map.null reduced = Zero
-    | otherwise = linerFromMap reduced
+    | otherwise = packResiduals reduced
   where
     reduced = Map.fromList $ case algebra of
         Blocks parts -> foldBarGroups keep [] parts
@@ -1515,6 +1515,29 @@ barColumns algebra
         loose a (IndexedPairs m _) = maybe a (pairAppend a) (Map.lookup key m)
         save a h bp v | bp == key = pairAppend a (if h == Hat then HatOne v else NotOne v)
                       | otherwise = a
+
+-- | Store one row per surviving base in the old map's traversal order.
+-- Keep small maps and collision buckets intact. A legacy pair or an
+-- unrepresentable residual abandons the batch and preserves the entire map.
+packResiduals :: forall v b. (HatVal v, HatBaseClass b)
+              => Map.HashMap (BasePart b) (Pair v) -> Alg v b
+packResiduals pairs
+    | Map.size pairs >= 64
+    , not (hasHashCollision pairs)
+    , C.Row origin first rest <- Map.foldrWithKey row (C.End True) pairs
+    , (batch, True) <- C.buildBatch origin first rest = Blocks (Packed batch)
+    | otherwise = linerFromMap pairs
+  where
+    row :: BasePart b -> Pair v -> C.Rows v (BasePart b) Bool -> C.Rows v (BasePart b) Bool
+    row bp pair ~rest = case pair of
+        HatOne v -> single Hat v
+        NotOne v -> single Not v
+        PairSeq{} -> C.End False
+      where
+        single :: Hat -> v -> C.Rows v (BasePart b) Bool
+        single side v
+            | isErrorValue v = C.End False
+            | otherwise = C.Row (Just C.Leaf) (V.singleton (side, bp, v)) rest
 
 -- Each hash slot names a dense row. A completed key page is immutable;
 -- only the current page receives new keys. Amounts keep the same row id.

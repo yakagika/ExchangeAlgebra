@@ -1367,6 +1367,35 @@ postingBits = grouped . map (Bifunctor.first castDoubleToWord64)
 closingBits :: HatBaseClass b => Alg Double b -> Map.Map b [Word64]
 closingBits = postingBits . foldPostings
 
+-- | Check packed residuals and the two map fallbacks on inputs above the packing threshold.
+checkBarResult :: IO ()
+checkBarResult = do
+    let input = EA.sigma [1..96] (\i -> fromIntegral i .@ basis i) :: Ledger
+        result = EA.bar input
+        expected = EA.bar (Core.materialize input)
+        extra = 1 .@ basis 1
+    check "bar packs every distinct residual" (96, 96) (columnarCounts result)
+    forM_ [ ("result", id), ("append", (.+ extra)), ("prepend", (extra .+))
+          , ("projection", EA.proj [HatNot :< (Sales, wildcard, wildcard, Yen)])
+          , ("reverse", (EA..^)), ("repeat", EA.bar) ] $ \(name, op) -> do
+        let old = op expected
+            new = op result
+        check (name ++ " EQ, bytes, term order, show and norm")
+            (True, Binary.encode old, listPostings old, show old, EA.norm old)
+            (old == new, Binary.encode new, listPostings new, show new, EA.norm new)
+    let collision = EA.sigma [1..96] (\i -> uncurry (.@) (posting 3 Not Cash i))
+        invalid = input .+ I.Single (1/0) (basis 2) .+ (4 .@ basis 2)
+    forM_ [("collision", collision), ("nonfinite", invalid)] $ \(name, source) -> do
+        let actual = EA.bar source
+            old = EA.bar (Core.materialize source)
+        check (name ++ " retains all map entries") (0, length (listPostings old))
+            (columnarCounts actual)
+        check (name ++ " retains side sequences and encoded order")
+            (True, Binary.encode old) (actual == old, Binary.encode actual)
+  where
+    basis :: Int -> Basis
+    basis i = (if even i then Hat else Not) :< (Sales, Tagged 0 "", i, Yen)
+
 checkPagedResidualGrowth :: IO ()
 checkPagedResidualGrowth = do
     check "residual table grows across key pages without a map-backed opening"
@@ -1800,6 +1829,7 @@ checkClosingFailures = do
 
 runTests :: IO ()
 runTests = do
+    checkBarResult
     checkPagedResidualGrowth
     checkConstruction
     checkCollisionRepresentatives

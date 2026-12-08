@@ -1,0 +1,114 @@
+{-# LANGUAGE FlexibleContexts #-}
+{-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE TypeFamilies #-}
+
+-- | The reference executable writes full observations. The candidate reads them
+-- without sorting, hashing, or decoding through the checked posting boundary.
+module BarResult (Reference(..), observe, synthetic) where
+
+import Control.Monad (forM_, unless)
+import qualified Data.Binary as Binary
+import qualified Data.ByteString.Lazy as Bytes
+import qualified Data.HashMap.Strict as HashMap
+import qualified Data.Text as Text
+import ExchangeAlgebra.Accounting.Account (AccountTitles(..))
+import ExchangeAlgebra.Accounting.Closing (closingEntries)
+import ExchangeAlgebra.Accounting.Exchange (ExBaseClass)
+import ExchangeAlgebra.Algebra ( Alg
+                               , Element(wildcard)
+                               , Hat(..)
+                               , HatBase(..)
+                               , (.@)
+                               , (.+)
+                               )
+import qualified ExchangeAlgebra.Algebra as EA
+import qualified ExchangeAlgebra.Algebra.Core.Representation as Core
+import System.Exit (die)
+import System.FilePath ((</>))
+
+-- | Directory containing the reference executable's observations.
+data Reference = Record FilePath | Compare FilePath
+
+-- | Compare the result and its public operations at exact and wildcard bases.
+observe :: forall v b. (ExBaseClass b, EA.HatVal v, Binary.Binary v, Binary.Binary b,
+                        Binary.Binary (EA.BasePart b))
+        => Reference
+        -> String
+        -> b
+        -> b
+        -> Alg v b
+        -> IO ()
+observe reference name exact patternBase result = do
+    member "bar" result
+    member "append" (result .+ 3 .@ exact)
+    member "prepend" (3 .@ exact .+ result)
+    member "project" (EA.proj [patternBase] result)
+    member "project-exact" (EA.proj [exact] result)
+    member "bar-again" (EA.bar result)
+    member "hat" ((EA..^) result)
+    case closingEntries result of
+        Left err -> bytes "closing-status" (Binary.encode (show err))
+        Right entries -> bytes "closing-status" (Binary.encode ("Right" :: String))
+                      >> member "closing" entries
+  where
+    bytes :: String -> Bytes.ByteString -> IO ()
+    bytes field actual = case reference of
+        Record dir -> Bytes.writeFile (dir </> name ++ "." ++ field) actual
+        Compare dir -> do
+            expected <- Bytes.readFile (dir </> name ++ "." ++ field)
+            unless (actual == expected) (die (name ++ " differs in " ++ field))
+
+    member :: String -> Alg v b -> IO ()
+    member field actual = do
+        let pairs = Core.foldPairs (\acc k p -> (k,p) : acc) [] actual
+            file :: FilePath -> FilePath
+            file dir = dir </> name ++ "." ++ field ++ ".pairs"
+        case reference of
+            Record dir -> Binary.encodeFile (file dir) pairs
+            Compare dir -> do
+                stored <- Binary.decodeFile (file dir)
+                let expected = case stored of
+                        [] -> Core.Zero
+                        _ -> Core.linerFromMap (HashMap.fromList stored)
+                unless (expected == actual && actual == expected) $
+                    die (name ++ " differs in == for " ++ field)
+        bytes (field ++ ".binary") (Binary.encode actual)
+        bytes (field ++ ".list") (Binary.encode (EA.toList actual))
+        bytes (field ++ ".show") (Binary.encode (show actual))
+        bytes (field ++ ".norm") (Binary.encode (EA.norm actual))
+
+-- | Each fixture checks the input term stream and its independently specified
+-- residuals, including the order within each side of the retained invalid pair.
+synthetic :: Reference -> IO ()
+synthetic reference = forM_ fixtures $ \(name, input, expected) -> do
+    let algebra = EA.sigma input singleton
+        residual = EA.bar algebra
+        actualRows = reverse (EA.foldEntries (\xs v b -> (v,b) : xs) [] algebra)
+    unless (actualRows == input && length input > 1) (die (name ++ ": input fixture"))
+    unless (residual == EA.fromList (map singleton expected)) (die (name ++ ": residuals"))
+    unless (EA.isZero residual == null expected) (die (name ++ ": zero constructor"))
+    observe reference name (basis Not 1) (HatNot :< (Sales, wildcard)) residual
+  where
+    singleton :: (Double, HatBase (AccountTitles, Text.Text))
+              -> Alg Double (HatBase (AccountTitles, Text.Text))
+    singleton (v,b)
+        | isInfinite v = Core.Single v b
+        | otherwise = v .@ b
+    basis :: Hat -> Int -> HatBase (AccountTitles, Text.Text)
+    basis h i = h :< (Sales, Text.pack (show i))
+    allBases = [(fromIntegral i, basis (if odd i then Not else Hat) i) | i <- [1..128]]
+    otherBases = drop 1 allBases
+    n = basis Not 1
+    h = basis Hat 1
+    missing = Not :< (Sales, wildcard)
+    large = 2 ** 53 :: Double
+    fixtures =
+        [ ("survive", allBases, allBases)
+        , ("cancel", [(9,n),(9,h)], [])
+        , ("repeated", [(3,n),(4,h),(11,n),(2,h)] ++ otherBases, (8,n) : otherBases)
+        , ("wildcard", (5,missing) : allBases, (5,missing) : allBases)
+        , ("one", [(2,basis Not 2),(2,basis Hat 2),(7,n)], [(7,n)])
+        , ("round", [(large,n),(1,n),(large,h)] ++ otherBases, (1,n) : otherBases)
+        , ("nonfinite", [(4,n),(2,h),(1/0,n),(3,h),(5,n)] ++ otherBases,
+                        [(4,n),(1/0,n),(5,n),(2,h),(3,h)] ++ otherBases)
+        ]
