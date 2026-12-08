@@ -30,6 +30,12 @@ LOCK_LIMIT = 2 * 3600
 LOAD_LIMIT = 15 * 60
 UPTIME_LIMIT = 5
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+# Scale runs: companies, estimate (s), per-process limit (s), heap flags. -M
+# stops a process before the 36 GB host swaps. GHC compacts the oldest
+# generation once live data passes -c percent of -M (default 30), so the
+# million-company runs set -c100: live data there reaches about 11 GB.
+SCALE_COUNTS = ((100_000, 120, 1800, ("-M30g",)),
+                (1_000_000, 1200, 3 * 3600, ("-M34g", "-c100")))
 
 
 @dataclass(frozen=True)
@@ -40,6 +46,7 @@ class Case:
     estimate: int
     variants: tuple = VARIANTS
     rts: tuple = ()
+    limit: int = RUN_LIMIT
 
 
 CASES = {
@@ -89,6 +96,20 @@ CASES = {
         for direction in ("prepend", "append")
         for key in ("existing", "new")
         for suffix, preparation in (("", ()), ("-prepared", ("prepared",)))
+    },
+    **{
+        f"scale-{count}{suffix}": Case("Model", (str(count), *flags), 1, estimate,
+                                       rts=(*extra, *heap), limit=limit)
+        for count, estimate, limit, heap in SCALE_COUNTS
+        for suffix, flags, extra in (
+            ("", (), ()),
+            ("-peak", ("--peak",), ()),
+            ("-residency", ("--residency",), ()),
+            ("-bulk-shared-256m", ("--bulk-query", "--shared-columns"), ("-A256m",)),
+            ("-closing-split", ("--closing-split",), ()),
+            ("-bulk-shared-closing-split-256m",
+             ("--closing-split", "--bulk-query", "--shared-columns"), ("-A256m",)),
+        )
     },
     **{shape: Case("Adverse", (shape, "100000"), 2, 5) for shape in SHAPES},
     **{f"{shape}-counts": Case("Adverse", (shape, "100000", "--counts"), 1, 5)
@@ -313,7 +334,7 @@ def checksum_for(binary, checksums):
     return checksums[binary]
 
 
-def run_sample(stem, command, checksum, deadline):
+def run_sample(stem, command, checksum, deadline, limit=RUN_LIMIT):
     wait_for_load(deadline)
     before = uptime(deadline - time.monotonic())
     print(stem.name, before, flush=True)
@@ -326,7 +347,7 @@ def run_sample(stem, command, checksum, deadline):
         with stem.with_suffix(".log").open("w") as output:
             try:
                 status = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT,
-                                        timeout=min(RUN_LIMIT, remaining)).returncode
+                                        timeout=min(limit, remaining)).returncode
             except subprocess.TimeoutExpired:
                 status = 124
             except OSError as error:
@@ -355,14 +376,14 @@ def run_sample(stem, command, checksum, deadline):
     return status
 
 
-def run_all(jobs, logs, first_commands):
+def run_all(jobs, logs, first_commands, total_limit=TOTAL_LIMIT):
     started = time.monotonic()
-    deadline = started + TOTAL_LIMIT
+    deadline = started + total_limit
     checksums = {}
     failed = False
     for case, variant, rep, command in jobs:
         if time.monotonic() >= deadline:
-            raise TimeoutError("3-hour measurement deadline")
+            raise TimeoutError(f"{total_limit // 3600}-hour measurement deadline")
         stem = logs / f"{case}-{variant}-{rep}"
         checksum = checksum_for(command[0], checksums)
         if complete(stem, read_metadata(stem), command, checksum):
@@ -378,7 +399,7 @@ def run_all(jobs, logs, first_commands):
                                      "binary_sha256": checksum})
                 print(f"{stem.name}: {reason}", flush=True)
                 continue
-            status = run_sample(stem, command, checksum, deadline)
+            status = run_sample(stem, command, checksum, deadline, CASES[case].limit)
         if status != 0:
             failed = True
             print(f"{stem.name}: exit {status}; see {stem.with_suffix('.log')}", flush=True)
@@ -398,6 +419,7 @@ def main():
     parser.add_argument("--bin-dir", type=Path, default=ROOT / "bin")
     parser.add_argument("--logs", type=Path, default=ROOT / "runs")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--total-hours", type=int, default=TOTAL_LIMIT // 3600)
     args = parser.parse_args()
 
     bin_dir = args.bin_dir.resolve()
@@ -420,7 +442,7 @@ def main():
     first_commands = {(case, variant): command
                       for case, variant, _, command in schedule(CASES, VARIANTS, (1,), bin_dir)}
     try:
-        return run_all(jobs, args.logs, first_commands)
+        return run_all(jobs, args.logs, first_commands, args.total_hours * 3600)
     except (OSError, TimeoutError) as error:
         parser.exit(1, f"{error}\n")
 
