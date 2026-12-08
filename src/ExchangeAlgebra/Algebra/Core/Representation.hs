@@ -36,6 +36,9 @@ module ExchangeAlgebra.Algebra.Core.Representation
     , sigmaMap
     , columnarBatches
     , columnarCounts
+#ifdef EA_COUNT_OWNERS
+    , resetOwnerCapacity, readOwnerCapacity
+#endif
     , normAccum
     , finishNotes
     , appendNote
@@ -144,6 +147,13 @@ import Control.DeepSeq
 #ifdef EA_COUNT_MATERIALIZE
 import Data.IORef
 import System.IO.Unsafe (unsafePerformIO)
+#endif
+#ifdef EA_COUNT_OWNERS
+import qualified Data.IORef as Owner
+import qualified System.IO.Unsafe as Owner
+import Control.Monad.ST.Unsafe (unsafeIOToST)
+import Foreign.Storable (sizeOf)
+import Data.Word (Word8, Word64)
 #endif
 import GHC.Stack (HasCallStack)
 import GHC.Exts (oneShot)
@@ -1515,6 +1525,29 @@ data BarAmounts s v where
 data BarPage s k v = BarPage !(BarKeys s k) !(BarAmounts s v)
 data BarTable s k v = BarTable !(UM.MVector s Int) !(MV.MVector s (BarPage s k v))
 
+#ifdef EA_COUNT_OWNERS
+-- Component-wise maxima of backing-store payload bytes during the measured
+-- bar. During rehash both slot arrays are live. Key/amount pages grow
+-- monotonically and their final allocated capacity includes the last page.
+{-# NOINLINE ownerCapacity #-}
+ownerCapacity :: Owner.IORef (Int, Int, Int)
+ownerCapacity = Owner.unsafePerformIO (Owner.newIORef (0, 0, 0))
+
+resetOwnerCapacity :: IO ()
+resetOwnerCapacity = Owner.writeIORef ownerCapacity (0, 0, 0)
+
+readOwnerCapacity :: IO (Int, Int, Int)
+readOwnerCapacity = Owner.readIORef ownerCapacity
+
+recordOwnerCapacity :: Int -> Int -> Int -> ST s ()
+recordOwnerCapacity slots keys amountWidth = unsafeIOToST $
+    Owner.modifyIORef' ownerCapacity $ \(!h, !k, !a) ->
+        let !hashBytes = max h (slots * sizeOf (0 :: Int))
+            !keyBytes = max k (keys * sizeOf (0 :: Int))
+            !amountBytes = max a (keys * amountWidth)
+        in (hashBytes, keyBytes, amountBytes)
+
+#endif
 {-# INLINE barKeyAt #-}
 barKeyAt :: BarKeys s k -> Int -> ST s k
 barKeyAt (OpenKeys keys) = MV.read keys
@@ -1606,6 +1639,9 @@ foldBarGroups emit start parts = runST $ do
                                     else seek (if j + 1 == capacity then 0 else j + 1)
                         seek (RELOCATE_HASH key `mod` capacity)
                         rehash (i+1)
+#ifdef EA_COUNT_OWNERS
+            recordOwnerCapacity (UM.length slots + capacity) 0 0
+#endif
             rehash 0
             let extra = pageCount capacity - MV.length pages
             directory <- if extra == 0 then pure pages else do
@@ -1676,6 +1712,14 @@ foldBarGroups emit start parts = runST $ do
     C.countBarST C.ResidualFinalCapacity (UM.length slots)
 #endif
     used <- UM.read usedSlots 0
+#ifdef EA_COUNT_OWNERS
+    if used == 0 then recordOwnerCapacity (UM.length slots) 0 0 else do
+        BarPage _ amounts <- MV.read pages 0
+        let width = case amounts of
+                FloatingAmounts{} -> sizeOf (0 :: Word8) + sizeOf (0 :: Word64) + sizeOf (0 :: Double)
+                BoxedAmounts{} -> sizeOf (0 :: Int)
+        recordOwnerCapacity (UM.length slots) (pageCount used * pageSize) width
+#endif
     let flushPage page remaining !z
             | remaining == 0 = pure z
             | otherwise = do

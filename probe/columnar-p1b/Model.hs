@@ -1,4 +1,7 @@
 {-# LANGUAGE CPP #-}
+#ifdef EA_COUNT_OWNERS
+{-# LANGUAGE ExistentialQuantification #-}
+#endif
 {-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE DerivingStrategies #-}
@@ -83,6 +86,14 @@ import qualified ExchangeAlgebra.Simulation.Network as Network
 #ifdef COLUMNAR
 import qualified ExchangeAlgebra.Algebra.Core.Representation as Core
 import ExchangeAlgebra.Journal.Core.Representation (columnarJournalCounts)
+#endif
+#ifdef EA_COUNT_OWNERS
+import GHC.Conc (getNumCapabilities)
+import OwnerHeap (Root(..))
+import qualified OwnerHeap as Owners
+#ifdef COLUMNAR
+import qualified ExchangeAlgebra.Algebra.Core.Columnar as Column
+#endif
 #endif
 import qualified Observe
 import GHC.Clock (getMonotonicTimeNSec)
@@ -785,6 +796,139 @@ runDiagnostic diagnostic arguments = do
     printf "validated sparse-trade-model N=%d E=%d T=4 options=%s\n"
         count (Network.edgeCount (network inputs)) (optionLabel options)
 
+#ifdef EA_COUNT_OWNERS
+-- The same high-level roots are retained across the GC and the union walk.
+-- Field tags only label objects already reachable from those roots.
+data Participant = forall a. Participant String a (a -> [Root])
+data OwnerSample = OwnerSample !Integer !Integer
+
+participant :: String -> a -> Participant
+participant name value = Participant name value (const [])
+
+algParticipant :: String -> Alg -> Participant
+#ifdef COLUMNAR
+algParticipant name value = Participant name value tags
+  where
+    tags a = concatMap (Column.ownerFields False Root) (Core.columnarBatches a) ++ mapRoot a
+    mapRoot a = case a of
+        Core.Liner m _ | name == "opening" -> [Root "opening_map" m]
+                       | name == "bar" -> [Root "bar_map" m]
+        _ -> []
+#else
+algParticipant = participant
+#endif
+
+journalParticipant :: String -> Ledger -> Participant
+#ifdef COLUMNAR
+journalParticipant name value = Participant name value tags
+  where
+    tags j = Root "note" j : concatMap fields (HashMap.elems (EJ.toMap j))
+    fields a = Root "alg_stop" a : concatMap (Column.ownerFields (name == "ledger") Root) (Core.columnarBatches a)
+#else
+journalParticipant = participant
+#endif
+
+ownerLine :: Term -> String -> Integer -> IO ()
+ownerLine term label = printf "term %d %s %d\n" term label
+
+ownerSample :: Term -> String -> Maybe OwnerSample -> [Participant] -> IO OwnerSample
+ownerSample term label previous participants = keepingAlive participants $ do
+    live <- majorLiveBytes
+    ownerLine term ("a_" ++ label) live
+#ifdef COLUMNAR
+    let roots = [Root name x | Participant name x _ <- participants]
+             ++ concat [tags x | Participant _ x tags <- participants]
+    counted <- Owners.census term label roots
+    ownerLine term ("b_" ++ label ++ "_sum") counted
+#else
+    let counted = 0
+#endif
+    forM_ previous $ \(OwnerSample oldLive oldCounted) -> do
+        let delta = live - oldLive
+        ownerLine term ("delta_" ++ label) delta
+#ifdef COLUMNAR
+        let explained = counted - oldCounted
+        ownerLine term ("explained_" ++ label) explained
+        ownerLine term ("gap_" ++ label) (delta - explained)
+#endif
+    pure (OwnerSample live counted)
+
+-- Return only the next opening. The caller collects after this frame
+-- returns, so neither query thunks nor closing operands survive by accident.
+{-# NOINLINE ownerTerm #-}
+ownerTerm :: Options -> Inputs -> TransferTable HatBase2 -> [Participant]
+          -> OwnerSample -> Term -> Alg -> IO (Alg, OwnerSample)
+ownerTerm options inputs rules fixed baseline term opening = do
+    let step label previous = ownerSample term label (Just previous)
+        open = algParticipant "opening" opening : fixed
+    s1 <- step "opening" baseline open
+    expected <- evaluate (openingNormAt inputs term opening)
+    ledger <- constructLedger options inputs term opening
+    let built = journalParticipant "ledger" ledger : open
+    s2 <- step "built" s1 built
+    ownerLine term "postings" (toInteger (countLedger ledger))
+    observed <- evaluate (unwrap (EA.norm ledger))
+    transfer <- constructTransfer rules ledger
+    let transferred = journalParticipant "transfer" transfer : built
+    s3 <- step "transfer" s2 transferred
+    inventory <- evaluate (EJ.toAlg ledger)
+    let stock = algParticipant "inventory" inventory : transferred
+    s4 <- step "inventory" s3 stock
+    profit <- evaluate (EJ.toAlg (ledger .+ transfer))
+    let views = algParticipant "profit" profit : stock
+    s5 <- step "profit" s4 views
+    -- One call lets the tail retain the same bulk profit map as its head.
+    let balances = queryBalancesFrom options (companies inputs) inventory profit
+    _ <- evaluate (force (take 1 balances))
+    let queried = participant "balances" balances : views
+    s6 <- step "first" s5 queried
+    _ <- evaluate (force balances)
+    s7 <- step "all" s6 queried
+    algebra <- evaluate (EJ.toAlg ledger)
+    let closing = algParticipant "closing_input" algebra : queried
+    s8 <- step "closing_input" s7 closing
+    entries <- checked (closingEntries (closingInput options algebra)) >>= evaluate
+    let closed = algParticipant "entries" entries : closing
+    s9 <- step "entries" s8 closed
+    joined <- evaluate (algebra .+ entries)
+    let combined = algParticipant "joined" joined : closed
+    s10 <- step "joined" s9 combined
+#ifdef COLUMNAR
+    Core.resetOwnerCapacity
+#endif
+    let carry = EA.bar (closingInput options joined)
+    evaluate (forceAlg carry)
+    s11 <- step "bar" s10 (algParticipant "bar" carry : combined)
+#ifdef COLUMNAR
+    (hash, keys, amounts) <- Core.readOwnerCapacity
+    forM_ [("hash", hash), ("keys", keys), ("amounts", amounts)] $ \(name, bytes) ->
+        ownerLine term ("capacity_" ++ name) (toInteger bytes)
+#endif
+    validate inputs term expected observed balances
+    pure (carry, s11)
+
+runOwners :: [String] -> IO ()
+runOwners arguments = do
+    (count, options) <- either die pure (parseArguments arguments)
+    enabled <- getRTSStatsEnabled
+    unless enabled (die "Enable RTS statistics with +RTS -N1 -T")
+    caps <- getNumCapabilities
+    unless (caps == 1) (die "--owners requires +RTS -N1")
+    inputs <- prepareInputs count
+    rules <- checked grossProfitRules
+    let fixed = [participant "input" inputs, participant "input" rules]
+    baseline <- ownerSample 0 "baseline" Nothing fixed
+    let run term opening = do
+            (carry, previous) <- ownerTerm options inputs rules fixed baseline term opening
+            _ <- ownerSample term "carry" (Just previous) (algParticipant "bar" carry : fixed)
+            when (term < 4) (run (term + 1) carry)
+        initial = initialOpening (companies inputs)
+    evaluate (forceAlg initial)
+    run 1 initial
+    printf "validated sparse-trade-model N=%d E=%d T=4 options=%s\n"
+        count (Network.edgeCount (network inputs)) (optionLabel options)
+
+#endif
 data StageGC = StageGC !Word32 !Word32 !Int64
 
 measureStageGC :: IO a -> IO (a, StageGC)
@@ -856,6 +1000,9 @@ main = do
         (["--digest"], rest)      -> runInspection (Digest Nothing) rest
         (["--digest-both"], rest) -> runCombinedDigest rest
         (["--observe"], rest)     -> runInspection Observations rest
+#ifdef EA_COUNT_OWNERS
+        (["--owners"], rest)      -> runOwners rest
+#endif
         (["--residency"], rest)   -> runDiagnostic Residency rest
         (["--peak"], rest)        -> runDiagnostic Peak rest
         (["--closing-split"], rest) -> runClosingSplit rest
@@ -866,6 +1013,9 @@ main = do
     specialModes :: [String]
     specialModes =
         [ "--digest", "--digest-both", "--observe", "--residency", "--peak", "--closing-split"
+#ifdef EA_COUNT_OWNERS
+        , "--owners"
+#endif
         , "--materialize-counts", "--bar-work"
         ]
 

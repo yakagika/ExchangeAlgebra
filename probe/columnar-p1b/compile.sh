@@ -3,9 +3,9 @@ set -euo pipefail
 
 probe=$(cd "$(dirname "$0")" && pwd)
 cd "$probe/../.."
-variant=${1:?Usage: compile.sh dev|boxed|unboxed|boxed-counts|unboxed-counts [program]}
+variant=${1:?Usage: compile.sh dev|boxed|unboxed|boxed-counts|unboxed-counts|dev-owners|boxed-owners|unboxed-owners [program]}
 case "$variant" in
-    boxed-counts|unboxed-counts) programs=(Model) ;;
+    boxed-counts|unboxed-counts|*-owners) programs=(Model) ;;
     *) programs=(Model FixedPriceIO Adverse ExactUpdate) ;;
 esac
 if [[ $# -gt 1 ]]; then
@@ -24,8 +24,10 @@ mkdir -p "$TMPDIR" "$probe/bin" "$probe/build/logs" "$probe/build/$variant"
 
 source_dir="$PWD/src"
 defines=()
+objects=()
 case "$variant" in
-    dev)
+    dev|dev-owners)
+        if [[ $variant == dev-owners ]]; then defines=(-DEA_COUNT_OWNERS); fi
         source_dir="$probe/build/dev-source/src"
         if [[ ! -d $source_dir ]]; then
             extraction=$(mktemp -d "$probe/build/dev-source.XXXXXX")
@@ -35,10 +37,23 @@ case "$variant" in
         ;;
     boxed) defines=(-DCOLUMNAR) ;;
     unboxed) defines=(-DCOLUMNAR -DEA_UNBOXED_COLUMNS) ;;
+    boxed-owners) defines=(-DCOLUMNAR -DEA_COUNT_OWNERS) ;;
+    unboxed-owners) defines=(-DCOLUMNAR -DEA_UNBOXED_COLUMNS -DEA_COUNT_OWNERS) ;;
     boxed-counts) defines=(-DCOLUMNAR -DEA_COUNT_MATERIALIZE -DEA_COUNT_BAR_WORK) ;;
     unboxed-counts) defines=(-DCOLUMNAR -DEA_UNBOXED_COLUMNS -DEA_COUNT_MATERIALIZE -DEA_COUNT_BAR_WORK) ;;
     *) printf '%s\n' "Unknown variant: $variant" >&2; exit 2 ;;
 esac
+
+if [[ $variant == boxed-owners || $variant == unboxed-owners ]]; then
+    rts_headers=("$("$ghc" --print-libdir)"/*/rts-*/include/Rts.h)
+    if [[ ${#rts_headers[@]} != 1 || ! -f ${rts_headers[0]} ]]; then
+        echo "Cannot locate the RTS headers for $ghc" >&2
+        exit 1
+    fi
+    "$DEVELOPER_DIR/usr/bin/clang++" -std=c++17 -O2 -I"${rts_headers[0]%/Rts.h}" \
+        -c "$probe/OwnerHeap.cpp" -o "$probe/build/$variant/OwnerHeap-cpp.o"
+    objects=("$probe/build/$variant/OwnerHeap-cpp.o" -optl-lc++)
+fi
 
 for program in "${programs[@]}"; do
     main=()
@@ -53,7 +68,7 @@ for program in "${programs[@]}"; do
         -optl-Wl,-ld_classic -pgmc "$DEVELOPER_DIR/usr/bin/clang" \
         -pgml "$DEVELOPER_DIR/usr/bin/clang" -no-user-package-db -package-db "$db" \
         -i -i"$probe" -i"$source_dir" -outputdir "$probe/build/$variant" \
-        ${defines[@]+"${defines[@]}"} ${main[@]+"${main[@]}"} "$probe/$program.hs" -o "$probe/bin/$variant-$program" \
+        ${objects[@]+"${objects[@]}"} ${defines[@]+"${defines[@]}"} ${main[@]+"${main[@]}"} "$probe/$program.hs" -o "$probe/bin/$variant-$program" \
         >"$log" 2>&1; then
         cat "$log" >&2
         exit 1

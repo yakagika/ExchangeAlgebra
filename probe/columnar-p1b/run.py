@@ -47,6 +47,7 @@ class Case:
     variants: tuple = VARIANTS
     rts: tuple = ()
     limit: int = RUN_LIMIT
+    binary_suffix: str = ""
 
 
 CASES = {
@@ -117,6 +118,16 @@ CASES = {
     **{update: Case("Adverse", (update, "100000"), 2, 5) for update in UPDATES},
     **{f"{update}-10000": Case("Adverse", (update, "10000"), 2, 5)
        for update in ("prepend", "append", "fork")},
+    **{
+        f"owners-{count}{suffix}": Case(
+            "Model", (str(count), "--owners", *options), 1, estimate,
+            rts=heap, limit=limit, binary_suffix="-owners",
+        )
+        for count, estimate, limit, heap in (
+            (10_000, 60, RUN_LIMIT, ()), (100_000, 600, 1800, ("-M30g",))
+        )
+        for suffix, options in (("", ()), ("-bulk-shared", ("--bulk-query", "--shared-columns")))
+    },
 }
 
 
@@ -130,7 +141,7 @@ def schedule(case_names, versions, rounds, bin_dir):
             for variant in VARIANTS[offset:] + VARIANTS[:offset]:
                 if variant not in versions or variant not in case.variants:
                     continue
-                binary = bin_dir / f"{variant}-{case.program}"
+                binary = bin_dir / f"{variant}{case.binary_suffix}-{case.program}"
                 rts = ["-N1", "-T"]
                 if name != "digest" and not name.endswith(("-counts", "-digest", "-residency")):
                     rts.append("-s")
@@ -413,7 +424,8 @@ def interrupted(signum, _frame):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cases", nargs="+", choices=CASES, default=list(CASES))
+    default_cases = [name for name, case in CASES.items() if not case.binary_suffix]
+    parser.add_argument("--cases", nargs="+", choices=CASES, default=default_cases)
     parser.add_argument("--versions", nargs="+", choices=VARIANTS, default=VARIANTS)
     parser.add_argument("--rounds", type=int, nargs="+", choices=(1, 2, 3), default=(1, 2, 3))
     parser.add_argument("--bin-dir", type=Path, default=ROOT / "bin")
@@ -428,9 +440,14 @@ def main():
         for case, variant, rep, command in jobs:
             print(f"{case}-{variant}-{rep}: {shlex.join(command)}")
         estimate = sum(CASES[case].estimate for case, *_ in jobs)
+        cap_text = str(RUN_LIMIT)
+        total_hours = TOTAL_LIMIT // 3600
+        if any(CASES[case].binary_suffix for case in args.cases):
+            cap_text = "/".join(str(cap) for cap in sorted({CASES[case].limit for case in args.cases}))
+            total_hours = args.total_hours
         print(f"{len(jobs)} processes, roughly {estimate / 60:.1f} min of process time "
               f"(planning estimates, excluding lock/load waits), "
-              f"{RUN_LIMIT}s per process and {TOTAL_LIMIT // 3600}h overall caps.")
+              f"{cap_text}s per process and {total_hours}h overall caps.")
         return 0
 
     missing = sorted({cmd[0] for *_, cmd in jobs if not os.access(cmd[0], os.X_OK)})

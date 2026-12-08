@@ -23,6 +23,9 @@ module ExchangeAlgebra.Algebra.Core.Columnar
 #ifdef EA_COUNT_BAR_WORK
     , BarWork(..), countBar, readBarWork, countBarST
 #endif
+#ifdef EA_COUNT_OWNERS
+    , ownerFields
+#endif
     , foldBarBatch
     , residualPositionShapes
     , largestPosition
@@ -878,6 +881,29 @@ data Axis bp where
     Whole :: HasElementKeys bp => !(Column bp) -> (bp -> Maybe Candidates) -> Axis bp
 data Position v bp = Position !Hat !(ReadAt bp) ![Axis bp] !(ReadAt v)
 
+#ifdef EA_COUNT_OWNERS
+-- Pass the fields themselves to the heap walker. In particular the two
+-- lazy fields of Varying must reach the walker without being entered.
+ownerFields :: forall v bp r. Bool -> (forall a. String -> a -> r) -> Batch v bp -> [r]
+ownerFields uses root (Batch _ schedule tables) =
+    root "order" schedule : concatMap table (V.toList tables)
+  where
+    table Unused = []
+    table (Shaped _ _ positions) = concatMap position (V.toList positions)
+    table (Generic origins offsets _ sides _ axes amount) =
+        [root "order" origins, root "order" offsets, root "order" sides,
+         root "amount" amount] ++ use amount ++ concatMap axis axes
+    position (Position _ _ axes amount) = root "amount" amount : (use amount ++ concatMap axis axes)
+    axis (Axis _ col) = column col
+    axis (Whole col _) = column col
+    column :: Column a -> [r]
+    column (Fixed _) = []
+    column col@(Varying reader codes index) =
+        [root "reader" reader, root "codes" codes, root "reverse" index] ++ use col
+    use :: a -> [r]
+    use field = [root "field_use" field | uses]
+
+#endif
 readColumn :: Column a -> ReadAt a
 readColumn (Fixed x) = const x
 readColumn (Varying at _ _) = at
