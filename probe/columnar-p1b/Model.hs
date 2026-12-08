@@ -93,6 +93,7 @@ import GHC.Conc (getNumCapabilities)
 import OwnerHeap (Root(..))
 import qualified OwnerHeap as Owners
 #ifdef COLUMNAR
+import qualified Data.Vector.Unboxed as U
 import qualified ExchangeAlgebra.Algebra.Core.Columnar as Column
 #endif
 #endif
@@ -952,6 +953,29 @@ requireOwnerRTS = do
 
 #endif
 #if defined(EA_COUNT_OWNERS) && defined(COLUMNAR)
+-- | Estimate the storage of a mixed-side residual in one uniform table.
+-- Store sides in a separate unboxed column and verify reconstruction in row order.
+flatEstimate :: [String] -> IO ()
+flatEstimate arguments = do
+    (count, options) <- either die pure (parseArguments arguments)
+    requireOwnerRTS
+    inputs <- prepareInputs count
+    rules <- checked grossProfitRules
+    ledger <- constructLedger options inputs 1 (initialOpening (companies inputs))
+    result <- constructCarry options ledger
+    let rows a = reverse (EA.foldEntries (\xs v b -> (v,b) : xs) [] a)
+        source = rows result
+        flat = EA.sigma source (\(v, _ :< bp) -> v .@ Not :< bp)
+        sides = U.fromListN (snd (Core.columnarCounts result)) [side == Hat | (_, side :< _) <- source]
+        restore i (v, _ :< bp) = (v, (if sides U.! i then Hat else Not) :< bp)
+    unless (zipWith restore [0..] (rows flat) == source &&
+            Core.columnarCounts flat == (U.length sides, U.length sides)) $
+        die "Flat estimate lost a row, amount or side"
+    let fixed = [participant "input" inputs, participant "input" rules]
+        sideColumn = Participant "bar" sides (\xs -> [Root "order" xs])
+    _ <- ownerSample 1 "flat" Nothing (sideColumn : algParticipant "bar" flat : fixed)
+    printf "flat terms %d\n" (U.length sides)
+
 -- | Count the result as the sole heap root after netting distinct integer bases.
 syntheticOwners :: String -> IO ()
 syntheticOwners size = case readMaybe size of
@@ -963,7 +987,8 @@ syntheticOwners size = case readMaybe size of
             (packed, terms) = Core.columnarCounts result
         unless (terms == n && EA.norm result == fromIntegral n) (die "synthetic residuals")
         _ <- keepingAlive result majorLiveBytes
-        live <- Owners.census 1 "synthetic" [Root "bar" result]
+        let fields = concatMap (Column.ownerFields False Root) (Core.columnarBatches result)
+        live <- Owners.census 1 "synthetic" (Root "bar" result : fields)
         printf "synthetic terms %d packed %d bytes %d\n" terms packed live
     _ -> die "Expected a residual base count greater than one"
 #endif
@@ -1040,6 +1065,7 @@ main = do
         "--bar-compare" : dir : rest -> barCheck (BarResult.Compare dir) rest
 #ifdef EA_COUNT_OWNERS
         ["--bar-synthetic-owners", n] -> syntheticOwners n
+        "--bar-flat-estimate" : rest -> flatEstimate rest
 #endif
 #endif
         _ -> dispatch arguments

@@ -1396,6 +1396,25 @@ checkBarResult = do
     basis :: Int -> Basis
     basis i = (if even i then Hat else Not) :< (Sales, Tagged 0 "", i, Yen)
 
+-- | Intersect a concrete column with a partially specified tuple component.
+checkQueryIntersection :: IO ()
+checkQueryIntersection = do
+    let key i = ((EA.Exactly (i `mod` 4), EA.Exactly (i `div` 64)),
+                 EA.Exactly (i `mod` 64), if odd i then Yen else Amount)
+        source = EA.sigma [0..255 :: Int] (\i -> (1 :: Double) .@ Not :< key i)
+        packed = EA.bar source
+        reference = Core.materialize packed
+        partial x = ((EA.Exactly x, EA.Wild), EA.Exactly 1, Yen)
+        exact = key 65
+        balance q = EA.balanceBy [Not :< q] [Hat :< q]
+    check "intersection fixture packs all residuals" (256, 256) (columnarCounts packed)
+    forM_ [(exact, 1), (partial 1, 4), (partial 3, 0)] $ \(q, expected) ->
+        check "exact and partial tuple intersections agree with the map"
+            (expected, expected) (balance q reference, balance q packed)
+    let overlap = [Not :< partial 1, Not :< exact]
+    check "overlapping intersections preserve projected term order"
+        (listPostings (EA.proj overlap reference)) (listPostings (EA.proj overlap packed))
+
 checkPagedResidualGrowth :: IO ()
 checkPagedResidualGrowth = do
     check "residual table grows across key pages without a map-backed opening"
@@ -1829,6 +1848,7 @@ checkClosingFailures = do
 
 runTests :: IO ()
 runTests = do
+    checkQueryIntersection
     checkBarResult
     checkPagedResidualGrowth
     checkConstruction

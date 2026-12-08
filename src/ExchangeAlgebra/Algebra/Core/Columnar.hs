@@ -57,9 +57,9 @@ import GHC.Float (castDoubleToWord64)
 import qualified Data.HashMap.Strict as H
 import Control.Monad (guard, when)
 import System.Mem.StableName (eqStableName, makeStableName)
-import Data.Bits (shiftL, shiftR, setBit, testBit)
+import Data.Bits (countLeadingZeros, finiteBitSize, shiftL, shiftR, setBit, testBit)
 import Data.Hashable (hash)
-import Data.List (find, foldl')
+import Data.List (find, foldl', partition)
 import Data.Maybe (isNothing)
 import qualified Data.IntSet as IS
 import qualified Data.Vector.Generic.Mutable as GM
@@ -123,7 +123,7 @@ data Schedule = Uniform !Int | Mixed !(U.Vector (Word8, Int))
 -- | Column readers for a fixed shape, or offsets and columns for variable-width rows.
 data Table v bp = Shaped !(Maybe Association) !Int !(V.Vector (Position v bp))
                 | Generic !(V.Vector (Maybe Association)) !(U.Vector Int)
-                          !Bool !(U.Vector Bool) !(ReadAt bp) ![Axis bp] !(ReadAt v)
+                          !Bool !(U.Vector Bool) !(ReadAt bp) !(Columns bp) !(ReadAt v)
                 | Unused
 
 -- | Number of terms, scheduling information, and the tables of a single sum.
@@ -216,13 +216,13 @@ foldBalanceGroups keyOf emit start (Batch _ _ tables) = V.foldl' table start tab
   where
     table z Unused = z
     table z (Shaped _ n positions) = V.foldl' (position n) z positions
-    table z (Generic _ _ hatBit hats basis axes amount) =
+    table z (Generic _ _ hatBit hats basis (Columns axes _) amount) =
         groups z (U.length hats) basis axes add id
       where
         add acc i
             | hats U.! i == hatBit = mergeAccum acc (negateAccum (addAccum (amount i) emptyAccum))
             | otherwise = addAccum (amount i) acc
-    position n z (Position side basis axes amount) =
+    position n z (Position side basis (Columns axes _) amount) =
         groups z n basis axes (\acc i -> addAccum (amount i) acc)
             (if side == Hat then negateAccum else id)
     groups z n basis axes add finish
@@ -272,7 +272,7 @@ wholeAxis col = Whole col candidates
   where
     candidates q = case col of
         Fixed _ -> Nothing
-        Varying _ _ rows
+        Varying _ _ rows _
             | not (haveWildcard q) -> Just (lookupRows q rows)
             | (p,key) : rest <- concreteKeys q -> Just $ Several
                 [lookupRows entry rows | entry <- H.lookupDefault [] key (directories !! p),
@@ -282,7 +282,7 @@ wholeAxis col = Whole col candidates
     -- need a directory from component values to distinct whole-column values.
     directories = [case col of
         Fixed _ -> H.empty
-        Varying _ _ rows -> H.foldlWithKey' (insert p) H.empty rows | p <- [0..]]
+        Varying _ _ rows _ -> H.foldlWithKey' (insert p) H.empty rows | p <- [0..]]
     insert p groups entry _ = case drop p (toElementKeys entry) of
         [] -> groups
         key : _ -> H.insertWith (++) key [entry] groups
@@ -296,8 +296,8 @@ concreteKeys bp = [(i,k) | (i,k@(ElementKey x)) <- zip [0..] (toElementKeys bp),
 axisDigits :: [Axis bp] -> [Codes]
 axisDigits = foldr collect []
   where
-    collect (Axis _ (Varying _ codes _)) rest = codes : rest
-    collect (Whole (Varying _ codes _) _) rest = codes : rest
+    collect (Axis _ (Varying _ codes _ _)) rest = codes : rest
+    collect (Whole (Varying _ codes _ _) _) rest = codes : rest
     collect _ rest = rest
 
 -- | Reject patterns conflicting with a constant before demanding a row index.
@@ -407,7 +407,7 @@ orderedDistinct n outer inner = go 0 1 (digit outer 0) (setBit 0 (bucket (digit 
 residualPositionShapes :: Batch v bp -> [(Int, [Int], Bool)]
 residualPositionShapes (Batch _ _ tables) =
     [ (n, [w | Codes w _ <- cs], maybe False (const True) (denseProduct n cs))
-    | Shaped _ n positions <- V.toList tables, Position _ _ axes _ <- V.toList positions
+    | Shaped _ n positions <- V.toList tables, Position _ _ (Columns axes _) _ <- V.toList positions
     , let cs = independentCodes (axisDigits axes) ]
 
 -- | Upper bound on distinct tuples in the largest shaped position.
@@ -416,7 +416,7 @@ largestPosition (Batch _ _ tables) = V.foldl' table 0 tables
   where
     table z (Shaped _ n ps) = V.foldl' (position n) z ps
     table z _ = z
-    position n z (Position _ _ axes _) = max z $ case independentCodes (axisDigits axes) of
+    position n z (Position _ _ (Columns axes _) _) = max z $ case independentCodes (axisDigits axes) of
         [] -> 1
         [Codes w _] -> min n w
         cs -> maybe n fst (denseProduct n cs)
@@ -429,11 +429,11 @@ foldPreparedGroupsST mode patterns prepare add zero emit start (Batch _ _ tables
   where
     table a Unused = pure a
     table a (Shaped _ n positions) = V.foldM' (position n) a positions
-    table a (Generic _ _ hatBit hats base axes at) = each a Hat >>= \z -> each z Not
+    table a (Generic _ _ hatBit hats base (Columns axes _) at) = each a Hat >>= \z -> each z Not
       where
         each acc side = groups acc side (U.length hats) base axes at
             (hasSide hats hatBit side)
-    position n a (Position side base axes at) =
+    position n a (Position side base (Columns axes _) at) =
         groups a side n base axes at (const True)
     groups a side n base axes at keep
         | Just [] <- viable = pure a
@@ -554,11 +554,11 @@ foldBarBatch add zero group single (Batch _ _ tables) = V.mapM_ table tables
   where
     table Unused = pure ()
     table (Shaped _ n ps) = V.mapM_ (position n) ps
-    table (Generic _ _ hatBit hats basis axes at) = do
+    table (Generic _ _ hatBit hats basis (Columns axes _) at) = do
         let side h = collect h (U.length hats) basis axes at (hasSide hats hatBit h)
         side Hat
         side Not
-    position n (Position h basis axes at) = collect h n basis axes at (const True)
+    position n (Position h basis (Columns axes _) at) = collect h n basis axes at (const True)
     collect side n basis axes at keep = case independentCodes (axisDigits axes) of
         [] -> fixed 0
         [Codes width ds] | toInteger width <= max 1024 (4 * toInteger n) ->
@@ -709,40 +709,54 @@ foldExact key step start (Batch _ _ tables) = V.foldl' table start tables
   where
     table z Unused = z
     table z (Shaped _ n positions) = V.foldl' (position n) z positions
-    table z (Generic _ _ hatBit hats base axes amount)
-        | all agrees axes = candidates axes
-        | otherwise = z
+    table z (Generic _ _ hatBit hats _ axes amount) =
+        select (U.length hats) axes row z
       where
-        agrees (Axis field (Fixed actual)) = field key == actual
-        agrees (Whole (Fixed actual) _) = key == actual
-        agrees _ = True
         row acc i = step acc (if hats U.! i == hatBit then Hat else Not) (amount i)
-        checked acc i | key == base i = row acc i
-                      | otherwise = acc
-        candidates [] = rangeFold checked z (U.length hats)
-        candidates (Whole (Fixed _) _ : _) = rangeFold row z (U.length hats)
-        candidates (Whole (Varying _ _ index) _ : _) =
-            foldCandidates row z (lookupRows key index)
-        candidates (Axis _ (Fixed _) : rest) = candidates rest
-        candidates (Axis field (Varying _ _ index) : _) =
-            foldCandidates checked z (lookupRows (field key) index)
+    position n z (Position side _ axes amount) =
+        select n axes (\acc i -> step acc side (amount i)) z
 
-    position n z (Position side base axes amount)
-        | not (compatible axes key) = z
-        | otherwise = choose axes
+    select n (Columns _ (fixed, varyingFields)) row z
+        | not (all agrees fixed) = z
+        | [Whole (Varying _ _ index _) _] <- varyingFields = foldCandidates row z (lookupRows key index)
+        | otherwise = foldIntersection True key varyingFields n row z
+    agrees (Axis field (Fixed actual)) = field key == actual
+    agrees (Whole (Fixed actual) _) = key == actual
+    agrees _ = True
+
+-- | Intersect concrete component predicates at common row offsets. Start with
+-- the smallest bucket-size class and read the other columns at those
+-- offsets. Only the starting column needs its reverse index. Hash collisions
+-- affect the choice of column, but every predicate uses element equality.
+{-# INLINE foldIntersection #-}
+foldIntersection :: Bool -> bp -> [Axis bp] -> Int -> (z -> Int -> z) -> z -> z
+foldIntersection exact key [Axis field (Varying at _ index _)] n step start
+    | exact || not (haveWildcard x) = foldCandidates step start (lookupRows x index)
+    | isWildcard x = rangeFold step start n
+    | otherwise = rangeFold (\z i -> if matchesQuery x (at i) then step z i else z) start n
+  where x = field key
+foldIntersection exact key axes n step start = select axes Nothing step
+  where
+    select [] Nothing apply = rangeFold apply start n
+    select [] (Just (_, rows, _)) apply = foldCandidates apply start rows
+    select (Axis field (Varying at _ index bins) : rest) best apply
+        | exact || not (haveWildcard x) = case best of
+            Nothing -> select rest (Just candidate) apply
+            Just (bound, _, oldTest)
+                | size < bound -> select rest (Just candidate) (require oldTest apply)
+                | otherwise -> select rest best (require test apply)
+        | isWildcard x = select rest best apply
+        | otherwise = select rest best (require (matchesQuery x . at) apply)
       where
-        row acc i = step acc side (amount i)
-        checked acc i | key == base i = row acc i
-                      | otherwise = acc
-        choose [] = rangeFold checked z n
-        choose (Axis field (Varying _ _ index) : _) =
-            foldCandidates checked z (lookupRows (field key) index)
-        choose (Whole (Varying _ _ index) _ : _) =
-            foldCandidates row z (lookupRows key index)
-        choose (_ : more) = choose more
+        x = field key
+        size = bins U.! countBucket x
+        test i = at i == x
+        candidate = (size, lookupRows x index, test)
+    select (_ : rest) best apply = select rest best apply
+    require matches apply z i | matches i = apply z i
+                              | otherwise = z
 
--- | Select rows using the first constrained varying column. Check the full
--- pattern on candidates; union row offsets for overlapping patterns.
+-- | Select matching rows and union the offsets of overlapping patterns.
 {-# INLINABLE foldSelected #-}
 foldSelected :: forall bp a v s. Element bp => [(Hat,bp)] -> (s -> v -> s) -> s
              -> (a -> Hat -> bp -> s -> a) -> a -> Batch v bp -> a
@@ -756,39 +770,34 @@ foldSelected queries add zero step start (Batch _ _ tables) = V.foldl' table sta
             (hasSide hats hatBit side)
         n = U.length hats
     position n a (Position side base axes at) = select a n side base axes at (const True)
-    select a n side base axes at keep = case viable of
+    select a n side base (Columns axes (fixed, varyingFields)) at keep = case viable of
         [] -> a
-        [q] | all (determined q) axes -> maybe a emitOne (visit q accumulate Nothing)
+        [q] | all (determined q) varyingFields -> maybe a emitOne (visit q accumulate Nothing)
             | otherwise -> finish (visit q group H.empty)
         qs -> finish (IS.foldl' group H.empty (foldl' collect IS.empty qs))
       where
-        viable = [q | (h,q) <- queries, h == HatNot || h == side, compatible axes q]
+        viable = [q | (h,q) <- queries, h == HatNot || h == side, compatible fixed q]
         determined _ (Axis _ (Fixed _)) = True
-        determined q (Axis field (Varying _ _ _)) = not (haveWildcard (field q))
+        determined q (Axis field (Varying _ _ _ _)) = not (haveWildcard (field q))
         determined q (Whole _ _) = not (haveWildcard q)
-        bucket q (Axis field (Varying _ _ index))
-            | not (haveWildcard x) = Just (lookupRows x index)
-          where x = field q
-        bucket q (Whole _ candidates) = candidates q
-        bucket _ _ = Nothing
         visit :: bp -> (z -> Int -> z) -> z -> z
-        visit q f z | [Whole _ candidates] <- axes, Just rows <- candidates q =
-            foldCandidates (\state i -> if keep i then f state i else state) z rows
-        visit q f z = case [rows | axis <- axes, Just rows <- [bucket q axis]] of
-            rows : _ -> foldCandidates apply z rows
-            [] -> rangeFold apply z n
+        visit q f z | [Whole _ candidates] <- axes = case candidates q of
+            Just rows -> foldCandidates apply z rows
+            Nothing ->
+                let keys = concreteKeys q
+                    check entry | haveWildcard q = matchesQuery q entry && all (present (toElementKeys entry)) keys
+                                | otherwise = q == entry
+                in rangeFold (\state i -> if check (base i) then apply state i else state) z n
           where
-                check = case axes of
-                    [Whole _ _] | haveWildcard q ->
-                        let keys = concreteKeys q
-                        in \entry -> matchesQuery q entry && all (present (toElementKeys entry)) keys
-                    _ | not (haveWildcard q) -> (== q)
-                      | otherwise -> matchesQuery q
-                present fields (p,key) = case drop p fields of
-                    x : _ -> key == x
-                    [] -> False
-                apply state i | keep i && check (base i) = f state i
-                              | otherwise = state
+            apply state i | keep i = f state i
+                          | otherwise = state
+            present fields (p,key) = case drop p fields of
+                x : _ -> key == x
+                [] -> False
+        visit q f z = foldIntersection False q varyingFields n apply z
+          where
+            apply state i | keep i = f state i
+                          | otherwise = state
         accumulate Nothing i = let !s = add zero (at i) in Just (i,s)
         accumulate (Just (first,s)) i = let !s' = add s (at i) in Just (first,s')
         group m i = H.alter (\old -> accumulate old i)
@@ -866,7 +875,7 @@ data Codes = Codes !Int !Digits
 digit :: Digits -> Int -> Int
 digit (NarrowCodes xs) i = fromIntegral (xs U.! i)
 digit (WideCodes xs) i = xs U.! i
-data Column a = Fixed !a | Varying !(ReadAt a) Codes (H.HashMap a Candidates)
+data Column a = Fixed !a | Varying !(ReadAt a) Codes (H.HashMap a Candidates) (U.Vector Word8)
 data Candidates = Narrow !(U.Vector Word32) | Wide !(U.Vector Int) | Several [Candidates]
 
 lookupRows :: Element a => a -> H.HashMap a Candidates -> Candidates
@@ -879,7 +888,18 @@ foldCandidates f z (Several buckets) = foldl' (foldCandidates f) z buckets
 data Axis bp where
     Axis :: Element a => !(bp -> a) -> !(Column a) -> Axis bp
     Whole :: HasElementKeys bp => !(Column bp) -> (bp -> Maybe Candidates) -> Axis bp
-data Position v bp = Position !Hat !(ReadAt bp) ![Axis bp] !(ReadAt v)
+-- The physical order also identifies copied fields during relabeling. Share
+-- the split used by queries across all lookups on this position.
+data Columns bp = Columns ![Axis bp] ([Axis bp], [Axis bp])
+
+columnsOf :: [Axis bp] -> Columns bp
+columnsOf axes = Columns axes (partition fixed axes)
+  where
+    fixed (Axis _ Fixed{}) = True
+    fixed (Whole Fixed{} _) = True
+    fixed _ = False
+
+data Position v bp = Position !Hat !(ReadAt bp) !(Columns bp) !(ReadAt v)
 
 #ifdef EA_COUNT_OWNERS
 -- Pass the fields themselves to the heap walker. In particular the two
@@ -889,32 +909,49 @@ ownerFields uses root (Batch _ schedule tables) =
     root "order" schedule : concatMap table (V.toList tables)
   where
     table Unused = []
-    table (Shaped _ _ positions) = concatMap position (V.toList positions)
-    table (Generic origins offsets _ sides _ axes amount) =
+    table (Shaped origin _ positions) = root "association" origin : concatMap position (V.toList positions)
+    table (Generic origins offsets _ sides _ (Columns axes _) amount) =
         [root "order" origins, root "order" offsets, root "order" sides,
          root "amount" amount] ++ use amount ++ concatMap axis axes
-    position (Position _ _ axes amount) = root "amount" amount : (use amount ++ concatMap axis axes)
+    position (Position _ _ (Columns axes _) amount) = root "amount" amount : (use amount ++ concatMap axis axes)
     axis (Axis _ col) = column col
     axis (Whole col _) = column col
     column :: Column a -> [r]
     column (Fixed _) = []
-    column col@(Varying reader codes index) =
-        [root "reader" reader, root "codes" codes, root "reverse" index] ++ use col
+    column col@(Varying reader codes index bins) =
+        [root "reader" reader, root "codes" codes, root "reverse" index, root "frequency" bins] ++ use col
     use :: a -> [r]
     use field = [root "field_use" field | uses]
 
 #endif
 readColumn :: Column a -> ReadAt a
 readColumn (Fixed x) = const x
-readColumn (Varying at _ _) = at
+readColumn (Varying at _ _ _) = at
 
 -- | The reverse index is shared by all positions reusing a column. It is
 -- independent of the label reader and neither is forced by a construction fold.
 varying :: Element a => Int -> ReadAt a -> Codes -> Column a
-varying n at codes = Varying at codes index
+varying n at codes = Varying at codes index bins
   where
+    -- Keep similarly selective columns tied across nearby query values.
+    -- Otherwise small differences can force both reverse indexes in a sweep.
+    sizeClass k = fromIntegral (finiteBitSize k - countLeadingZeros k) :: Word8
+    bins = U.map sizeClass $ U.create $ do
+        counts <- UM.replicate countBuckets (0 :: Int)
+        let fill i | i == n = pure counts
+                   | otherwise = do
+                        UM.modify counts (+ 1) (countBucket (at i))
+                        fill (i + 1)
+        fill 0
     index = packBuckets n (rangeFold insert H.empty n)
     insert groups i = H.insertWith (++) (at i) [i] groups
+
+-- A bounded frequency table is demanded only when two row indexes compete.
+countBuckets :: Int
+countBuckets = 64
+
+countBucket :: Element a => a -> Int
+countBucket x = hash x `mod` countBuckets
 
 packBuckets :: Int -> H.HashMap a [Int] -> H.HashMap a Candidates
 packBuckets n
@@ -1294,12 +1331,12 @@ basisWriter pools previous (fn :$ project) = do
 canonicalPosition :: Batch v bp -> Bool
 canonicalPosition (Batch _ _ tables) = case V.toList tables of
     [Shaped _ _ positions] -> case V.toList positions of
-        [Position _ _ axes _] -> all canonical axes
+        [Position _ _ (Columns axes _) _] -> all canonical axes
         _ -> False
     _ -> False
   where
     canonical (Axis _ (Fixed _)) = True
-    canonical (Axis _ (Varying _ (Codes _ (NarrowCodes _)) _)) = True
+    canonical (Axis _ (Varying _ (Codes _ (NarrowCodes _)) _ _)) = True
     canonical _ = False
 
 -- | Positive evidence that an arbitrary relabelling function receives the same
@@ -1328,14 +1365,14 @@ mapBatchBases f (Batch total schedule tables) = do
         mapped <- V.mapM (mapPosition n singlePosition) positions
         let certified = V.length mapped == 1 && snd (V.head mapped)
         pure (Shaped origin n (V.map fst mapped), certified)
-    mapTable (Generic origins offsets hatBit bits basis axes amount) = do
+    mapTable (Generic origins offsets hatBit bits basis (Columns axes _) amount) = do
         guard (tupleLayout (basis 0))
         let values = V.generate (U.length bits) (f . basis)
         (reader, output, _, _) <- mappedFields axes (denseRows values)
             (basisLayout (V.head values))
-        pure (Generic origins offsets hatBit bits (rowReader reader) output amount, False)
+        pure (Generic origins offsets hatBit bits (rowReader reader) (columnsOf output) amount, False)
 
-    mapPosition n singlePosition (Position side basis axes amount) = do
+    mapPosition n singlePosition (Position side basis (Columns axes _) amount) = do
         guard (all component axes)
         let rows
                 | singlePosition = mapPositionRows n (f . basis) axes
@@ -1344,7 +1381,7 @@ mapBatchBases f (Batch total schedule tables) = do
             (basisLayout (mappedRow rows 0))
         let covered (i, Axis _ Varying{}) = elem i sources
             covered _ = True
-        pure (Position side (rowReader reader) output amount,
+        pure (Position side (rowReader reader) (columnsOf output) amount,
               copied && all covered (zip [0..] axes))
 
     component Axis{} = True
@@ -1457,8 +1494,8 @@ sharesVaryingColumn :: Batch v a -> Batch v b -> IO Bool
 sharesVaryingColumn (Batch _ _ left) (Batch _ _ right) = do
     let axes = concatMap fields . V.toList
         fields Unused = []
-        fields (Shaped _ _ positions) = concat [xs | Position _ _ xs _ <- V.toList positions]
-        fields (Generic _ _ _ _ _ axes _) = axes
+        fields (Shaped _ _ positions) = concat [xs | Position _ _ (Columns xs _) _ <- V.toList positions]
+        fields (Generic _ _ _ _ _ (Columns axes _) _) = axes
         varyingAxis (Axis _ Varying{}) = True
         varyingAxis (Whole Varying{} _) = True
         varyingAxis _ = False
@@ -1505,7 +1542,7 @@ shapedWriter origin layout pools first = do
                                     pure reader
                     pure $ do
                         (bp, axes) <- basis
-                        pure (Position side (rowReader bp) axes amount)
+                        pure (Position side (rowReader bp) (columnsOf axes) amount)
             pure (put, end)
     columns <- V.mapM position first
     let put i _ terms = V.imapM_ (\k (write, _) -> write i (terms V.! k)) columns
@@ -1546,7 +1583,7 @@ genericWriter pools = do
             amount <- either const valueReader <$> endValue total
             pure $ do
                 bp <- basis
-                pure (Generic os ends True bits (readColumn bp) [wholeAxis bp] amount)
+                pure (Generic os ends True bits (readColumn bp) (columnsOf [wholeAxis bp]) amount)
     pure (Writer put end)
 
 -- | Encode the width and sides of a short row without allocating a side vector.

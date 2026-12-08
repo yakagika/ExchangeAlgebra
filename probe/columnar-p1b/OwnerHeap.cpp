@@ -19,9 +19,9 @@ namespace {
 const char *owners[] = {"input", "opening", "ledger", "transfer", "inventory",
     "profit", "balances", "closing_input", "entries", "joined", "bar"};
 enum Role { Order, Amount, Codes, Direct, Dictionary, Reverse, OpeningMap,
-            BarMap, Note, RoleCount };
+            BarMap, Note, Association, Frequency, RoleCount };
 const char *roles[] = {"order", "amount", "codes", "direct", "dictionary",
-    "reverse", "opening_map", "bar_map", "note"};
+    "reverse", "opening_map", "bar_map", "note", "association", "frequency"};
 struct Marks {
     unsigned owners = 0;
     unsigned roles = 0;
@@ -125,7 +125,7 @@ public:
             marks |= bit;
             // The unevaluated index/label builder may capture source vectors.
             // Its work has no stored result at this checkpoint.
-            if (structural && (bit == (1u << Codes) || bit == (1u << Reverse)) && thunk(p))
+            if (structural && (bit == (1u << Codes) || bit == (1u << Reverse) || bit == (1u << Frequency)) && thunk(p))
                 continue;
             children(p);
         }
@@ -137,6 +137,8 @@ std::string category(Closure *p, const Marks &mark) {
     auto has = [&](Role role) { return (mark.roles & (1u << role)) != 0; };
     bool raw = get_itbl(p)->type == ARR_WORDS;
     if (has(Codes) || (raw && has(Dictionary))) return "codes";
+    if (has(Association)) return "association";
+    if (has(Frequency)) return "frequency";
     if (has(Order)) return "order";
     if (has(Amount)) return "amount";
     if (has(Dictionary)) return "dictionary";
@@ -181,9 +183,9 @@ extern "C" uint64_t owner_census(int term, const char *stage, int count,
     std::map<unsigned, uint64_t> groups;
     std::map<std::string, uint64_t> structures;
     for (const char *label : {"amount", "codes", "order", "dictionary", "direct",
-                              "opening_map", "reverse_rows", "reverse_map", "bar_map", "note"})
+                              "opening_map", "reverse_rows", "reverse_map", "bar_map", "note", "association", "frequency"})
         structures[label] = 0;
-    uint64_t singleField = 0, sharedFields = 0;
+    uint64_t singleField = 0, sharedFields = 0, directPointers = 0;
     uint64_t total = 0;
     for (const auto &item : census.graph) {
         auto p = item.first;
@@ -191,8 +193,11 @@ extern "C" uint64_t owner_census(int term, const char *stage, int count,
         if (!mark.owners) continue;
         uint64_t bytes = heap_view_closureSize(p) * sizeof(StgWord);
         groups[mark.owners] += bytes;
-        structures[category(p, mark)] += bytes;
+        auto part = category(p, mark);
+        structures[part] += bytes;
         auto t = get_itbl(p)->type;
+        if (part == "direct" && t >= MUT_ARR_PTRS_CLEAN && t <= MUT_ARR_PTRS_FROZEN_CLEAN)
+            directPointers += bytes;
         if (mark.lastField >= 0 && (t == ARR_WORDS ||
                 (t >= MUT_ARR_PTRS_CLEAN && t <= MUT_ARR_PTRS_FROZEN_CLEAN) ||
                 (t >= SMALL_MUT_ARR_PTRS_CLEAN && t <= SMALL_MUT_ARR_PTRS_FROZEN_CLEAN)))
@@ -203,6 +208,7 @@ extern "C" uint64_t owner_census(int term, const char *stage, int count,
         printf("term %d b_%s_%s %llu\n", term, stage, label.c_str(),
                static_cast<unsigned long long>(bytes));
     };
+    print("direct_pointer_arrays", directPointers);
     print("field_arrays_single", singleField);
     print("field_arrays_shared", sharedFields);
     for (const auto &item : structures) print("struct_" + item.first, item.second);
