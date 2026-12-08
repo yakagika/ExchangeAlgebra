@@ -21,7 +21,7 @@ module ExchangeAlgebra.Algebra.Core.Columnar
     , foldPreparedGroups
     , GroupMode(..)
 #ifdef EA_COUNT_BAR_WORK
-    , BarWork(..), countBar, readBarWork
+    , BarWork(..), countBar, readBarWork, countBarST
 #endif
     , foldBarBatch
     , residualPositionShapes
@@ -44,6 +44,7 @@ module ExchangeAlgebra.Algebra.Core.Columnar
     ) where
 
 #ifdef EA_COUNT_BAR_WORK
+import Control.Monad.ST.Unsafe (unsafeIOToST)
 import qualified Data.IORef as IO
 import System.IO.Unsafe (unsafePerformIO)
 #endif
@@ -78,6 +79,9 @@ import ExchangeAlgebra.Algebra.Value.Class (HatVal(..), ValueStorage(..))
 #ifdef EA_COUNT_BAR_WORK
 -- Counts evaluated operations only in a diagnostic executable.
 data BarWork = LookupHash | RelocateHash | PackedBase | Add | Negate | Merge
+    | ResidualKeyWrite | ResidualAmountWrite | ResidualAppend | ResidualFinalCapacity
+    | BarBatchLocalWrite | BarBatchLocalInit | ClosingLocalKeyWrite | ClosingLocalAmountWrite
+    | ResidualAmountAppend | ResidualPageWrite | ResidualPageAppend
     deriving (Enum, Bounded)
 
 {-# NOINLINE barCounters #-}
@@ -89,6 +93,10 @@ countBar :: BarWork -> a -> a
 countBar work result = unsafePerformIO $ do
     IO.atomicModifyIORef' (barCounters V.! fromEnum work) (\n -> (n + 1, ()))
     pure result
+
+countBarST :: BarWork -> Int -> ST s ()
+countBarST event n = unsafeIOToST $
+    IO.atomicModifyIORef' (barCounters V.! fromEnum event) (\old -> (old+n, ()))
 
 readBarWork :: IO [Int]
 readBarWork = mapM IO.readIORef (V.toList barCounters)
@@ -361,6 +369,37 @@ independentCodes = foldr keep []
     keep code rest | any (sameObject code) rest = rest
                    | otherwise = code : rest
 
+-- | Select a safe mixed-radix index for sparse, independently coded pairs.
+-- Narrow dictionaries certify the payload as well as equality of the key.
+{-# INLINE sparsePairIndex #-}
+sparsePairIndex :: Int -> [Codes] -> Maybe (Int -> Int)
+sparsePairIndex n [Codes w x@NarrowCodes{}, Codes u y@NarrowCodes{}]
+    | n >= 16, n <= (maxBound - 1) `quot` 2
+    , w > 0, u > 0, w <= maxBound `quot` u, w > n `quot` u
+    , not (orderedDistinct n x y || orderedDistinct n y x) =
+        Just (\i -> digit x i * u + digit y i)
+sparsePairIndex _ _ = Nothing
+
+-- A monotone outer code separates its runs. A bitset rules out most
+-- duplicates within a run, and a bounded exact check resolves collisions.
+-- An unsuccessful proof always leaves the decision to the full sparse index.
+{-# INLINE orderedDistinct #-}
+orderedDistinct :: Int -> Digits -> Digits -> Bool
+orderedDistinct n outer inner = go 0 1 (digit outer 0) (setBit 0 (bucket (digit inner 0)))
+  where
+    bucket code = code `rem` 64
+    go !start !i !previous !(seen :: Word64)
+        | i == n = True
+        | code < previous = False
+        | code > previous = go i (i+1) code (setBit 0 b)
+        | testBit seen b && (i - start > 64 || matches start i value) = False
+        | otherwise = go start (i+1) previous (setBit seen b)
+      where
+        code = digit outer i
+        value = digit inner i
+        b = bucket value
+    matches !j !end !value = j < end && (digit inner j == value || matches (j+1) end value)
+
 -- | Row count, distinct dictionary widths and compound-array selection.
 residualPositionShapes :: Batch v bp -> [(Int, [Int], Bool)]
 residualPositionShapes (Batch _ _ tables) =
@@ -421,9 +460,19 @@ foldPreparedGroupsST mode patterns prepare add zero emit start (Batch _ _ tables
                                         Just key -> do
                                             UM.write firstRows k i
                                             MV.write keys k key
+#ifdef EA_COUNT_BAR_WORK
+                                            when (mode == ClosingGroups) (countBarST ClosingLocalKeyWrite 1)
+#endif
                                             MV.write sums k (add zero (at i))
+#ifdef EA_COUNT_BAR_WORK
+                                            when (mode == ClosingGroups) (countBarST ClosingLocalAmountWrite 1)
+#endif
                                     -2 -> pure ()
-                                    _ -> MV.modify sums (\old -> add old (at i)) k
+                                    _ -> do
+#ifdef EA_COUNT_BAR_WORK
+                                        when (mode == ClosingGroups) (countBarST ClosingLocalAmountWrite 1)
+#endif
+                                        MV.modify sums (\old -> add old (at i)) k
                             gather (i + 1)
                     flush k !z
                         | k == width = pure z
@@ -493,8 +542,8 @@ foldPreparedGroupsST mode patterns prepare add zero emit start (Batch _ _ tables
         finish z first s = maybe (pure z) (\key -> emit z side key s) (target first)
 
 -- | Fold one batch into the residual table. Indexed positions reconstruct a
--- key once per occupied bucket. Sparse compound tuples go straight to the
--- caller, which can add a term to the existing state without a singleton sum.
+-- key once per occupied bucket. Sparse pairs with repeated codes use an
+-- unboxed index. Other sparse tuples go straight to the caller.
 {-# INLINE foldBarBatch #-}
 foldBarBatch :: HatVal v => (v -> Accum v -> Accum v) -> Accum v -> (Hat -> bp -> Accum v -> ST t ())
              -> (Hat -> bp -> v -> ST t ()) -> Batch v bp -> ST t ()
@@ -510,10 +559,12 @@ foldBarBatch add zero group single (Batch _ _ tables) = V.mapM_ table tables
     collect side n basis axes at keep = case independentCodes (axisDigits axes) of
         [] -> fixed 0
         [Codes width ds] | toInteger width <= max 1024 (4 * toInteger n) ->
-            indexed width (digit ds)
+            indexed width (pure . digit ds)
         cs -> case denseProduct n cs of
-            Just (width, index) -> indexed width index
-            Nothing -> stream 0
+            Just (width, index) -> indexed width (pure . index)
+            Nothing -> case sparsePairIndex n cs of
+                Just index -> sparse index
+                Nothing -> stream 0
       where
 #ifdef EA_COUNT_BAR_WORK
         key i = countBar PackedBase (basis i)
@@ -531,16 +582,71 @@ foldBarBatch add zero group single (Batch _ _ tables) = V.mapM_ table tables
             | otherwise = do
                 when (keep i) (single side (key i) (at i))
                 stream (i+1)
+        {-# INLINE sparse #-}
+        sparse index = do
+            slots <- UM.replicate 32 (-1 :: Int)
+            codes <- UM.new 16
+            let {-# INLINE probe #-}
+                probe table keys !code vacancy present = seek (hash code `mod` capacity)
+                  where
+                    capacity = UM.length table
+                    seek !slot = do
+                        j <- UM.read table slot
+                        if j < 0 then vacancy slot else do
+                            stored <- UM.read keys j
+                            if stored == code then present j
+                                else seek (if slot+1 == capacity then 0 else slot+1)
+                gather table keys !i !used !repeated
+                    | i == n =
+                        if repeated then indexed used (readSlot table keys) else stream 0
+                    | keep i =
+                        let !code = index i
+                        in probe table keys code (register table keys i used repeated code)
+                            (\_ -> gather table keys (i+1) used True)
+                    | otherwise = gather table keys (i+1) used repeated
+                readSlot table keys i = probe table keys (index i)
+                    (\_ -> error "sparse pair index lost an inserted code") pure
+                register table keys !i !used !repeated !code !slot = do
+                    UM.write table slot used
+                    UM.write keys used code
+                    let !next = used + 1
+                        !capacity = UM.length table
+                    if next < capacity `quot` 2 || next == n
+                        then gather table keys (i+1) next repeated
+                        else do
+                            let !size = 2 * min capacity n + 1
+                            bigger <- UM.replicate size (-1 :: Int)
+                            moreKeys <- UM.new (size `quot` 2)
+                            UM.copy (UM.take next moreKeys) (UM.take next keys)
+                            let reinsert !j
+                                    | j == next = pure ()
+                                    | otherwise = do
+                                        stored <- UM.read moreKeys j
+                                        probe bigger moreKeys stored
+                                            (\s -> UM.write bigger s j)
+                                            (\_ -> error "sparse pair index stored a duplicate code")
+                                        reinsert (j+1)
+                            reinsert 0
+                            gather bigger moreKeys (i+1) next repeated
+            gather slots codes 0 0 False
+#ifdef EA_COUNT_BAR_WORK
+        localWrite action = countBarST BarBatchLocalWrite 1 >> action
+#else
+        localWrite = id
+#endif
         {-# INLINE indexed #-}
         indexed width index = case valueStorage of
             Boxed -> do
                 amounts <- MV.new width
-                buckets width index (\k v -> MV.write amounts k (add v zero))
-                    (\k v -> MV.modify amounts (add v) k) (MV.read amounts)
+                buckets width index (\k v -> localWrite (MV.write amounts k (add v zero)))
+                    (\k v -> localWrite (MV.modify amounts (add v) k)) (MV.read amounts)
             AsDouble to from -> do
                 highs <- UM.new width
                 lows <- UM.new width
                 spills <- MV.replicate width Nothing
+#ifdef EA_COUNT_BAR_WORK
+                countBarST BarBatchLocalInit width
+#endif
                 -- The two unboxed components sum exactly. On overflow or a
                 -- third component, replay the intact pair and the new value
                 -- through the ordinary accumulator, then keep that slot there.
@@ -552,11 +658,11 @@ foldBarBatch add zero group single (Batch _ _ tables) = V.mapM_ table tables
                     more k v = do
                         saved <- MV.read spills k
                         case saved of
-                            Just s -> MV.write spills k $! Just $! add v s
+                            Just s -> localWrite (MV.write spills k $! Just $! add v s)
                             Nothing -> do
                                 hi <- UM.read highs k
                                 lo <- UM.read lows k
-                                let spill = MV.write spills k $! Just $! add v (state hi lo)
+                                let spill = localWrite (MV.write spills k $! Just $! add v (state hi lo))
                                 case twoSum hi (to v) of
                                     (# h, e #)
                                         | isInfinite h || isNaN h -> spill
@@ -578,7 +684,7 @@ foldBarBatch add zero group single (Batch _ _ tables) = V.mapM_ table tables
                     | i == n = pure ()
                     | otherwise = do
                         when (keep i) $ do
-                            let slot = index i
+                            slot <- index i
                             original <- UM.read rows slot
                             if original < 0 then UM.write rows slot i >> first slot (at i)
                                             else more slot (at i)

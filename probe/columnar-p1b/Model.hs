@@ -703,11 +703,10 @@ diagnosticCheckpoint BarWork = do
         "closing" -> do
             current <- readBarWork
             before <- readIORef querySnapshot
-            case zipWith (-) current before of
-                [lookupHash, relocateHash, packedBase, add, negate, merge] ->
-                    printf "term %d bar_work %d %d %d %d %d %d\n"
-                        term lookupHash relocateHash packedBase add negate merge
-                _ -> die "Expected six bar work counters"
+            let (operations, storage) = splitAt 6 (zipWith (-) current before)
+                output label values = putStrLn (unwords (["term", show term, label] ++ map show values))
+            output "bar_work" operations
+            output "bar_storage" storage
         _ -> pure ()
 #else
 diagnosticCheckpoint BarWork =

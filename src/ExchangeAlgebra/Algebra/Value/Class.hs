@@ -16,6 +16,7 @@ module ExchangeAlgebra.Algebra.Value.Class
     , sumValues
     , roundScaled ) where
 
+import Data.Type.Coercion (Coercion(..))
 import Data.Maybe (isJust)
 import qualified Data.Foldable as Foldable
 import Control.DeepSeq (NFData(..))
@@ -206,6 +207,10 @@ class   ( Show n
         valueStorage :: ValueStorage n
         valueStorage = Boxed
 
+        -- | Internal witness for storing the exact machine state in unboxed slots.
+        floatingStateStorage :: Maybe (Coercion (Accum n) FloatingState)
+        floatingStateStorage = Nothing
+
         -- ** Exact accumulator (0.6.0.0)
         --
         -- The readouts of "ExchangeAlgebra.Algebra" ('ExchangeAlgebra.Algebra.Core.bar',
@@ -375,6 +380,7 @@ instance HatVal Prelude.Double where
     showValue = D.formatScientific D.Generic (Just 2) . D.fromFloatDigits
 
     valueStorage = AsDouble id id
+    floatingStateStorage = Just Coercion
 
     newtype Accum Prelude.Double = DoubleAccum FloatingState
     emptyAccum = DoubleAccum emptyFloating

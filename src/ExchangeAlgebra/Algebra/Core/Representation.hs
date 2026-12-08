@@ -121,7 +121,12 @@ import ExchangeAlgebra.Algebra.Value.Class
 
 import qualified ExchangeAlgebra.Algebra.Core.Columnar as C
 import Control.Monad (when)
-import Control.Monad.ST (runST)
+import Control.Monad.ST (ST, runST)
+import Data.Bits ((.&.), shiftL, unsafeShiftR)
+import Data.Coerce (coerce)
+import Data.Type.Coercion (Coercion(..))
+import qualified Data.Vector as BV
+import qualified ExchangeAlgebra.Algebra.Value.Accum as F
 import Data.STRef (newSTRef, readSTRef, writeSTRef)
 import qualified Data.Vector.Mutable as MV
 import qualified Data.Vector.Strict as V
@@ -1501,11 +1506,37 @@ barColumns algebra
         save a h bp v | bp == key = pairAppend a (if h == Hat then HatOne v else NotOne v)
                       | otherwise = a
 
--- A separate occupancy vector guards the uninitialized key and amount slots.
--- Duplicate postings can update the residual without rebuilding a cell.
-data BarTable s k v = BarTable !(UM.MVector s Bool) !(MV.MVector s k) !(MV.MVector s v)
+-- Each hash slot names a dense row. A completed key page is immutable;
+-- only the current page receives new keys. Amounts keep the same row id.
+data BarKeys s k = OpenKeys !(MV.MVector s k) | SealedKeys !(BV.Vector k)
+data BarAmounts s v where
+    BoxedAmounts :: !(MV.MVector s (Accum v)) -> BarAmounts s v
+    FloatingAmounts :: !(Coercion (Accum v) F.FloatingState) -> !(F.FloatingSlots s) -> BarAmounts s v
+data BarPage s k v = BarPage !(BarKeys s k) !(BarAmounts s v)
+data BarTable s k v = BarTable !(UM.MVector s Int) !(MV.MVector s (BarPage s k v))
 
--- | Flush each local group to the residual table before reading the next.
+{-# INLINE barKeyAt #-}
+barKeyAt :: BarKeys s k -> Int -> ST s k
+barKeyAt (OpenKeys keys) = MV.read keys
+barKeyAt (SealedKeys keys) = BV.indexM keys
+
+{-# INLINE barAmountAt #-}
+barAmountAt :: BarAmounts s v -> Int -> ST s (Accum v)
+barAmountAt (BoxedAmounts amounts) i = MV.read amounts i
+barAmountAt (FloatingAmounts Coercion slots) i = coerce <$> F.readFloatingSlot slots i
+
+{-# INLINE writeBarAmount #-}
+writeBarAmount :: BarAmounts s v -> Bool -> Int -> Accum v -> ST s ()
+writeBarAmount (BoxedAmounts amounts) fresh i amount = do
+#ifdef EA_COUNT_BAR_WORK
+    C.countBarST C.ResidualAmountWrite 1
+    when fresh (C.countBarST C.ResidualAmountAppend 1)
+#endif
+    MV.write amounts i amount
+writeBarAmount (FloatingAmounts Coercion slots) _ i amount = F.writeFloatingSlot slots i (coerce amount)
+
+-- | Net local groups in the residual table for bar. The result callback
+-- drops zero residuals, so an exact zero may also be skipped in storage.
 {-# INLINE foldBarGroups #-}
 foldBarGroups :: (HatBaseClass b, HatVal v)
               => (a -> BasePart b -> Accum v -> a) -> a -> Part v b -> a
@@ -1521,68 +1552,94 @@ foldBarGroups emit start parts = runST $ do
                 let estimate = known + min (4 * known) largest
                 in max seed (estimate + (2 * estimate) `quot` 3 + 1)
             | otherwise = seed
-    initial <- newTable initialCapacity
+    let pageBits = if initialCapacity < 512 then 5 else 9
+        pageSize = 1 `shiftL` pageBits
+        pageNumber i = i `unsafeShiftR` pageBits
+        pageOffset i = i .&. (pageSize - 1)
+        pageCount n = 1 + pageNumber (n - 1)
+    initial <- BarTable <$> UM.replicate initialCapacity (-1) <*> MV.new (pageCount initialCapacity)
     tableRef <- newSTRef initial
     usedSlots <- UM.replicate 1 (0 :: Int)
-    let {-# INLINE place #-}
-        place (BarTable occupied keys amounts) key ~initialAmount update =
-            probe (LOOKUP_HASH key `mod` capacity)
-          where
-            capacity = UM.length occupied
-            probe i = do
-                present <- UM.read occupied i
-                if present
-                    then do
-                        old <- MV.read keys i
-                        if old == key
-                            then do
-                                total <- MV.read amounts i
-                                MV.write keys i $! key
-                                MV.write amounts i $! update total
-                                pure False
-                            else probe (if i + 1 == capacity then 0 else i + 1)
-                    else do
-                        MV.write keys i $! key
-                        MV.write amounts i $! initialAmount
-                        UM.write occupied i True
-                        pure True
-        walk (BarTable occupied keys amounts) visit = loop 0
-          where
-            loop i !z
-                | i == UM.length occupied = pure z
-                | otherwise = do
-                    present <- UM.read occupied i
-                    if present
-                        then do
-                            key <- MV.read keys i
-                            total <- MV.read amounts i
-                            visit z key total >>= loop (i + 1)
-                        else loop (i + 1) z
-        relocate (BarTable occupied keys amounts) () key total =
-            seek (RELOCATE_HASH key `mod` capacity)
-          where
-            capacity = UM.length occupied
-            seek i = do
-                present <- UM.read occupied i
-                if present
-                    then seek (if i + 1 == capacity then 0 else i + 1)
-                    else do
-                        MV.write keys i key
-                        MV.write amounts i total
-                        UM.write occupied i True
+    let {-# INLINE pageAt #-}
+        pageAt pages ordinal = MV.read pages (pageNumber ordinal)
+        newAmounts = case floatingStateStorage of
+            Just witness -> FloatingAmounts witness <$> F.newFloatingSlots pageSize
+            Nothing -> BoxedAmounts <$> MV.new pageSize
+        {-# INLINE append #-}
+        append pages ordinal key amount = do
+            let page = pageNumber ordinal
+                offset = pageOffset ordinal
+            BarPage keys amounts <- if offset /= 0 then MV.read pages page else do
+                new <- BarPage <$> (OpenKeys <$> MV.new pageSize) <*> newAmounts
+                MV.write pages page new
+#ifdef EA_COUNT_BAR_WORK
+                C.countBarST C.ResidualPageWrite 1
+                C.countBarST C.ResidualPageAppend 1
+#endif
+                pure new
+            case keys of
+                SealedKeys _ -> error "append to a completed bar key page"
+                OpenKeys buf -> do
+                    MV.write buf offset key
+#ifdef EA_COUNT_BAR_WORK
+                    C.countBarST C.ResidualKeyWrite 1
+                    C.countBarST C.ResidualAppend 1
+#endif
+                    when (offset + 1 == pageSize) $ do
+                        sealed <- BV.unsafeFreeze buf
+                        MV.write pages page $! BarPage (SealedKeys sealed) amounts
+#ifdef EA_COUNT_BAR_WORK
+                        C.countBarST C.ResidualPageWrite 1
+#endif
+            writeBarAmount amounts True offset amount
+        grow slots pages used = do
+            let capacity = 2 * UM.length slots + 1
+            bigger <- UM.replicate capacity (-1)
+            let rehash i
+                    | i == used = pure ()
+                    | otherwise = do
+                        BarPage keys _ <- pageAt pages i
+                        key <- barKeyAt keys (pageOffset i)
+                        let seek j = do
+                                entry <- UM.read bigger j
+                                if entry < 0 then UM.write bigger j i
+                                    else seek (if j + 1 == capacity then 0 else j + 1)
+                        seek (RELOCATE_HASH key `mod` capacity)
+                        rehash (i+1)
+            rehash 0
+            let extra = pageCount capacity - MV.length pages
+            directory <- if extra == 0 then pure pages else do
+#ifdef EA_COUNT_BAR_WORK
+                C.countBarST C.ResidualPageWrite (pageCount used)
+                C.countBarST C.ResidualPageAppend (pageCount used)
+#endif
+                target <- MV.new (pageCount capacity)
+                let active = pageCount used
+                MV.copy (MV.take active target) (MV.take active pages)
+                pure target
+            writeSTRef tableRef $! BarTable bigger directory
         {-# INLINE change #-}
         change key ~initialAmount update = do
-            cells@(BarTable occupied _ _) <- readSTRef tableRef
-            fresh <- place cells key initialAmount update
-            when fresh $ do
-                used <- UM.read usedSlots 0
-                let next = used + 1
-                    capacity = UM.length occupied
-                UM.write usedSlots 0 next
-                when (next >= capacity - capacity `quot` 4) $ do
-                    bigger <- newTable (2 * capacity + 1)
-                    walk cells (relocate bigger) ()
-                    writeSTRef tableRef bigger
+            BarTable slots pages <- readSTRef tableRef
+            let capacity = UM.length slots
+                seek j = do
+                    ordinal <- UM.read slots j
+                    if ordinal < 0 then do
+                        used <- UM.read usedSlots 0
+                        append pages used key initialAmount
+                        UM.write slots j used
+                        let next = used + 1
+                        UM.write usedSlots 0 next
+                        when (next >= capacity - capacity `quot` 4) (grow slots pages next)
+                    else do
+                        BarPage keys amounts <- pageAt pages ordinal
+                        let offset = pageOffset ordinal
+                        prior <- barKeyAt keys offset
+                        if prior == key then do
+                            total <- barAmountAt amounts offset
+                            writeBarAmount amounts False offset (update total)
+                        else seek (if j + 1 == capacity then 0 else j + 1)
+            seek (LOOKUP_HASH key `mod` capacity)
         {-# INLINE insert #-}
         insert k s = change k s (\old -> BAR_MERGE old s)
         -- AsDouble is the private storage witness of Double and MoneyDouble.
@@ -1596,9 +1653,11 @@ foldBarGroups emit start parts = runST $ do
         group h k s = insert k (if h == Hat then BAR_NEGATE s else s)
         visit (Packed batch) = C.foldBarBatch BAR_ADD emptyAccum group row batch
         visit (Short _ xs) = V.mapM_ (\(C.Term v b) -> group (hat b) (base b) (BAR_ADD v emptyAccum)) xs
-        visit (Joined left right) = visit left >> visit right
+        -- Read the most recent operand first so its representative can be
+        -- appended once. Nonfinite postings are recovered in original order.
+        visit (Joined left right) = visit right >> visit left
         visit (Loose pairs) = loose pairs
-        visit (Updated parent before after _) = loose before >> visit parent >> loose after
+        visit (Updated parent before after _) = loose after >> visit parent >> loose before
         loose (IndexedPairs pairs _) = Map.foldrWithKey write (pure ()) pairs
           where
             write k p ~rest | pairNull p = rest
@@ -1612,10 +1671,30 @@ foldBarGroups emit start parts = runST $ do
             residual p = netPairState p
 #endif
     visit parts
-    cells <- readSTRef tableRef
-    walk cells (\z k s -> pure $! emit z k s) start
-  where
-    newTable n = BarTable <$> UM.replicate n False <*> MV.new n <*> MV.new n
+    BarTable slots pages <- readSTRef tableRef
+#ifdef EA_COUNT_BAR_WORK
+    C.countBarST C.ResidualFinalCapacity (UM.length slots)
+#endif
+    used <- UM.read usedSlots 0
+    let flushPage page remaining !z
+            | remaining == 0 = pure z
+            | otherwise = do
+                BarPage keys amounts <- MV.read pages page
+                let count = min pageSize remaining
+                    flushSlot offset !acc
+                        | offset == count = flushPage (page+1) (remaining-count) acc
+                        | otherwise = do
+                            skip <- case amounts of
+                                BoxedAmounts _ -> pure False
+                                FloatingAmounts _ slots -> F.isZeroFloatingSlot slots offset
+                            if skip
+                                then flushSlot (offset+1) acc
+                                else do
+                                    key <- barKeyAt keys offset
+                                    total <- barAmountAt amounts offset
+                                    flushSlot (offset+1) (emit acc key total)
+                flushSlot 0 z
+    flushPage 0 used start
 
 #undef LOOKUP_HASH
 #undef RELOCATE_HASH

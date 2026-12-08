@@ -30,6 +30,8 @@ module ExchangeAlgebra.Algebra.Value.Accum
     ( -- * State
       FloatingState
       -- * Operations (one per accumulator method)
+    , FloatingSlots, newFloatingSlots, readFloatingSlot, writeFloatingSlot
+    , isZeroFloatingSlot
     , emptyFloating
     , twoSum
     , addFloating
@@ -42,6 +44,11 @@ module ExchangeAlgebra.Algebra.Value.Accum
     , roundRationalDouble
     ) where
 
+import Control.Monad.ST (ST)
+import Data.STRef (STRef, newSTRef, readSTRef, modifySTRef')
+import qualified Data.IntMap.Strict as IM
+import qualified Data.Vector.Unboxed.Mutable as UM
+import Data.Word (Word8, Word64)
 import Data.Bits (shiftL, shiftR)
 import Data.Ratio ((%))
 import GHC.Float (castDoubleToWord64, castWord64ToDouble)
@@ -63,6 +70,50 @@ data FloatingState
     | Dyadic !Integer !Int
     | Special {-# UNPACK #-} !Double
 
+
+-- | Mutable exact sums. The tag and two words contain every machine state;
+-- an exact integer coefficient that outgrows those words lives in the map.
+data FloatingSlots s = FloatingSlots !(UM.MVector s Word8) !(UM.MVector s Word64)
+    !(UM.MVector s Double) !(STRef s (IM.IntMap FloatingState))
+
+newFloatingSlots :: Int -> ST s (FloatingSlots s)
+newFloatingSlots n = FloatingSlots <$> UM.new n <*> UM.new n <*> UM.new n <*> newSTRef IM.empty
+
+{-# INLINE readFloatingSlot #-}
+readFloatingSlot :: FloatingSlots s -> Int -> ST s FloatingState
+readFloatingSlot (FloatingSlots tags words0 lows wide) i = do
+    tag <- UM.read tags i
+    case tag of
+        0 -> Integral . fromIntegral <$> UM.read words0 i
+        1 -> Scalar . castWord64ToDouble <$> UM.read words0 i
+        2 -> Expansion <$> (castWord64ToDouble <$> UM.read words0 i) <*> UM.read lows i
+        3 -> Special . castWord64ToDouble <$> UM.read words0 i
+        _ -> (IM.! i) <$> readSTRef wide
+
+-- | Identify zero in the two single-word states, including scalar -0.
+{-# INLINE isZeroFloatingSlot #-}
+isZeroFloatingSlot :: FloatingSlots s -> Int -> ST s Bool
+isZeroFloatingSlot (FloatingSlots tags words0 _ _) i = do
+    tag <- UM.read tags i
+    case tag of
+        0 -> (== 0) <$> UM.read words0 i
+        1 -> (== 0) . (`shiftL` 1) <$> UM.read words0 i
+        _ -> pure False
+
+{-# INLINE writeFloatingSlot #-}
+writeFloatingSlot :: FloatingSlots s -> Int -> FloatingState -> ST s ()
+writeFloatingSlot (FloatingSlots tags words0 lows wide) i state = case state of
+    Integral n -> put 0 (fromIntegral n)
+    Scalar x -> put 1 (castDoubleToWord64 x)
+    Expansion hi lo -> put 2 (castDoubleToWord64 hi) >> UM.write lows i lo
+    Special x -> do
+        put 3 (castDoubleToWord64 x)
+        modifySTRef' wide (IM.delete i)
+    Dyadic{} -> do
+        UM.write tags i 4
+        modifySTRef' wide (IM.insert i state)
+  where
+    put tag word = UM.write tags i tag >> UM.write words0 i word
 
 -- * Operations
 

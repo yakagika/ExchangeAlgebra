@@ -113,6 +113,7 @@ import           ExchangeAlgebra.Algebra.Value.Class ( HatVal (..)
                                                      , sumValues
                                                      , roundScaled
                                                      )
+import           Data.Type.Coercion (Coercion(..), trans)
 import           Data.Decimal            (Decimal, DecimalRaw (Decimal), normalizeDecimal, roundTo')
 import           Data.Ratio              (numerator, denominator)
 import           Data.Word               (Word8, Word64)
@@ -487,6 +488,7 @@ instance HatVal MoneyDouble where
     postingUpperBound = fmap MoneyDouble postingUpperBound
     showValue (MoneyDouble x) = showValue x
     valueStorage = AsDouble toDouble MoneyDouble
+    floatingStateStorage = trans (Coercion :: Coercion (Accum MoneyDouble) (Accum Double)) <$> floatingStateStorage
     newtype Accum MoneyDouble = MoneyDoubleAccum (Accum Double)
     emptyAccum = MoneyDoubleAccum emptyAccum
     addAccum (MoneyDouble x) (MoneyDoubleAccum a) = MoneyDoubleAccum (addAccum x a)

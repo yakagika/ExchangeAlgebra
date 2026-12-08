@@ -10,6 +10,7 @@ module Algebra.ColumnarProbeSpec (runTests) where
 
 import Control.Exception (ErrorCall, displayException, evaluate, try)
 import Control.Monad (forM_, replicateM, unless)
+import Control.Monad.ST (runST)
 import qualified Data.Bifunctor as Bifunctor
 import qualified Data.Binary as Binary
 import qualified Data.Binary.Get as Get
@@ -19,6 +20,7 @@ import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.List (isInfixOf, sort)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
+import Data.STRef (modifySTRef', newSTRef, readSTRef)
 import qualified Data.Text as Text
 import Data.Word (Word64)
 import ExchangeAlgebra.Accounting.Account (AccountTitles(..), AccountVocabulary(..), accountSpec)
@@ -1365,6 +1367,27 @@ postingBits = grouped . map (Bifunctor.first castDoubleToWord64)
 closingBits :: HatBaseClass b => Alg Double b -> Map.Map b [Word64]
 closingBits = postingBits . foldPostings
 
+checkPagedResidualGrowth :: IO ()
+checkPagedResidualGrowth = do
+    check "residual table grows across key pages without a map-backed opening"
+        ((2400, 2400), [1200, 1200], 1200)
+        (columnarCounts input, map C.batchSize (Core.columnarBatches input),
+         Map.size (closingBits original))
+    check "paged residual fixture adds to all previously inserted bases"
+        (postingBits [(2, basis owner) | owner <- owners]) (closingBits updates)
+    check "materialized bar preserves every updated key across page boundaries"
+        expected reference
+    check "paged bar preserves every updated key across page boundaries"
+        reference (closingBits (EA.bar input))
+  where
+    owners = [1 .. 1200]
+    basis owner = Not :< (Cash, 1, owner, Yen) :: HatBase TradeBase
+    original = EA.sigma owners (\owner -> fromIntegral owner .@ basis owner) :: TradeLedger
+    updates = EA.sigma (reverse owners) (\owner -> 2 .@ basis owner) :: TradeLedger
+    input = original .+ updates
+    expected = postingBits [(fromIntegral owner + 2, basis owner) | owner <- owners]
+    reference = closingBits (EA.bar (Core.materialize input))
+
 checkPackedExceptionalBar :: IO ()
 checkPackedExceptionalBar =
     forM_ [ ("local aggregation", (2, "second"), 2, True)
@@ -1519,6 +1542,63 @@ checkPackedDenseExactResiduals = do
     batches = Core.columnarBatches input
     expected = postingBits [(1, basis Not spill), (huge, basis Not overflow), (2, basis Not twoWords)]
     reference = closingBits (EA.bar (Core.materialize input))
+
+checkPackedSparseResiduals :: IO ()
+checkPackedSparseResiduals = do
+    check "repeated sparse pairs occupy one Packed with two independent dictionaries"
+        ((40, 40), [(20, [5, 5], False), (20, [5, 5], False)])
+        (columnarCounts input, concatMap C.residualPositionShapes batches)
+    check "repeated sparse pairs emit one group per complete base and no single rows"
+        [ (Map.fromList [(Hat, 7), (Not, 7)], 0) ] (map callbacks batches)
+    check "distinct sparse pairs keep the same shape and use the stream"
+        ([(20, [5, 5], False)], [(Map.empty, 20)])
+        (concatMap C.residualPositionShapes distinctBatches, map callbacks distinctBatches)
+    check "a repeated pair after the first sixteen rows also selects sparse grouping"
+        ([(20, [5, 5], False)], [(Map.singleton Not 19, 0)])
+        (concatMap C.residualPositionShapes lateBatches, map callbacks lateBatches)
+    check "sparse exceptional and rounding amounts are stored inside Packed"
+        (postingBits inputRows) (closingBits input)
+    check "sparse bar keeps exceptional pairs and the exact unit residual"
+        (Map.union exceptional (postingBits [(2, basis Not rounding)]))
+        (Map.filterWithKey retained reference)
+    check "sparse pair bar matches the map bar bits"
+        reference (closingBits (EA.bar input))
+  where
+    nanFirst = castWord64ToDouble 0x7ff8000000000005
+    nanSecond = castWord64ToDouble 0x7ff8000000000007
+    nanHat = castWord64ToDouble 0x7ff8000000000009
+    large = encodeFloat 1 53
+    focus = (1, "first")
+    infinityKey = (2, "second")
+    rounding = (3, "third")
+    basis :: Hat -> (Int, String) -> HatBase (AccountTitles, Int, Text.Text, CountUnit)
+    basis side (owner, company) = side :< (Cash, owner, Text.pack company, Yen)
+    exceptionalRows side
+        | side == Not = [(nanFirst, focus), (1/0, infinityKey), (2, focus),
+                         (nanSecond, focus), (5, infinityKey), (3, focus)]
+        | otherwise   = [(4, focus), (1, infinityKey), (nanHat, focus),
+                         (6, focus), (2, infinityKey)]
+    fill n = take n (cycle [(1, (4, "fifth")), (2, (5, "fourth")),
+                           (3, (4, "fourth")), (4, (5, "fifth"))])
+    orient side = map (Bifunctor.second (basis side))
+    inputRows = orient Not (exceptionalRows Not ++ [(large, rounding), (1, rounding), (1, rounding)] ++ fill 11)
+             ++ orient Hat (exceptionalRows Hat ++ [(large, rounding)] ++ fill 14)
+    input = EA.sigma inputRows (uncurry I.Single)
+    batches = Core.columnarBatches input
+    distinct = [(owner, show other) | owner <- [1..5], other <- [1..5 :: Int], owner /= other]
+    distinctBatches = Core.columnarBatches (EA.sigma distinct (\key -> (1 :: Double) .@ basis Not key))
+    late = take 19 distinct ++ take 1 distinct
+    lateBatches = Core.columnarBatches (EA.sigma late (\key -> (1 :: Double) .@ basis Not key))
+    exceptional = postingBits (orient Not (exceptionalRows Not) ++ orient Hat (exceptionalRows Hat))
+    retained key _ = Map.member key exceptional || key == basis Not rounding
+    reference = closingBits (EA.bar (Core.materialize input))
+    callbacks batch = runST $ do
+        groups <- newSTRef (Map.empty :: Map.Map Hat Int)
+        singles <- newSTRef (0 :: Int)
+        C.foldBarBatch EA.addAccum EA.emptyAccum
+            (\side _ _ -> modifySTRef' groups (Map.insertWith (+) side 1))
+            (\_ _ _ -> modifySTRef' singles (+1)) batch
+        (,) <$> readSTRef groups <*> readSTRef singles
 
 checkClosingAndBar :: IO ()
 checkClosingAndBar = do
@@ -1720,6 +1800,7 @@ checkClosingFailures = do
 
 runTests :: IO ()
 runTests = do
+    checkPagedResidualGrowth
     checkConstruction
     checkCollisionRepresentatives
     checkLinerRows
@@ -1748,3 +1829,4 @@ runTests = do
     checkPackedExceptionalBar
     checkPackedStreamingRounding
     checkPackedDenseExactResiduals
+    checkPackedSparseResiduals
