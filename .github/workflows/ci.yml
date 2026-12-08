@@ -58,7 +58,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.stack
-          key: ${{ runner.os }}-deps-main-${{ hashFiles('stack.yaml', 'package.yaml', 'examples/package.yaml', 'exchangealgebra-einvoice/package.yaml') }}
+          key: ${{ runner.os }}-deps-main-${{ hashFiles('stack.yaml', 'package.yaml', 'examples/package.yaml', 'exchangealgebra-einvoice/package.yaml', 'exchangealgebra-simulation/package.yaml') }}
           restore-keys: |
             ${{ runner.os }}-deps-main-
 
@@ -69,6 +69,7 @@ jobs:
             .stack-work
             examples/.stack-work
             exchangealgebra-einvoice/.stack-work
+            exchangealgebra-simulation/.stack-work
           key: ${{ runner.os }}-work-main-${{ github.sha }}
           restore-keys: |
             ${{ runner.os }}-work-main-
@@ -86,7 +87,7 @@ jobs:
         run: stack build --system-ghc --no-install-ghc --test --bench --no-run-benchmarks --ghc-options=-j4
 
       - name: Build source distributions
-        run: stack sdist --system-ghc --no-install-ghc . exchangealgebra-einvoice
+        run: stack sdist --system-ghc --no-install-ghc . exchangealgebra-einvoice exchangealgebra-simulation
 
       - name: Check admission API boundary
         run: STACK_ARGS="--system-ghc --no-install-ghc" bash test/compile-fail/check.sh
@@ -182,7 +183,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.stack
-          key: ${{ runner.os }}-deps-main-${{ hashFiles('stack.yaml', 'package.yaml', 'examples/package.yaml', 'exchangealgebra-einvoice/package.yaml') }}
+          key: ${{ runner.os }}-deps-main-${{ hashFiles('stack.yaml', 'package.yaml', 'examples/package.yaml', 'exchangealgebra-einvoice/package.yaml', 'exchangealgebra-simulation/package.yaml') }}
           restore-keys: |
             ${{ runner.os }}-deps-main-
 
@@ -213,7 +214,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.stack
-          key: ${{ runner.os }}-deps-ghc98-${{ hashFiles('stack-ghc98.yaml', 'package.yaml', 'exchangealgebra-einvoice/package.yaml') }}
+          key: ${{ runner.os }}-deps-ghc98-${{ hashFiles('stack-ghc98.yaml', 'package.yaml', 'exchangealgebra-einvoice/package.yaml', 'exchangealgebra-simulation/package.yaml') }}
           restore-keys: |
             ${{ runner.os }}-deps-ghc98-
 
@@ -223,12 +224,13 @@ jobs:
           path: |
             .stack-work
             exchangealgebra-einvoice/.stack-work
+            exchangealgebra-simulation/.stack-work
           key: ${{ runner.os }}-work-ghc98-${{ github.sha }}
           restore-keys: |
             ${{ runner.os }}-work-ghc98-
 
-      - name: Build + test library and e-invoice package (GHC 9.8, visualize flag off)
-        run: stack --stack-yaml stack-ghc98.yaml build exchangealgebra exchangealgebra-einvoice --test --no-run-benchmarks --system-ghc --no-install-ghc --ghc-options=-j4
+      - name: Build + test core, e-invoice, and simulation packages (GHC 9.8, visualize flag off)
+        run: stack --stack-yaml stack-ghc98.yaml build exchangealgebra exchangealgebra-einvoice exchangealgebra-simulation --test --no-run-benchmarks --system-ghc --no-install-ghc --ghc-options=-j4
 
   # Optional formal-verification job: LiquidHaskell refinement checks for the
   # value non-negativity invariant (0 <= magnitude; sign lives in the Hat/Not

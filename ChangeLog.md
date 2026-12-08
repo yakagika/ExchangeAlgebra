@@ -4,6 +4,9 @@
 
 ### Added
 
+- Added the package skeleton for `exchangealgebra-simulation`. The
+  `exchangealgebra` API stays the same.
+
 - Added the cost account `LossOnAbandonmentOfInventories` (棚卸資産廃棄損,
   loss on abandonment of inventories) to `AccountTitles` and `JcciTitles`.
   The Japanese names `棚卸資産廃棄損`, `商品廃棄損`, and `原材料廃棄損`

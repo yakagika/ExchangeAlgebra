@@ -1,0 +1,32 @@
+name:                exchangealgebra-simulation
+version:             0.1.0.0
+github:              "yakagika/ExchangeAlgebra"
+license:             MIT
+license-file:        LICENSE.txt
+author:              "Kaya Akagi"
+maintainer:          "<提出時に直接記入>"
+copyright:           "2026 Kaya Akagi"
+
+synopsis:            Simulation toolkit for exchange algebra models
+category:            Accounting, Finance
+
+description: >-
+  This toolkit will provide components for building accounting simulation models
+  with exchange algebra. This version contains the package skeleton. Later
+  versions will add the simulation modules.
+
+extra-doc-files:
+- ChangeLog.md
+
+dependencies:
+- base                  >= 4.19    && < 5
+# Lower bound is raised to 0.8 in the 0.8 release commit.
+- exchangealgebra       >= 0.7     && < 0.9
+
+ghc-options:
+- -Wall
+
+library:
+  source-dirs: src
+  exposed-modules:
+  - ExchangeAlgebra.Simulation
