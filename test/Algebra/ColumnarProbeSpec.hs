@@ -15,10 +15,10 @@ import Control.Monad.ST (runST)
 import qualified Data.Bifunctor as Bifunctor
 import qualified Data.Binary as Binary
 import qualified Data.Binary.Get as Get
-import Data.Bits (shiftR)
+import Data.Bits (shiftL, shiftR, xor)
 import qualified Data.ByteString.Lazy as Bytes
 import qualified Data.HashMap.Strict as HashMap
-import Data.IORef (modifyIORef', newIORef, readIORef)
+import Data.IORef (IORef, modifyIORef', newIORef, readIORef)
 import Data.List (isInfixOf, sort)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
@@ -1545,18 +1545,11 @@ checkReverseIndexes record = do
             input = EA.sigma offsets termAt
             mapping = I.unionsMerge (map termAt offsets)
             batches = Core.columnarBatches input
-            buckets = map IndexKey [first, other, empty]
-        -- The extras avoid the empty bucket and precede the last queried bucket,
-        -- whose slice ends at the total row count.
-        if usesDenseDirectory
-            then check (label ++ " separates occupied and empty buckets") 3
-                    (length (List.nub (map (bucketPrefix 51) buckets)))
-            else check (label ++ " queries bits 0 and 63 and an empty bit in the same word")
-                    [64, 127, 65] (map (bucketPrefix 47) buckets)
+            (ranked, _) = C.probeReverseIndex size (\i -> let (k,_,_) = keyAt i in k)
+        check (label ++ " uses the expected directory representation")
+            (if usesDenseDirectory then Nothing else Just 32) ranked
         check (label ++ " has an absent key that collides with an occupied bucket") True
             (hash (IndexKey other) == hash (IndexKey (other + 1)))
-        check (label ++ " exceeds the dense-directory cutoff") usesDenseDirectory
-            (extraCount > 2048)
         check (label ++ " packs every row") (size, size) (columnarCounts input)
         check (label ++ " has one packed batch") [size] (map C.batchSize batches)
         forM_ (exactQueries ++ partialQueries) $ \(name, query) -> do
@@ -1633,14 +1626,14 @@ checkReverseIndexes record = do
     -- Add these rows only to the fixtures that exercise the dense directory.
     extraRows = Map.fromDistinctAscList (zip [2 ..] (take 2304 (Map.elems extras)))
       where
-        primary = bucketPrefix 49 (IndexKey 0)
-        other = bucketPrefix 49 (IndexKey 2)
-        empty = bucketPrefix 49 (IndexKey 4) `shiftR` 2
+        primary = fixturePrefix 49 (IndexKey 0)
+        other = fixturePrefix 49 (IndexKey 2)
+        empty = fixturePrefix 49 (IndexKey 4) `shiftR` 2
         extras = Map.fromList
             [ (prefix, (k, Yen, EA.Exactly (1 :: Int)))
             | i <- [8, 10 .. 32768]
             , let k = IndexKey i
-            , let prefix = bucketPrefix 49 k
+            , let prefix = fixturePrefix 49 k
             , prefix < max primary other
             , prefix /= primary
             , prefix /= other
@@ -1649,9 +1642,10 @@ checkReverseIndexes record = do
 
     -- Search even keys to retain the odd key with the same hash for collision probes.
     rankedKey bucket = List.find inBucket [8, 10 .. 1048576]
-      where inBucket i = bucketPrefix 47 (IndexKey i) == bucket
+      where inBucket i = fixturePrefix 47 (IndexKey i) == bucket
 
-    bucketPrefix bits k = (fromIntegral (hash k) * 0x9e3779b97f4a7c15 :: Word64) `shiftR` bits
+    -- Keep the observation inputs identical across index implementations.
+    fixturePrefix bits k = (fromIntegral (hash k) * 0x9e3779b97f4a7c15 :: Word64) `shiftR` bits
 
 checkPagedResidualGrowth :: IO ()
 checkPagedResidualGrowth = do
@@ -2084,8 +2078,165 @@ checkClosingFailures = do
     assetInput = I.Single (castWord64ToDouble nanBits) cashOne .+ assetBatch
         .+ I.Single (castWord64ToDouble otherNanBits) cashOne .+ I.Single (1/0) cashTwoHat
 
+newtype BucketKey = BucketKey Int deriving (Eq, Ord, Show)
+instance Hashable BucketKey where
+    hash (BucketKey k) = k
+    hashWithSalt salt (BucketKey k) = hashWithSalt salt k
+instance Element BucketKey where wildcard = BucketKey (-1)
+
+-- Fixed outputs exercise sign conversion and make the mapping repeatable
+-- across processes. All directory sizes used by the compact index fit in Int.
+checkHashBuckets :: IO ()
+checkHashBuckets = do
+    let hashes = [0, 1, -1, 8192, 65536]
+    check "stable SplitMix64 bucket numbers" [0, 44324, 92576, 7901, 105835]
+        (map (C.hashBucket 47) hashes)
+    forM_ [0..31] $ \bits -> do
+        let width = 1 `shiftL` bits :: Integer
+            buckets = map (toInteger . C.hashBucket (64-bits)) (minBound : maxBound : hashes)
+        check ("bucket bounds at " ++ show bits ++ " bits") True
+            (all (\k -> 0 <= k && k < width) buckets)
+    let maxLength keys = maximum (Map.fromListWith (+)
+            [(C.hashBucket 48 k, 1 :: Int) | k <- keys])
+        rows = [0 .. 99999]
+        -- The inverse multipliers also exercise strides that collapse under
+        -- either of the single-multiplication bucket functions.
+        strides = [1, 3, 64, 4096, 8192, 65536, 1000003]
+               ++ map fromIntegral ([0xf1de83e19937733d, 0xdc56e6f5090b32d9] :: [Word64])
+    forM_ strides $ \step ->
+        check ("bounded bucket length for stride " ++ show step) True
+            (maxLength (map (*step) rows) <= 16)
+    check "bounded bucket length for upper-bit changes" True
+        (maxLength [(i `xor` (i `shiftR` 1)) `shiftL` 16 | i <- rows] <= 16)
+
+-- Inspect the allocated directory and the matching offsets from that index.
+checkIndexDirectories :: IO ()
+checkIndexDirectories = do
+    let (_, empty) = C.probeReverseIndex 0 (\_ -> error "empty row read")
+        (_, single) = C.probeReverseIndex 1 (const (4 :: Int))
+    check "empty index" [] (empty (0 :: Int))
+    check "singleton hit" [0] (single 4)
+    check "singleton miss" [] (single 5)
+    forM_ [(65535,16,49), (65536,32,48)] $ \(n,width,shift) -> do
+        -- Place one key in the first mask and two in the second. The
+        -- missing key selects an unset bit between the two occupied bits.
+        let keyIn bucket = BucketKey <$> List.find (\k -> C.hashBucket shift k == bucket) [0..2000000]
+        case traverse keyIn [0, 64, 127, 65] of
+            Just [first, bit0, bit63, missing] -> do
+                let at i | i == 0 = first
+                         | even i = bit0
+                         | otherwise = bit63
+                    (ranked, query) = C.probeReverseIndex n at
+                check ("ranked offset width at " ++ show n) (Just width) ranked
+                check "ranked first mask" [0] (query first)
+                check "ranked bit 0" (reverse [2,4..n-1]) (query bit0)
+                check "ranked bit 63" (reverse [1,3..n-1]) (query bit63)
+                check "ranked missing bit" [] (query missing)
+            _ -> fail "missing ranked directory fixture key"
+
+-- Each read supplies the payload at run time, even for equal keys.
+{-# NOINLINE freshOrderKey #-}
+freshOrderKey :: IORef Int -> IO Tagged
+freshOrderKey ref = readIORef ref >>= \i -> evaluate (Tagged i "key")
+
+checkStorageOrder :: IO ()
+checkStorageOrder = do
+    ref <- newIORef 0
+    shared <- freshOrderKey ref
+    fresh <- replicateM 512 (freshOrderKey ref)
+    let queries = [(shared,wildcard), wildcard, (shared,Yen), (Tagged 99 "missing",Yen)]
+        decimalRow (i,k) = fractional i .@ Not :< base .+ debit .@ Hat :< base
+          where
+            base = (k, if even i then Yen else Dollar)
+            debit = if even i then 0.2 else 0.1
+        fractional :: Int -> Double
+        fractional i | i < 171 = 0.1
+                     | i < 342 = 0.2
+                     | otherwise = 0.7
+        build keys = EA.sigma (zip [0..511] keys) decimalRow
+        fixed = build (replicate 512 shared)
+        boxed = build fresh
+        dimensions ledger = [(n,cs) | b <- Core.columnarBatches ledger,
+                                      (n,cs,_) <- C.residualPositionShapes b]
+        public ledger = [Binary.encode (EA.balanceBy [Not :< q] [Hat :< q] ledger) | q <- queries]
+            ++ [Binary.encode (EA.projNetNorm [HatNot :< q] ledger) | q <- queries]
+            ++ [Binary.encode (EA.norm (EA.proj [HatNot :< q] ledger)) | q <- queries]
+            ++ [Binary.encode (EA.toList (EA.proj [HatNot :< q] ledger)) | q <- queries]
+            ++ [Binary.encode (EA.balanceMapBy (Just . snd) ledger),
+                Binary.encode (EA.netPairMapBy (Just . snd) ledger), Binary.encode (EA.bar ledger),
+                Binary.encode (EA.toList ledger)]
+    check "shared key was folded at both positions" (replicate 2 (512,[2])) (dimensions fixed)
+    check "separate keys occupy boxed columns at both positions" (replicate 2 (512,[2,1])) (dimensions boxed)
+    check "fractional public bytes across storage" (public boxed) (public fixed)
+    compareFolds queries (shared,Yen) (Core.columnarBatches boxed) (Core.columnarBatches fixed)
+
+    let whole ks = EA.sigma (zip [0..511] ks) $ \(i,k) -> fractional i .@ Not :< k
+        fixedWhole = whole (replicate 512 shared)
+        boxedWhole = whole fresh
+    check "opaque shared base is fixed" [(512,[])] (dimensions fixedWhole)
+    check "opaque equal bases are boxed" [(512,[1])] (dimensions boxedWhole)
+    compareFolds [shared,wildcard] shared (Core.columnarBatches boxedWhole) (Core.columnarBatches fixedWhole)
+
+    other <- newIORef 1
+    twins <- mapM (\r -> (,) <$> freshOrderKey r <*> freshOrderKey r) (take 512 (cycle [ref,other]))
+    let pairs same = EA.sigma (zip [0..511] twins) $ \(i,(a,b)) ->
+            fractional i .@ Not :< (a, if same then a else b)
+        sharedCols = pairs True
+        separateCols = pairs False
+    check "two fields reuse one physical code vector" [(512,[2])] (dimensions sharedCols)
+    check "separate fields keep two physical code vectors" [(512,[2,2])] (dimensions separateCols)
+    compareFolds [wildcard,(shared,wildcard),(shared,shared)] (shared,shared)
+        (Core.columnarBatches separateCols) (Core.columnarBatches sharedCols)
+
+    let matching = [3,17,400] :: [Int]
+        keys swap i = if i `elem` matching then (Yen,Yen)
+                      else if even i then (Dollar,Dollar)
+                      else if swap then (Yen,Dollar) else (Dollar,Yen)
+        hits swap = EA.sigma [0..511] $ \i ->
+            (fromIntegral i + 1) .@ Not :< keys swap i
+        visits batch = reverse (C.foldExact (Yen,Yen) (\acc _ x -> x:acc) [] batch)
+        selected batch = C.foldSelected [(Not,(Yen,Yen))] (flip (:)) []
+            (\acc _ _ xs -> reverse xs : acc) [] batch
+    check "candidate directory separates Yen and Dollar frequency bins" True
+        (hash Yen `mod` 64 /= hash Dollar `mod` 64)
+    forM_ [False,True] $ \swap -> do
+        let batches = Core.columnarBatches (hits swap)
+            expected = [401,18,4] :: [Double]
+        check "either rarer indexed field yields descending exact rows" [expected] (map visits batches)
+        check "either rarer indexed field yields descending selected rows" [[expected]] (map selected batches)
+  where
+    compareFolds :: forall bp. HasElementKeys bp => [bp] -> bp -> [C.Batch Double bp] -> [C.Batch Double bp] -> IO ()
+    compareFolds qs exact reference candidate = do
+        let same :: (Eq a, Show a) => String -> (C.Batch Double bp -> a) -> IO ()
+            same name f = check ("callback order across storage: " ++ name)
+                (map f reference) (map f candidate)
+            entry acc h b v = (h,b,v):acc
+            groupedEntry acc h b vs = (h,b,vs):acc
+        same "foldBatch" (C.foldBatch entry [])
+        same "foldBatchEntries" (C.foldBatchEntries entry [])
+        same "foldRows" (C.foldRows (\acc _ n at -> map at [0..n-1] : acc) [])
+        same "foldAmounts" (C.foldAmounts (flip (:)) [])
+        same "foldExact" (C.foldExact exact (\acc h v -> (h,v):acc) [])
+        same "foldBalanceGroups" (C.foldBalanceGroups Just (\acc b v -> (b,EA.roundAccum v):acc) [])
+        same "foldBarBatch" (\batch -> runST $ do
+            seen <- newSTRef []
+            C.foldBarBatch EA.addAccum EA.emptyAccum
+                (\h b v -> modifySTRef' seen ((True,h,b,EA.roundAccum v):))
+                (\h b v -> modifySTRef' seen ((False,h,b,v):)) batch
+            readSTRef seen)
+        same "foldSelected union, including rejected fixed predicates"
+            (C.foldSelected [(HatNot,q) | q <- take 1 qs ++ take 1 (reverse qs)] (flip (:)) [] groupedEntry [])
+        forM_ qs $ \q -> do
+            same "foldSelected" (C.foldSelected [(HatNot,q)] (flip (:)) [] groupedEntry [])
+            forM_ [C.LocalGroups,C.ClosingGroups] $ \mode ->
+                same "foldPreparedGroups" (C.foldPreparedGroups mode (Just [q]) (\_ -> Just)
+                    (flip (:)) [] groupedEntry [])
+
 runTests :: IO ()
 runTests = do
+    checkHashBuckets
+    checkIndexDirectories
+    checkStorageOrder
     checkReverseIndexes (\_ _ -> pure ())
     checkQueryIntersection
     checkBarResult

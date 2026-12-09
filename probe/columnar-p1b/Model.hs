@@ -1155,6 +1155,8 @@ main = do
     arguments <- getArgs
     case arguments of
 #ifdef COLUMNAR
+        ["--index-compare-base", dir, "synthetic"] ->
+            IndexCases.checkReverseIndexes (BarResult.compareIndexGroups dir)
         "--index-record" : dir : rest -> indexCheck (BarResult.Record dir) rest
         "--index-compare" : dir : rest -> indexCheck (BarResult.Compare dir) rest
         "--bar-record" : dir : rest -> barCheck (BarResult.Record dir) rest

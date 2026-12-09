@@ -4,12 +4,13 @@
 
 -- | The reference executable writes full observations. The candidate reads them
 -- without sorting, hashing, or decoding through the checked posting boundary.
-module BarResult (Reference(..), observe, member, bytes, synthetic) where
+module BarResult (Reference(..), observe, member, bytes, compareIndexGroups, synthetic) where
 
 import Control.Monad (forM_, unless)
 import qualified Data.Binary as Binary
 import qualified Data.ByteString.Lazy as Bytes
 import qualified Data.HashMap.Strict as HashMap
+import Data.List (sort)
 import qualified Data.Text as Text
 import ExchangeAlgebra.Accounting.Account (AccountTitles(..))
 import ExchangeAlgebra.Accounting.Closing (closingEntries)
@@ -58,6 +59,25 @@ bytes reference name field actual = case reference of
     Compare dir -> do
         expected <- Bytes.readFile (dir </> name ++ "." ++ field)
         unless (actual == expected) (die (name ++ " differs in " ++ field))
+
+-- | Compare S2 observations with a base executable whose group order
+-- depends on storage. Only these five records may permute whole groups.
+compareIndexGroups :: FilePath -> String -> Bytes.ByteString -> IO ()
+compareIndexGroups dir field actual
+    | field `notElem` variableOrder = bytes (Compare dir) "index" field actual
+    | otherwise = do
+        expected <- Bytes.readFile (dir </> "index." ++ field)
+        unless (actual == expected) $ do
+            left <- canonical expected
+            right <- canonical actual
+            unless (left == right) (die ("index differs within groups in " ++ field))
+            putStrLn ("[ORDER] " ++ field)
+  where
+    variableOrder = "tuple-1-rows-one" : ["tuple-" ++ show n ++ "-rows-all" | n <- [1,100,128,512 :: Int]]
+    canonical stream = case Binary.decodeOrFail stream of
+        Right (rest, _, (scalars :: (Double,Double), groups :: [[Double]]))
+            | Bytes.null rest -> pure (Binary.encode scalars, sort (map Binary.encode groups))
+        _ -> die ("invalid group observation in " ++ field)
 
 -- | Check both sides of every base along with the externally visible term order.
 member :: (EA.HatVal v, EA.HatBaseClass b, Binary.Binary v, Binary.Binary b,
