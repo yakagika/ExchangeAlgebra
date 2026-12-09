@@ -1466,13 +1466,7 @@ checkReverseIndexes record = do
             freq left 2 == 1 && freq right 1 > 256 && freq right 2 == 1 && freq left 1 > 256
         fixture ("tuple-" ++ show width) id keys
         fixture ("whole-" ++ show width) IndexWhole keys
-    -- Retain the visit order across the last Word16 offset and the next page.
-    let size = 65538 :: Int
-        key i = (if i >= 65534 then Yen else Amount, Yen)
-        packed = EA.sigma [0..size-1] (\i -> fromIntegral (i+1) .@ Not :< key i)
-        selected = concatMap (C.foldExact (Yen,Yen) (\xs _ v -> v : xs) [])
-            (Core.columnarBatches packed)
-    check "descending candidates across page boundary" [65535..65538 :: Double] selected
+    forM_ [65535, 65536, 131070, 131071, 131073] pageFixture
   where
     fields width i = (Sales, IndexKey (i `rem` width), x, y)
       where
@@ -1535,6 +1529,69 @@ checkReverseIndexes record = do
         result <- requireRight (closingEntries input)
         reference <- requireRight (closingEntries mapping)
         save "closing" result reference
+
+    pageFixture :: Int -> IO ()
+    pageFixture size = do
+        let label = "reverse index with " ++ show size ++ " rows"
+            offsets = [0..size-1]
+            termAt i = valueAt i .@ Not :< keyAt i
+            input = EA.sigma offsets termAt
+            mapping = I.unionsMerge (map termAt offsets)
+            batches = Core.columnarBatches input
+            exact = (IndexKey 0, Yen, EA.Exactly 1)
+            one = (IndexKey 0, wildcard, wildcard)
+            queries =
+                [ ("exact", exact)
+                , ("one concrete element", one)
+                , ("two concrete elements", (IndexKey 0, Yen, wildcard))
+                , ("miss", (IndexKey 0, Amount, EA.Exactly 2))
+                ]
+        check (label ++ " packs every row") (size, size) (columnarCounts input)
+        check (label ++ " has one packed batch") [size] (map C.batchSize batches)
+        forM_ queries $ \(name, query) -> do
+            let observe alg =
+                    ( listPostings (EA.proj [HatNot :< query] alg)
+                    , EA.projNetNorm [HatNot :< query] alg
+                    , EA.balanceBy [Not :< query] [Hat :< query] alg
+                    )
+                actual = observe input
+            check (label ++ " matches the map for " ++ name) (observe mapping) actual
+            record ("page-" ++ show size ++ "-" ++ name) (Binary.encode actual)
+
+        -- Both keys hash to the same bucket, so each full page ends at 65535.
+        -- Reverse each cons list to expose the actual visit order for its key.
+        let expected = grouped
+                [ (valueAt i, keyAt i)
+                | (i, _) <- Map.toDescList markedRows
+                , i < size
+                ]
+            visit acc _ key values = Map.insert key (reverse values) acc
+            selected = List.foldl'
+                (C.foldSelected [(HatNot, one)] (flip (:)) [] visit)
+                Map.empty
+                batches
+            exactVisits = reverse (List.foldl' (C.foldExact exact consValue) [] batches)
+            consValue values _ value = value : values
+        check (label ++ " visits only equal keys in descending row order") expected selected
+        check (label ++ " visits the exact key in descending row order")
+            (Map.findWithDefault [] exact expected) exactVisits
+        record ("page-" ++ show size ++ "-visits") (Binary.encode (selected, exactVisits))
+      where
+        valueAt i = fromIntegral (i + 1) :: Double
+        keyAt i = case Map.lookup i markedRows of
+            Just (unit, tag) -> (IndexKey 0, unit, EA.Exactly tag)
+            Nothing          -> (IndexKey 1, Yen, EA.Exactly 1)
+        markedRows :: Map.Map Int (CountUnit, Int)
+        markedRows = Map.fromDistinctAscList
+            [ (65532, (Yen, 2))
+            , (65533, (Amount, 1))
+            , (65534, (Yen, 1))
+            , (65535, (Yen, 1))
+            , (131068, (Amount, 1))
+            , (131069, (Yen, 1))
+            , (131070, (Yen, 1))
+            , (131071, (Yen, 1))
+            ]
 
 checkPagedResidualGrowth :: IO ()
 checkPagedResidualGrowth = do

@@ -59,7 +59,7 @@ for program in "${programs[@]}"; do
     main=()
     case "$program" in
         Adverse) ;;
-        Model|FixedPriceIO|ExactUpdate) main=(-main-is "$program") ;;
+        Model|FixedPriceIO|ExactUpdate|WholeLookup|HashLookup) main=(-main-is "$program") ;;
         *) printf '%s\n' "Unknown program: $program" >&2; exit 2 ;;
     esac
     log="$probe/build/logs/compile-$variant-$program.log"

@@ -57,7 +57,7 @@ import GHC.Float (castDoubleToWord64)
 import qualified Data.HashMap.Strict as H
 import Control.Monad (guard, when)
 import System.Mem.StableName (eqStableName, makeStableName)
-import Data.Bits ((.&.), countLeadingZeros, finiteBitSize, shiftL, shiftR, setBit, testBit)
+import Data.Bits (countLeadingZeros, finiteBitSize, shiftL, shiftR, setBit, testBit)
 import Data.Hashable (hash)
 import Data.List (find, foldl', partition)
 import Data.Maybe (isNothing)
@@ -898,10 +898,19 @@ data Candidates = Narrow !Int !Int !(Int -> Bool) !PageStarts !(U.Vector Word16)
 pageSize :: Int
 pageSize = 65535
 
+-- | Take the high bits of a Fibonacci hash so a stride in integer keys
+-- does not concentrate the entire column in a low-bit bucket.
+{-# INLINE pageBucket #-}
+pageBucket :: Int -> Int -> Int
+pageBucket width h = fromIntegral (productHash `shiftR` (64 - logWidth))
+  where
+    productHash = fromIntegral h * 0x9e3779b97f4a7c15 :: Word64
+    logWidth = finiteBitSize width - 1 - countLeadingZeros width
+
 -- | Locate candidate rows for one concrete value. Pages defer equality to the row fold.
 lookupRows :: Element a => a -> ReverseIndex a -> Candidates
 lookupRows x (Pages width at starts rows) =
-    Narrow width (hash x .&. (width - 1)) (\i -> x == at i) starts rows
+    Narrow width (pageBucket width (hash x)) (\i -> x == at i) starts rows
 lookupRows x (Large groups) = Wide (H.lookupDefault U.empty x groups)
 
 -- | Visit exact matches in descending physical order within each supplied bucket.
@@ -1011,7 +1020,7 @@ reverseIndex n at
                     let base = page * pageSize
                         size = min pageSize (n - base)
                         slot = page * (width + 1)
-                        bucket i = hash (at (base + i)) .&. (width - 1)
+                        bucket i = pageBucket width (hash (at (base + i)))
                         count i | i == size = pure ()
                                 | otherwise = UM.modify cursors (+ 1) (bucket i) >> count (i + 1)
                         prefix k !pos
