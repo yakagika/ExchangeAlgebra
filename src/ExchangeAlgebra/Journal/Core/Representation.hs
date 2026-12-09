@@ -343,7 +343,7 @@ toMap :: (HatVal v, HatBaseClass b, Note n)
       => Journal n v b -> Map.HashMap n (Alg v b)
 toMap = materializeMap
 
--- | Count packed and total terms over all notes.
+-- | Test helper that counts packed and total terms over all notes.
 columnarJournalCounts :: (HatVal v, HatBaseClass b, Note n) => Journal n v b -> (Int, Int)
 columnarJournalCounts = Map.foldl' count (0, 0) . toMap
   where

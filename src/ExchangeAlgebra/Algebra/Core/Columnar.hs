@@ -1,5 +1,4 @@
 {-# LANGUAGE BangPatterns #-}
-{-# LANGUAGE CPP #-}
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE MagicHash #-}
 {-# LANGUAGE RankNTypes #-}
@@ -20,16 +19,7 @@ module ExchangeAlgebra.Algebra.Core.Columnar
     , foldBatchEntries
     , foldPreparedGroups
     , GroupMode(..)
-#ifdef EA_COUNT_BAR_WORK
-    , BarWork(..), countBar, readBarWork, countBarST
-#endif
-#ifdef EA_COUNT_OWNERS
-    , ownerFields
-#endif
     , foldBarBatch
-    , hashBucket
-    , probeReverseIndex
-    , residualPositionShapes
     , largestPosition
     , supplementaryQuery
     , hasSupplementaryCoordinates
@@ -43,16 +33,16 @@ module ExchangeAlgebra.Algebra.Core.Columnar
     , mapBatchBases
     , canonicalPosition
     , sameBasis
+    , batchSize
+
+    -- * Test support
+    , hashBucket
+    , reverseIndexDetails
+    , residualPositionShapes
     , sharesAmountColumns
     , sharesVaryingColumn
-    , batchSize
     ) where
 
-#ifdef EA_COUNT_BAR_WORK
-import Control.Monad.ST.Unsafe (unsafeIOToST)
-import qualified Data.IORef as IO
-import System.IO.Unsafe (unsafePerformIO)
-#endif
 import Control.Monad.ST (ST, runST)
 import Data.Text (Text)
 import GHC.Float (castDoubleToWord64)
@@ -80,32 +70,6 @@ import ExchangeAlgebra.Algebra.Element.Representation
     ( CountUnit, Element(..), ElementKey(..), HasElementKeys(..), matchesQuery )
 import ExchangeAlgebra.Algebra.Value.Accum (twoSum)
 import ExchangeAlgebra.Algebra.Value.Class (HatVal(..), ValueStorage(..))
-
-#ifdef EA_COUNT_BAR_WORK
--- Counts evaluated operations only in a diagnostic executable.
-data BarWork = LookupHash | RelocateHash | PackedBase | Add | Negate | Merge
-    | ResidualKeyWrite | ResidualAmountWrite | ResidualAppend | ResidualFinalCapacity
-    | BarBatchLocalWrite | BarBatchLocalInit | ClosingLocalKeyWrite | ClosingLocalAmountWrite
-    | ResidualAmountAppend | ResidualPageWrite | ResidualPageAppend
-    deriving (Enum, Bounded)
-
-{-# NOINLINE barCounters #-}
-barCounters :: V.Vector (IO.IORef Int)
-barCounters = unsafePerformIO (V.replicateM (fromEnum (maxBound :: BarWork) + 1) (IO.newIORef 0))
-
-{-# NOINLINE countBar #-}
-countBar :: BarWork -> a -> a
-countBar work result = unsafePerformIO $ do
-    IO.atomicModifyIORef' (barCounters V.! fromEnum work) (\n -> (n + 1, ()))
-    pure result
-
-countBarST :: BarWork -> Int -> ST s ()
-countBarST event n = unsafeIOToST $
-    IO.atomicModifyIORef' (barCounters V.! fromEnum event) (\old -> (old+n, ()))
-
-readBarWork :: IO [Int]
-readBarWork = mapM IO.readIORef (V.toList barCounters)
-#endif
 
 -- | A term whose value and hat base have passed the singleton check.
 data Term v b = Term !v !b
@@ -440,7 +404,7 @@ foldPreparedGroupsST mode patterns prepare add zero emit start (Batch _ _ tables
     groups a side n base axes at keep
         | Just [] <- viable = pure a
         | mode == ClosingGroups, first : rest <- columns
-        , any (not . shares first) rest, all dictionaryCodes columns, excluded 0 = pure a
+        , any (not . sameObject first) rest, all dictionaryCodes columns, excluded 0 = pure a
         | otherwise = case digits of
             [] -> fixed 0
               where
@@ -465,19 +429,9 @@ foldPreparedGroupsST mode patterns prepare add zero emit start (Batch _ _ tables
                                         Just key -> do
                                             UM.write firstRows k i
                                             MV.write keys k key
-#ifdef EA_COUNT_BAR_WORK
-                                            when (mode == ClosingGroups) (countBarST ClosingLocalKeyWrite 1)
-#endif
                                             MV.write sums k (add zero (at i))
-#ifdef EA_COUNT_BAR_WORK
-                                            when (mode == ClosingGroups) (countBarST ClosingLocalAmountWrite 1)
-#endif
                                     -2 -> pure ()
-                                    _ -> do
-#ifdef EA_COUNT_BAR_WORK
-                                        when (mode == ClosingGroups) (countBarST ClosingLocalAmountWrite 1)
-#endif
-                                        MV.modify sums (\old -> add old (at i)) k
+                                    _ -> MV.modify sums (\old -> add old (at i)) k
                             gather (i + 1)
                     flush k !z
                         | k == width = pure z
@@ -507,7 +461,6 @@ foldPreparedGroupsST mode patterns prepare add zero emit start (Batch _ _ tables
             | i == n = True
             | keep i, Just _ <- prepare side (base i) = False
             | otherwise = excluded (i+1)
-        shares x y = isTrue# (reallyUnsafePtrEquality# x y)
         viable = Prelude.filter (compatible axes) <$> patterns
         digits
             | all (\(Codes width _) -> dense width) columns = foldr distinct [] columns
@@ -571,24 +524,18 @@ foldBarBatch add zero group single (Batch _ _ tables) = V.mapM_ table tables
                 Just index -> sparse index
                 Nothing -> stream 0
       where
-        -- A one-value boxed column contributes a radix of one. Keeping it
-        -- would change the sparse-pair dispatch when that field is folded.
+        -- A radix of one is constant. Sparse-pair indexing counts only varying fields.
         nonconstant (Codes width _) = width /= 1
-#ifdef EA_COUNT_BAR_WORK
-        key i = countBar PackedBase (basis i)
-#else
-        key = basis
-#endif
         fixed i
             | i == n = pure ()
-            | keep i = group side (key i) (rangeFold step zero n)
+            | keep i = group side (basis i) (rangeFold step zero n)
             | otherwise = fixed (i+1)
         step s i | keep i = add (at i) s
                  | otherwise = s
         stream i
             | i == n = pure ()
             | otherwise = do
-                when (keep i) (single side (key i) (at i))
+                when (keep i) (single side (basis i) (at i))
                 stream (i+1)
         {-# INLINE sparse #-}
         sparse index = do
@@ -637,24 +584,16 @@ foldBarBatch add zero group single (Batch _ _ tables) = V.mapM_ table tables
                             reinsert 0
                             gather bigger moreKeys (i+1) next repeated
             gather slots codes 0 0 False
-#ifdef EA_COUNT_BAR_WORK
-        localWrite action = countBarST BarBatchLocalWrite 1 >> action
-#else
-        localWrite = id
-#endif
         {-# INLINE indexed #-}
         indexed width index = case valueStorage of
             Boxed -> do
                 amounts <- MV.new width
-                buckets width index (\k v -> localWrite (MV.write amounts k (add v zero)))
-                    (\k v -> localWrite (MV.modify amounts (add v) k)) (MV.read amounts)
+                buckets width index (\k v -> MV.write amounts k (add v zero))
+                    (\k v -> MV.modify amounts (add v) k) (MV.read amounts)
             AsDouble to from -> do
                 highs <- UM.new width
                 lows <- UM.new width
                 spills <- MV.replicate width Nothing
-#ifdef EA_COUNT_BAR_WORK
-                countBarST BarBatchLocalInit width
-#endif
                 -- The two unboxed components sum exactly. On overflow or a
                 -- third component, replay the intact pair and the new value
                 -- through the ordinary accumulator, then keep that slot there.
@@ -666,11 +605,11 @@ foldBarBatch add zero group single (Batch _ _ tables) = V.mapM_ table tables
                     more k v = do
                         saved <- MV.read spills k
                         case saved of
-                            Just s -> localWrite (MV.write spills k $! Just $! add v s)
+                            Just s -> MV.write spills k $! Just $! add v s
                             Nothing -> do
                                 hi <- UM.read highs k
                                 lo <- UM.read lows k
-                                let spill = localWrite (MV.write spills k $! Just $! add v (state hi lo))
+                                let spill = MV.write spills k $! Just $! add v (state hi lo)
                                 case twoSum hi (to v) of
                                     (# h, e #)
                                         | isInfinite h || isNaN h -> spill
@@ -701,7 +640,7 @@ foldBarBatch add zero group single (Batch _ _ tables) = V.mapM_ table tables
                     | slot == width = pure ()
                     | otherwise = do
                         original <- UM.read rows slot
-                        when (original >= 0) $ final slot >>= group side (key original)
+                        when (original >= 0) $ final slot >>= group side (basis original)
                         flush (slot+1)
             gather 0
             flush 0
@@ -984,29 +923,6 @@ columnsOf axes = Columns axes (partition fixed axes)
 
 data Position v bp = Position !Hat !(ReadAt bp) !(Columns bp) !(ReadAt v)
 
-#ifdef EA_COUNT_OWNERS
--- Pass the fields themselves to the heap walker. In particular the two
--- lazy fields of Varying must reach the walker without being entered.
-ownerFields :: forall v bp r. Bool -> (forall a. String -> a -> r) -> Batch v bp -> [r]
-ownerFields uses root (Batch _ schedule tables) =
-    root "order" schedule : concatMap table (V.toList tables)
-  where
-    table Unused = []
-    table (Shaped origin _ positions) = root "association" origin : concatMap position (V.toList positions)
-    table (Generic origins offsets _ sides _ (Columns axes _) amount) =
-        [root "order" origins, root "order" offsets, root "order" sides,
-         root "amount" amount] ++ use amount ++ concatMap axis axes
-    position (Position _ _ (Columns axes _) amount) = root "amount" amount : (use amount ++ concatMap axis axes)
-    axis (Axis _ col) = column col
-    axis (Whole col _) = column col
-    column :: Column a -> [r]
-    column (Fixed _) = []
-    column col@(Varying reader codes index bins) =
-        [root "reader" reader, root "codes" codes, root "reverse" index, root "frequency" bins] ++ use col
-    use :: a -> [r]
-    use field = [root "field_use" field | uses]
-
-#endif
 readColumn :: Column a -> ReadAt a
 readColumn (Fixed x) = const x
 readColumn (Varying at _ _ _) = at
@@ -1051,9 +967,9 @@ reverseIndex n at
 
 -- | Report the offset width in bits for a ranked directory and supply a
 -- lookup on that same index. A dense or wide directory reports Nothing.
--- The representation suite also exercises empty and singleton inputs here.
-probeReverseIndex :: Element a => Int -> ReadAt a -> (Maybe Int, a -> [Int])
-probeReverseIndex n at = (ranked, \key -> reverse (foldCandidates (flip (:)) [] (lookupRows key index)))
+reverseIndexDetails :: Element a => Int -> ReadAt a -> (Maybe Int, a -> [Int])
+reverseIndexDetails n at =
+    (ranked, \key -> reverse (foldCandidates (flip (:)) [] (lookupRows key index)))
   where
     index = reverseIndex n at
     ranked = case index of
@@ -1354,27 +1270,19 @@ tupleConstructors =
     , typeRepTyCon (typeRep @(,,,,,,))
     ]
 
--- | Select the boxed or unboxed executable at compile time.
-unboxValues :: Bool
-#ifdef EA_UNBOXED_COLUMNS
-unboxValues = True
-#else
-unboxValues = False
-#endif
-
--- | An AsDouble column preserves every bit. Other types require pointer identity.
+-- | Compare floating-point payloads bit for bit and other values by pointer identity.
 sameAmount :: HatVal v => v -> v -> Bool
 sameAmount = case valueStorage of
     Boxed -> sameObject
     AsDouble to _ -> \a b -> castDoubleToWord64 (to a) == castDoubleToWord64 (to b)
 
--- | Force the value vector before publishing its indexed reader.
+-- | Build an indexed reader using the value type's column storage.
 valueReader :: HatVal v => V.Vector v -> ReadAt v
 valueReader !values = case valueStorage of
-    AsDouble to from | unboxValues ->
+    AsDouble to from ->
         let !raw = U.generate (V.length values) (to . (values V.!))
         in \i -> let !value = raw U.! i in from value
-    _ -> (values V.!)
+    Boxed -> (values V.!)
 
 -- | Nonempty checked terms in the order supplied by the row builder.
 type Row v bp = V.Vector (Hat, bp, v)

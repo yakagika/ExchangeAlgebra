@@ -28,6 +28,19 @@
   postings across notes without building a combined ledger. Both operations
   run faster and preserve closing entries, their order, errors, and norm values.
 
+- `sigma` and `bar` can store their results in columns, with indexes for
+  queries on those results. The public API stays the same.
+  Varying value columns for `Double` and `MoneyDouble` use unboxed storage.
+  As in 0.7, `foldEntries` leaves traversal order unspecified and preserves
+  term order within each base and side. It visits columnar terms in storage
+  order. Use `toList` or `toASCList` when the fold requires an ordered input.
+  When bases compare equal but have different labels, the choice of
+  representative is unspecified in results such as `bar` and `closingEntries`.
+  For example, `Not` terms of 10 and 4 labeled `sales` and `renamed` and a
+  `Hat` term of 1 labeled `hat` can all use the same equality key. The
+  13-unit `Not` residual can carry `sales` where the map-based result carried
+  `hat`, changing the label visible in `toList` and the `Binary` bytes.
+
 ## 0.7.0.1 - 2026-11-28
 
 ### Fixed

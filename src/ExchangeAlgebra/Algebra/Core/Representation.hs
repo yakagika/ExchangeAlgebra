@@ -1,4 +1,3 @@
-{-# LANGUAGE CPP #-}
 {-# LANGUAGE ScopedTypeVariables        #-}
 {-# LANGUAGE MultiParamTypeClasses      #-}
 {-# LANGUAGE InstanceSigs               #-}
@@ -36,17 +35,11 @@ module ExchangeAlgebra.Algebra.Core.Representation
     , sigmaMap
     , columnarBatches
     , columnarCounts
-#ifdef EA_COUNT_OWNERS
-    , resetOwnerCapacity, readOwnerCapacity
-#endif
     , normAccum
     , finishNotes
     , appendNote
     , foldColumnGroups
     , foldPreparedGroups
-#ifdef EA_COUNT_MATERIALIZE
-    , readMaterializeCount
-#endif
     , foldMapEntries
     , pattern (:@)
     , _val
@@ -144,17 +137,6 @@ import qualified Data.Sequence as Seq
 import Data.Sequence (Seq)
 import qualified Data.Maybe as Maybe
 import Control.DeepSeq
-#ifdef EA_COUNT_MATERIALIZE
-import Data.IORef
-import System.IO.Unsafe (unsafePerformIO)
-#endif
-#ifdef EA_COUNT_OWNERS
-import qualified Data.IORef as Owner
-import qualified System.IO.Unsafe as Owner
-import Control.Monad.ST.Unsafe (unsafeIOToST)
-import Foreign.Storable (sizeOf)
-import Data.Word (Word8, Word64)
-#endif
 import GHC.Stack (HasCallStack)
 import GHC.Exts (oneShot)
 import qualified Data.Binary as Binary
@@ -710,27 +692,10 @@ reverseTerm (C.Term v b) = C.Term v (revHat b)
 reversePairs :: IndexedPairs v bp -> IndexedPairs v bp
 reversePairs (IndexedPairs m ~ix) = IndexedPairs (Map.map hatPair m) ix
 
--- | Batch identities for the internal sharing checks.
+-- | Test helper for checking which batches share storage.
 columnarBatches :: Alg v b -> [C.Batch v (BasePart b)]
 columnarBatches (Blocks parts) = reverse (foldParts (flip (:)) const const [] parts)
 columnarBatches _ = []
-
-#ifdef EA_COUNT_MATERIALIZE
-{-# NOINLINE materializeCounter #-}
-materializeCounter :: IORef Int
-materializeCounter = unsafePerformIO (newIORef 0)
-
-readMaterializeCount :: IO Int
-readMaterializeCount = readIORef materializeCounter
-
-{-# NOINLINE counted #-}
-counted :: a -> a
-counted ~result = unsafePerformIO (atomicModifyIORef' materializeCounter (\n -> (n+1, ())) >> pure result)
-#else
-{-# INLINE counted #-}
-counted :: a -> a
-counted x = x
-#endif
 
 -- | A compatibility view for operations defined on complete base pairs.
 -- No derived map or index is retained by the small or packed member.
@@ -740,8 +705,8 @@ pattern AsMap entries index <- (materialize -> Liner entries index)
 
 -- | Build a transient map for operations defined in terms of complete pairs.
 materialize :: Alg v b -> Alg v b
-materialize (Small origin terms) = counted (linerFromMap (shortMapWith pairAppend sidePair origin terms))
-materialize (Blocks parts) = counted (linerFromMap (restoreParts id pairAppend sidePair parts))
+materialize (Small origin terms) = linerFromMap (shortMapWith pairAppend sidePair origin terms)
+materialize (Blocks parts) = linerFromMap (restoreParts id pairAppend sidePair parts)
 materialize other = other
 
 sidePair :: Hat -> v -> Pair v
@@ -1185,7 +1150,7 @@ notePart (Small tree terms) = Short tree terms
 notePart (Liner m ~idx) = Loose (IndexedPairs m idx)
 notePart a = Loose (indexed (mergeAlgMap Map.empty a))
 
--- | Concatenate in journal traversal order. Normalize legacy empty and
+-- | Concatenate in journal traversal order. Normalize stored empty and
 -- singleton maps and drop zero-valued singleton notes at the boundary.
 appendNote :: (HatBaseClass b, HatVal v) => Alg v b -> Alg v b -> Alg v b
 appendNote acc Zero = acc
@@ -1465,26 +1430,9 @@ groupsWith mode patterns prepare add initial emit start algebra = case algebra o
         sequenceSide h xs z | Seq.null xs = z
                             | otherwise = side z h bp (Foldable.foldl' add initial xs)
 
-#ifdef EA_COUNT_BAR_WORK
-#define LOOKUP_HASH (C.countBar C.LookupHash . hash)
-#define RELOCATE_HASH (C.countBar C.RelocateHash . hash)
-#define BAR_ADD barCountAdd
-#define BAR_NEGATE (C.countBar C.Negate . negateAccum)
-#define BAR_MERGE barCountMerge
-barCountAdd :: HatVal v => v -> Accum v -> Accum v
-barCountAdd v s = C.countBar C.Add (addAccum v s)
-barCountMerge :: HatVal v => Accum v -> Accum v -> Accum v
-barCountMerge a b = C.countBar C.Merge (mergeAccum a b)
-#else
-#define LOOKUP_HASH hash
-#define RELOCATE_HASH hash
-#define BAR_ADD addAccum
-#define BAR_NEGATE negateAccum
-#define BAR_MERGE mergeAccum
-#endif
 
--- | Net the unrounded side totals of all operands. For a nonfinite input
--- the original bar retains the whole pair, including its order and zeroes.
+-- | Net the unrounded side totals of all operands. A pair with a nonfinite
+-- input retains its term order and zeroes.
 {-# INLINABLE barColumns #-}
 barColumns :: (HatVal v, HatBaseClass b) => Alg v b -> Alg v b
 barColumns algebra
@@ -1494,11 +1442,11 @@ barColumns algebra
     reduced = Map.fromList $ case algebra of
         Blocks parts -> foldBarGroups keep [] parts
         _ -> foldResiduals keep [] $
-            foldColumnGroups Nothing (\_ _ -> True) (flip BAR_ADD) emptyAccum residualGroup [] algebra
+            foldColumnGroups Nothing (\_ _ -> True) (flip addAccum) emptyAccum residualGroup [] algebra
     keep pairs bp amount = maybe pairs (\p -> (bp,p) : pairs) (settle bp amount)
     settle bp amount = case signAccum amount of
         Just EQ -> Nothing
-        Just LT -> finish Hat (roundAccum (BAR_NEGATE amount))
+        Just LT -> finish Hat (roundAccum (negateAccum amount))
         _       -> finish Not (roundAccum amount)
       where
         finish side value
@@ -1516,9 +1464,9 @@ barColumns algebra
         save a h bp v | bp == key = pairAppend a (if h == Hat then HatOne v else NotOne v)
                       | otherwise = a
 
--- | Store one row per surviving base in the old map's traversal order.
--- Keep small maps and collision buckets intact. A legacy pair or an
--- unrepresentable residual abandons the batch and preserves the entire map.
+-- | Store one row per surviving base in the map's traversal order.
+-- Keep small maps and collision buckets intact. A pair with multiple terms
+-- or an unrepresentable residual keeps the result in the map.
 packResiduals :: forall v b. (HatVal v, HatBaseClass b)
               => Map.HashMap (BasePart b) (Pair v) -> Alg v b
 packResiduals pairs
@@ -1548,29 +1496,6 @@ data BarAmounts s v where
 data BarPage s k v = BarPage !(BarKeys s k) !(BarAmounts s v)
 data BarTable s k v = BarTable !(UM.MVector s Int) !(MV.MVector s (BarPage s k v))
 
-#ifdef EA_COUNT_OWNERS
--- Component-wise maxima of backing-store payload bytes during the measured
--- bar. During rehash both slot arrays are live. Key/amount pages grow
--- monotonically and their final allocated capacity includes the last page.
-{-# NOINLINE ownerCapacity #-}
-ownerCapacity :: Owner.IORef (Int, Int, Int)
-ownerCapacity = Owner.unsafePerformIO (Owner.newIORef (0, 0, 0))
-
-resetOwnerCapacity :: IO ()
-resetOwnerCapacity = Owner.writeIORef ownerCapacity (0, 0, 0)
-
-readOwnerCapacity :: IO (Int, Int, Int)
-readOwnerCapacity = Owner.readIORef ownerCapacity
-
-recordOwnerCapacity :: Int -> Int -> Int -> ST s ()
-recordOwnerCapacity slots keys amountWidth = unsafeIOToST $
-    Owner.modifyIORef' ownerCapacity $ \(!h, !k, !a) ->
-        let !hashBytes = max h (slots * sizeOf (0 :: Int))
-            !keyBytes = max k (keys * sizeOf (0 :: Int))
-            !amountBytes = max a (keys * amountWidth)
-        in (hashBytes, keyBytes, amountBytes)
-
-#endif
 {-# INLINE barKeyAt #-}
 barKeyAt :: BarKeys s k -> Int -> ST s k
 barKeyAt (OpenKeys keys) = MV.read keys
@@ -1584,10 +1509,6 @@ barAmountAt (FloatingAmounts Coercion slots) i = coerce <$> F.readFloatingSlot s
 {-# INLINE writeBarAmount #-}
 writeBarAmount :: BarAmounts s v -> Bool -> Int -> Accum v -> ST s ()
 writeBarAmount (BoxedAmounts amounts) fresh i amount = do
-#ifdef EA_COUNT_BAR_WORK
-    C.countBarST C.ResidualAmountWrite 1
-    when fresh (C.countBarST C.ResidualAmountAppend 1)
-#endif
     MV.write amounts i amount
 writeBarAmount (FloatingAmounts Coercion slots) _ i amount = F.writeFloatingSlot slots i (coerce amount)
 
@@ -1628,25 +1549,14 @@ foldBarGroups emit start parts = runST $ do
             BarPage keys amounts <- if offset /= 0 then MV.read pages page else do
                 new <- BarPage <$> (OpenKeys <$> MV.new pageSize) <*> newAmounts
                 MV.write pages page new
-#ifdef EA_COUNT_BAR_WORK
-                C.countBarST C.ResidualPageWrite 1
-                C.countBarST C.ResidualPageAppend 1
-#endif
                 pure new
             case keys of
                 SealedKeys _ -> error "append to a completed bar key page"
                 OpenKeys buf -> do
                     MV.write buf offset key
-#ifdef EA_COUNT_BAR_WORK
-                    C.countBarST C.ResidualKeyWrite 1
-                    C.countBarST C.ResidualAppend 1
-#endif
                     when (offset + 1 == pageSize) $ do
                         sealed <- BV.unsafeFreeze buf
                         MV.write pages page $! BarPage (SealedKeys sealed) amounts
-#ifdef EA_COUNT_BAR_WORK
-                        C.countBarST C.ResidualPageWrite 1
-#endif
             writeBarAmount amounts True offset amount
         grow slots pages used = do
             let capacity = 2 * UM.length slots + 1
@@ -1660,18 +1570,11 @@ foldBarGroups emit start parts = runST $ do
                                 entry <- UM.read bigger j
                                 if entry < 0 then UM.write bigger j i
                                     else seek (if j + 1 == capacity then 0 else j + 1)
-                        seek (RELOCATE_HASH key `mod` capacity)
+                        seek (hash key `mod` capacity)
                         rehash (i+1)
-#ifdef EA_COUNT_OWNERS
-            recordOwnerCapacity (UM.length slots + capacity) 0 0
-#endif
             rehash 0
             let extra = pageCount capacity - MV.length pages
             directory <- if extra == 0 then pure pages else do
-#ifdef EA_COUNT_BAR_WORK
-                C.countBarST C.ResidualPageWrite (pageCount used)
-                C.countBarST C.ResidualPageAppend (pageCount used)
-#endif
                 target <- MV.new (pageCount capacity)
                 let active = pageCount used
                 MV.copy (MV.take active target) (MV.take active pages)
@@ -1698,20 +1601,20 @@ foldBarGroups emit start parts = runST $ do
                             total <- barAmountAt amounts offset
                             writeBarAmount amounts False offset (update total)
                         else seek (if j + 1 == capacity then 0 else j + 1)
-            seek (LOOKUP_HASH key `mod` capacity)
+            seek (hash key `mod` capacity)
         {-# INLINE insert #-}
-        insert k s = change k s (\old -> BAR_MERGE old s)
+        insert k s = change k s (\old -> mergeAccum old s)
         -- AsDouble is the private storage witness of Double and MoneyDouble.
         -- Both use the exact FloatingState accumulator. Other instances keep
         -- their original singleton state and merge operations.
         row = case valueStorage of
-            Boxed -> \h k v -> group h k (BAR_ADD v emptyAccum)
+            Boxed -> \h k v -> group h k (addAccum v emptyAccum)
             AsDouble to from -> \h k v ->
                 let signed = if h == Hat then from (negate (to v)) else v
-                in change k (BAR_ADD signed emptyAccum) (BAR_ADD signed)
-        group h k s = insert k (if h == Hat then BAR_NEGATE s else s)
-        visit (Packed batch) = C.foldBarBatch BAR_ADD emptyAccum group row batch
-        visit (Short _ xs) = V.mapM_ (\(C.Term v b) -> group (hat b) (base b) (BAR_ADD v emptyAccum)) xs
+                in change k (addAccum signed emptyAccum) (addAccum signed)
+        group h k s = insert k (if h == Hat then negateAccum s else s)
+        visit (Packed batch) = C.foldBarBatch addAccum emptyAccum group row batch
+        visit (Short _ xs) = V.mapM_ (\(C.Term v b) -> group (hat b) (base b) (addAccum v emptyAccum)) xs
         -- Read the most recent operand first so its representative can be
         -- appended once. Nonfinite postings are recovered in original order.
         visit (Joined left right) = visit right >> visit left
@@ -1721,28 +1624,12 @@ foldBarGroups emit start parts = runST $ do
           where
             write k p ~rest | pairNull p = rest
                             | otherwise = insert k (residual p) >> rest
-            residual (HatOne v) = BAR_NEGATE (BAR_ADD v emptyAccum)
-            residual (NotOne v) = BAR_ADD v emptyAccum
-#ifdef EA_COUNT_BAR_WORK
-            residual (PairSeq hs ns) = BAR_MERGE (Foldable.foldl' (flip barCountAdd) emptyAccum ns)
-                (BAR_NEGATE (Foldable.foldl' (flip barCountAdd) emptyAccum hs))
-#else
+            residual (HatOne v) = negateAccum (addAccum v emptyAccum)
+            residual (NotOne v) = addAccum v emptyAccum
             residual p = netPairState p
-#endif
     visit parts
     BarTable slots pages <- readSTRef tableRef
-#ifdef EA_COUNT_BAR_WORK
-    C.countBarST C.ResidualFinalCapacity (UM.length slots)
-#endif
     used <- UM.read usedSlots 0
-#ifdef EA_COUNT_OWNERS
-    if used == 0 then recordOwnerCapacity (UM.length slots) 0 0 else do
-        BarPage _ amounts <- MV.read pages 0
-        let width = case amounts of
-                FloatingAmounts{} -> sizeOf (0 :: Word8) + sizeOf (0 :: Word64) + sizeOf (0 :: Double)
-                BoxedAmounts{} -> sizeOf (0 :: Int)
-        recordOwnerCapacity (UM.length slots) (pageCount used * pageSize) width
-#endif
     let flushPage page remaining !z
             | remaining == 0 = pure z
             | otherwise = do
@@ -1762,12 +1649,6 @@ foldBarGroups emit start parts = runST $ do
                                     flushSlot (offset+1) (emit acc key total)
                 flushSlot 0 z
     flushPage 0 used start
-
-#undef LOOKUP_HASH
-#undef RELOCATE_HASH
-#undef BAR_ADD
-#undef BAR_NEGATE
-#undef BAR_MERGE
 
 -- | Visit full-base pairs without rebuilding every posting's base.
 -- The fold visits keys with the same hash in 'Ord' order.
@@ -1925,7 +1806,7 @@ sigma xs f = case rows xs of
                     !side = if isHat b then Hat else Not
                 in v `seq` (side, bp, v)
 
--- | The map-only sigma used as the independent construction oracle.
+-- | Map-only reference implementation of 'sigma' for tests.
 sigmaMap :: (HatVal v, HatBaseClass b) => [a] -> (a -> Alg v b) -> Alg v b
 sigmaMap = sumMapRows
 
@@ -2000,27 +1881,32 @@ toListWith foldMapPairs (AsMap m _) = foldMapPairs f [] m
             | otherwise     = (v `Single` (merge h b)):ys
 
 {-# INLINE foldEntries #-}
--- | Strict left fold over scalar entries, sorting only runs of base keys
--- with the same hash by 'Ord'. For lawful values and bases, @x == y@ implies
--- @foldEntries f initial x == foldEntries f initial y@ for the same step
--- and initial accumulator, whenever the step respects equality.
+-- | Strict left fold over scalar entries without building an intermediate list.
 --
--- This is the implementation vehicle for the universal extension from the free
--- commutative monoid of entries when each step acts through an associative,
--- commutative accumulator operation (equivalently, entry updates commute).
--- Under that condition the result is independent of both the internal
--- @HashMap@ traversal and each side's sequence order. For a non-commutative
--- accumulator, such as list append, this is only an ordinary left fold: its
--- result records the actual traversal order and can distinguish different
--- sequence orders of the same entry multiset.
+-- If each step combines the accumulator with a contribution through an
+-- associative and commutative operation, the result is independent of the
+-- internal traversal order. Each base and side retains the order of its terms.
+--
+-- An order-sensitive step observes the actual traversal. A columnar ledger
+-- visits terms in storage order, so equal ledgers built in different ways can
+-- give different results. Use 'toList' or 'toASCList' when the order matters.
+--
+-- 'Double' addition is non-associative. A sum computed with this fold can
+-- round differently depending on how the ledger was built. 'norm' sums
+-- exactly before rounding, independently of the traversal order.
 foldEntries :: forall v b acc. (HatVal v, HatBaseClass b)
             => (acc -> v -> b -> acc)
             -> acc
             -> Alg v b
             -> acc
-foldEntries = foldMapEntries
+foldEntries f acc (Blocks parts) = foldParts visitBatch visitShort visitMap acc parts
+  where
+    visitBatch a batch = C.foldBatchEntries (\z h bp v -> f z v (merge h bp)) a batch
+    visitShort = V.foldl' (\a (C.Term v b) -> f a v b)
+    visitMap a (IndexedPairs m _) = foldMapEntries f a (linerFromMap m)
+foldEntries f acc other = foldMapEntries f acc other
 
--- | Use the original map traversal for consumers that depend on its order.
+-- | Fold map entries in hash order, with equal hashes ordered by 'Ord'.
 foldMapEntries :: forall v b acc. (HatVal v, HatBaseClass b)
                => (acc -> v -> b -> acc) -> acc -> Alg v b -> acc
 foldMapEntries _ !acc Zero = acc
@@ -2038,7 +1924,7 @@ foldMapEntries f !acc (AsMap m _) =
     entry :: b -> acc -> v -> acc
     entry b a v = if isZeroValue v then a else f a v b
 
--- | Count packed and total terms without exposing storage through the public API.
+-- | Test helper that counts packed and total terms.
 --
 -- >>> let rows = [1, 2, 3] :: [Double]
 -- >>> let term v = v .@ (Not :< Yen)
@@ -2314,8 +2200,7 @@ relabelTerm :: (HatBaseClass b, HatBaseClass c)
             => (BasePart b -> BasePart c) -> C.Term v b -> C.Term v c
 relabelTerm f (C.Term v b) = C.Term v (merge (hat b) (f (base b)))
 
--- | Appending the newly visited source pair first preserves the legacy order
--- when distinct source bases acquire the same target.
+-- | When source bases relabel to the same target, prepend each newly visited pair.
 relabelMap :: (Ord bp, Hashable bp, Eq out, Hashable out)
            => (bp -> out) -> Map.HashMap bp (Pair v) -> Map.HashMap out (Pair v)
 relabelMap f = foldlHashMapByHash

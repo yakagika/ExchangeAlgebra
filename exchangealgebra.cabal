@@ -262,7 +262,7 @@ test-suite ExchangeAlgebra-columnar
   type: exitcode-stdio-1.0
   main-is: ColumnarMain.hs
   other-modules:
-      Algebra.ColumnarProbeSpec
+      Algebra.ColumnarSpec
       Algebra.RepresentationLawSpec
       Support
       ExchangeAlgebra.Accounting.Account

@@ -269,13 +269,12 @@ tests:
     - QuickCheck         >= 2.14 && < 3
     - mtl                >= 2.3 && < 2.4
 
-  # These two suites inspect the hidden representation and its posting counts.
-  # Build them against the library sources without exposing the probe API.
+  # The representation tests inspect internal storage through the library sources.
   ExchangeAlgebra-columnar:
     main: ColumnarMain.hs
     source-dirs: [test, src]
     other-modules:
-    - Algebra.ColumnarProbeSpec
+    - Algebra.ColumnarSpec
     - Algebra.RepresentationLawSpec
     - Support
     - ExchangeAlgebra.Accounting.Account

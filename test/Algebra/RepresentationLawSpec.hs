@@ -99,45 +99,45 @@ runTests = do
         (MoneyDouble <$> dyadicValue)
     runValueLaws "MoneyDecimal" show decimalValue decimalValue
     forM_ constructionCases $ \(label, expression) ->
-        check ("L1 " ++ label)
+        check label
             (constructionLaw castDoubleToWord64 (Just . show) expression)
-    check "L1 row shapes and interleaved term order" rowShapeLaw
-    check "L1 user-defined boxed values" boxedValueLaw
-    check "L1 colliding bases"
+    check "row shapes and interleaved term order" rowShapeLaw
+    check "user-defined boxed values" boxedValueLaw
+    check "colliding bases"
         (constructionLaw castDoubleToWord64 (Just . show) collisionExpression)
-    check "L1 equal bases with different displays"
+    check "equal bases with different displays"
         (constructionLaw castDoubleToWord64 (const Nothing) equivalentExpression)
-    check "L2 equal bases and classification keys use Eq" equivalentLaw
-    check "L2 colliding bases grouped by equal classification keys" collidingClassificationLaw
-    check "L2 nested wildcard projection" nestedLaw
-    check "L2 colliding bases" (genericL2 castDoubleToWord64
+    check "equal bases and classification keys use Eq" equivalentLaw
+    check "colliding bases grouped by equal classification keys" collidingClassificationLaw
+    check "nested wildcard projection" nestedLaw
+    check "colliding bases" (genericReadoutLaw castDoubleToWord64
         [HatNot :< Wild, Not :< Exactly (FixtureId 1)]
         (interpret collisionExpression) (interpret collisionExpression))
     let tableResult = Transfer.mkTransferTable
             [(Sales, wildcard, wildcard, wildcard) Transfer..->
                 (Deposits, wildcard, wildcard, wildcard) Transfer.|% Transfer.Relabel]
     table <- either (fail . show) pure tableResult
-    quickProp "SBR L2 accounting Double" $
+    quickProp "RepresentationLawSpec accounting Double" $
         forAll (genConstruction doubleValue accountBase) (accountLaw castDoubleToWord64 table)
-    quickProp "SBR L2 accounting MoneyDouble" $
+    quickProp "RepresentationLawSpec accounting MoneyDouble" $
         forAll (genConstruction (MoneyDouble <$> doubleValue) accountBase)
             (accountLaw moneyDoubleBits table)
-    quickProp "SBR L2 accounting MoneyDecimal" $
+    quickProp "RepresentationLawSpec accounting MoneyDecimal" $
         forAll (genConstruction decimalValue accountBase) (accountLaw show table)
     runAccountGrouping "Double" castDoubleToWord64
     runAccountGrouping "MoneyDouble" moneyDoubleBits
     runAccountGrouping "MoneyDecimal" (show :: MoneyDecimal -> String)
-    check "L2 raw and overflow Double inputs" (invalidLaw castDoubleToWord64 id)
-    check "L2 raw and overflow MoneyDouble inputs" (invalidLaw moneyDoubleBits MoneyDouble)
-    check "L2 inputs of unequal size in both operand orders" asymmetricLaw
-    check "L2 large ledger readouts and transforms" largeLedgerLaw
-    check "L2 projection, filtering and bar at zero and one term" sparseLaw
-    check "L2 accounting success and failure paths" (accountBoundaryLaw table)
-    check "L2 postFromNetBy callback entries" postFromNetLaw
-    check "L2 collapseEntries and collapseNetEntries" collapseLaw
-    check "L2 Binary round trip" binaryRoundTripLaw
-    check "L6 exceptional maps retain their supplied terms" exceptionalMapLaw
-    check "L6 distinct NaN payloads survive readout and addition" nanPayloadLaw
+    check "raw and overflow Double inputs" (invalidLaw castDoubleToWord64 id)
+    check "raw and overflow MoneyDouble inputs" (invalidLaw moneyDoubleBits MoneyDouble)
+    check "inputs of unequal size in both operand orders" asymmetricLaw
+    check "large ledger readouts and transforms" largeLedgerLaw
+    check "projection, filtering and bar at zero and one term" sparseLaw
+    check "accounting success and failure paths" (accountBoundaryLaw table)
+    check "postFromNetBy callback entries" postFromNetLaw
+    check "collapseEntries and collapseNetEntries" collapseLaw
+    check "Binary round trip" binaryRoundTripLaw
+    check "exceptional maps retain their supplied terms" exceptionalMapLaw
+    check "distinct NaN payloads survive readout and addition" nanPayloadLaw
     checkGolden
     check "split sums: Pair, foldEntries, toList, Binary and show" splitOrderLaw
     check "split sums: net and gross amounts" splitAmountsLaw
@@ -419,7 +419,7 @@ boxedValueLaw = conjoin
 
 -- | Run a named fixed test through the same reporting harness as the generated laws.
 check :: String -> Property -> IO ()
-check label = quickProp ("SBR " ++ label) . once
+check label = quickProp ("RepresentationLawSpec " ++ label) . once
 
 -- | Exercise one-component bases and the three supported value types.
 runValueLaws :: (HatVal v, Binary.Binary v, Eq a, Show a)
@@ -429,23 +429,23 @@ runValueLaws :: (HatVal v, Binary.Binary v, Eq a, Show a)
              -> Gen v
              -> IO ()
 runValueLaws label value genValue genExactValue = do
-    quickProp (prefix "L1 reference construction") $
+    quickProp (prefix "reference construction") $
         forAll expression (constructionLaw value (Just . show))
-    quickProp (prefix "L1 grouping and L2 construction callbacks") $
+    quickProp (prefix "grouping and construction callbacks") $
         forAll (vectorOf 4 expression) (groupingLaw value)
-    quickProp (prefix "L2 generic readouts and transforms") $
+    quickProp (prefix "generic readouts and transforms") $
         forAll ((,) <$> expression <*> expression) $ \(left, right) ->
-            genericL2 value [Not :< Yen, HatNot :< CountUnit] (interpret left) (interpret right)
-    quickProp (prefix "L5 involution, distribution and bar idempotence") $
+            genericReadoutLaw value [Not :< Yen, HatNot :< CountUnit] (interpret left) (interpret right)
+    quickProp (prefix "involution, distribution and bar idempotence") $
         forAll ((,) <$> expression <*> expression) $ \(left, right) ->
             axioms value (interpret left) (interpret right)
-    quickProp (prefix "L5 norm additivity for exactly representable sums") $
+    quickProp (prefix "norm additivity for exactly representable sums") $
         forAll ((,) <$> exactExpression <*> exactExpression) $ \(left, right) ->
             normAdditivity value (interpret left) (interpret right)
   where
     expression = genConstruction genValue genBase
     exactExpression = genConstruction genExactValue genBase
-    prefix name = "SBR " ++ name ++ " " ++ label
+    prefix name = "RepresentationLawSpec " ++ name ++ " " ++ label
 
 -- | Compare one function on an algebra and its map reconstruction.
 sameVia :: (HatBaseClass b, Eq a, Show a) => String -> (Alg v b -> a) -> Alg v b -> Property
@@ -471,13 +471,13 @@ listedTerms value = map readTerm . concatMap terms
     readTerm (b, side, v) = (b, side, value v)
 
 -- | Compare public constructions, transformations, and readouts for lawful bases.
-genericL2 :: (HatVal v, Binary.Binary v, WireBase b, Eq a, Show a)
+genericReadoutLaw :: (HatVal v, Binary.Binary v, WireBase b, Eq a, Show a)
           => (v -> a)
           -> [b]
           -> Alg v b
           -> Alg v b
           -> Property
-genericL2 value queries x y = conjoin
+genericReadoutLaw value queries x y = conjoin
     [ sameVia2 ".+" (\a b -> result (a .+ b)) x y
     , sameVia2 "<>" (\a b -> result (a <> b)) x y
     , sameVia2 "==" (==) x y
@@ -553,7 +553,7 @@ accountLaw :: (HatVal v, Binary.Binary v, Eq a, Show a)
            -> Construction v SimHatBase2
            -> Property
 accountLaw value table expression = conjoin
-    [ genericL2 value queries ledger (1 .@ Not :< (Cash, 1, 2, Yen))
+    [ genericReadoutLaw value queries ledger (1 .@ Not :< (Cash, 1, 2, Yen))
     , constructionLaw value (Just . show) expression
     , conjoin
         [ sameVia label (result . projection) ledger
@@ -904,7 +904,7 @@ genSaleRowsWithZero = do
 runAccountGrouping :: (HatVal v, Binary.Binary v, Eq a, Show a)
                    => String -> (v -> a) -> IO ()
 runAccountGrouping name value =
-    quickProp ("SBR L1/L2 account grouping with a partial-zero row " ++ name) $
+    quickProp ("RepresentationLawSpec account grouping with a partial-zero row " ++ name) $
         forAll genSaleRowsWithZero $ \rows -> conjoin
             [ constructionLaw value (Just . show) (Sigma rows)
             , groupingLaw value rows
@@ -1207,14 +1207,15 @@ splitOrderLaw :: Property
 splitOrderLaw = conjoin
     [ counterexample "Pair sides" $ terms splitSales ===
         [(accountPart Sales, side, v) | (side :< _, v) <- forward]
-    , counterexample "foldEntries" $ foldedSales splitSales === forward
+    , counterexample "foldEntries" $
+        groupByHatBase (foldedSales splitSales) === groupByHatBase forward
     , counterexample "toList" $ map foldedSales (EA.toList splitSales) === map (: []) listed
     , counterexample "binary" $ Binary.encode splitSales === wire
     , counterexample "show" $ show splitSales === intercalate " .+ "
         [showValue v ++ ":@" ++ show b | (b, v) <- sorted]
     ]
   where
-    -- The stored pair lists Hat first. Both traversals append within each side.
+    -- Each side retains the order in which its terms were added.
     forward = salesSide Hat [6, 1] ++ salesSide Not [4, 8, 2, 3]
     -- toList prepends each term, traversing Not before Hat.
     listed = salesSide Hat [1, 6] ++ salesSide Not [3, 2, 8, 4]
@@ -1475,7 +1476,7 @@ transferCoverageLaw table = QC.checkCoverage $
 checkWithCoverage :: String -> Property -> IO ()
 checkWithCoverage label law = do
     result <- QC.quickCheckResult law
-    assertEqual ("SBR " ++ label) True (QC.isSuccess result)
+    assertEqual ("RepresentationLawSpec " ++ label) True (QC.isSuccess result)
 
 -- | Standalone golden entries use displays and binary encodings for unambiguous bases.
 goldenRows :: [String]
@@ -1568,7 +1569,7 @@ checkGolden = do
         Just "1" -> TextIO.writeFile path rendered
         _ -> do
             stored <- TextIO.readFile path
-            assertEqual "SBR L6/L7 golden observations" stored rendered
+            assertEqual "RepresentationLawSpec golden observations" stored rendered
   where
     path = "test/fixtures/representation-laws/observations.txt"
     rendered = Text.pack (unlines goldenRows)

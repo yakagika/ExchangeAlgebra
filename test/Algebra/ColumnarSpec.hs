@@ -6,8 +6,8 @@
 {-# LANGUAGE TypeSynonymInstances #-}
 {-# OPTIONS_GHC -Wall #-}
 
--- | Compare the experimental sigma result to the map-only construction.
-module Algebra.ColumnarProbeSpec (runTests, checkReverseIndexes) where
+-- | Check columnar construction, queries, and accounting against map-based results.
+module Algebra.ColumnarSpec (runTests, checkReverseIndexes) where
 
 import Control.Exception (ErrorCall, displayException, evaluate, try)
 import Control.Monad (forM_, replicateM, unless)
@@ -158,7 +158,7 @@ listPostings = map singleton . EA.toList
     singleton _ = error "toList returned a non-singleton member"
 
 labelled :: String -> String
-labelled name = "ColumnarProbeSpec " ++ name
+labelled name = "ColumnarSpec " ++ name
 
 check :: (Eq a, Show a) => String -> a -> a -> IO ()
 check = assertEqual . labelled
@@ -353,7 +353,7 @@ checkCollisionRepresentatives = do
       where
         balances = EA.balanceMapBy (\(_, Tagged _ name, _, _) -> Just (GroupLabel name)) algebra
     -- Merge one input into an empty accumulator to expose its map representation.
-    -- Unlike foldEntries, the native traversal leaves a hash collision bucket in place.
+    -- Native traversal leaves each hash collision bucket in its stored order.
     nativeKeys :: Ledger -> [(Int, String)]
     nativeKeys algebra = case I.unionsMerge [algebra] of
         I.Liner entries _ -> reverse (HashMap.foldlWithKey' visit [] entries)
@@ -389,29 +389,33 @@ checkLinerRows = do
     expected = I.unionsMerge linerRows
     actual = EA.sigma linerRows id
 
--- Equal members built by bulk and incremental addition must give the same
--- ordered fold, including when different bases have the same hash.
+-- Equal ledgers built by bulk and incremental addition preserve per-side term order
+-- and give the same results for order-independent readouts.
 checkPublicFoldOrder :: IO ()
 checkPublicFoldOrder = do
     let a = Tagged 1 "red"
         b = Tagged 2 "other"
         renamed = Tagged 1 "blue"
-        inputs = [(1,a), (2,b), (3,renamed), (4,b), (0,a), (5,b)]
-        term (v,k) = v .@ Not :< k :: Alg Double (HatBase Tagged)
+        inputs = [(1, Not, a), (2, Hat, b), (3, Not, renamed),
+                  (4, Not, b), (0, Hat, a), (5, Hat, b)]
+        term (v, side, k) = v .@ side :< k :: Alg Double (HatBase Tagged)
         bulk = EA.sigma inputs term
         incremental = List.foldl' (\acc x -> acc .+ term x) I.Zero inputs
-        reference = Core.sigmaMap inputs term
-        cons acc v k = (v,k) : acc
-        observed = EA.foldEntries cons []
-    check "fold fixture alternates colliding bases, includes zero and equal keys with distinct labels"
-        True (map snd inputs == take 6 (cycle [a,b]) && a /= b && hash a == hash b
-              && a == renamed && show a /= show renamed && any ((== 0) . fst) inputs)
+        count = EA.foldEntries (\n _ _ -> n + 1) (0 :: Int)
+        expectedGroups = grouped [(v, side :< k) | (v, side, k) <- inputs, v /= 0]
+    check "fold fixture alternates colliding bases and includes an equal key with a distinct label"
+        True ([k | (_, _, k) <- inputs] == take 6 (cycle [a,b])
+              && a /= b && hash a == hash b && a == renamed && show a /= show renamed
+              && any (\(v, _, _) -> v == 0) inputs)
     check "fold fixture exercises different storage" ((5,5),(0,5))
         (columnarCounts bulk, columnarCounts incremental)
     check "bulk and incremental ledgers compare equal" True (bulk == incremental)
-    check "ordered public fold equals incremental addition" (observed incremental) (observed bulk)
-    check "ordered public fold equals independent map fold" (Core.foldMapEntries cons [] reference)
-        (observed bulk)
+    check "toList agrees for equal bulk and incremental ledgers"
+        (EA.toList incremental) (EA.toList bulk)
+    check "foldEntries counts agree for equal bulk and incremental ledgers"
+        (count incremental) (count bulk)
+    check "foldEntries preserves term order within each base and side"
+        [expectedGroups, expectedGroups] (map (grouped . foldPostings) [bulk, incremental])
 
 -- Inspect the labels stored by sigma on a list of scalar rows.
 scalarRowPostings :: Ledger -> [Posting]
@@ -799,8 +803,7 @@ checkClosingSplit = do
     isLiner (I.Liner {}) = True
     isLiner _ = False
 
--- Match the map's surviving label before summing either side. Filtering
--- each of these batches first would split one full base into two balances.
+-- Select by the map's surviving label and sum both sides of the complete base.
 checkSupplementaryQuery :: IO ()
 checkSupplementaryQuery = do
     check "direct supplementary coordinate spans two equal-key batches"
@@ -888,8 +891,8 @@ checkDirectJournalReads = do
     combined = EJ.toAlg journal
     (_, purchases) = posting 0 Not Purchases 1
 
--- The pre-streaming residual fold prepended groups and retained the first
--- representative in reverse order. Labels distinguish equal keys here.
+-- Prepend groups in the reference fold and compare the displayed label of the
+-- first representative for each equality key.
 checkBarRepresentative :: IO ()
 checkBarRepresentative = do
     let batch label = EA.sigma [1,2] $ \i ->
@@ -900,7 +903,7 @@ checkBarRepresentative = do
             (\xs _ k _ -> k:xs) [] joined
         expected = List.sort (map show (List.nub groups))
         actual = List.sort [show (EA.base b) | (_,b) <- foldPostings (EA.bar joined)]
-    check "streaming bar preserves the previous label for each colliding key" expected actual
+    check "streaming bar uses the map reference's label for each colliding key" expected actual
     check "streaming bar has two packed operands in the label fixture" 2 (length (Core.columnarBatches joined))
 
 checkDirectToAlgShape :: IO ()
@@ -984,7 +987,7 @@ encodedBaseRecords ledger = case Get.runGetOrFail readLedger (Binary.encode ledg
 checkBaseObservations :: (BaseClass bp, HasElementKeys bp, Binary.Binary bp)
                       => String -> [bp] -> Alg Double (HatBase bp) -> Alg Double (HatBase bp)
                       -> IO ()
-checkBaseObservations name probes expected actual = do
+checkBaseObservations name queryBases expected actual = do
     check (name ++ " toList") (grouped (listPostings expected)) (grouped (listPostings actual))
     check (name ++ " foldEntries") (grouped (foldPostings expected))
         (grouped (foldPostings actual))
@@ -992,23 +995,23 @@ checkBaseObservations name probes expected actual = do
     check (name ++ " expected == actual") True (expected == actual)
     check (name ++ " actual == expected") True (actual == expected)
     check (name ++ " norm") (EA.norm expected) (EA.norm actual)
-    check (name ++ " balanceBy") (map (\probe -> balance probe expected) queries)
-        (map (\probe -> balance probe actual) queries)
-    check (name ++ " projNetNorm") (map (\probe -> net probe expected) queries)
-        (map (\probe -> net probe actual) queries)
+    check (name ++ " balanceBy") (map (\queryBase -> balance queryBase expected) queries)
+        (map (\queryBase -> balance queryBase actual) queries)
+    check (name ++ " projNetNorm") (map (\queryBase -> net queryBase expected) queries)
+        (map (\queryBase -> net queryBase actual) queries)
     check (name ++ " Binary.encode by base") (encodedBaseRecords expected)
         (encodedBaseRecords actual)
   where
-    queries = wildcard : probes
-    balance probe = EA.balanceBy [Not :< probe] [Hat :< probe]
-    net probe = EA.projNetNorm [HatNot :< probe]
+    queries = wildcard : queryBases
+    balance queryBase = EA.balanceBy [Not :< queryBase] [Hat :< queryBase]
+    net queryBase = EA.projNetNorm [HatNot :< queryBase]
 
 checkBaseTransform :: (BaseClass bp, HasElementKeys bp, Binary.Binary bp)
                    => String -> [bp] -> (Alg Double b -> Alg Double (HatBase bp))
                    -> Alg Double b -> Alg Double b -> IO ()
-checkBaseTransform name probes transform reference input = do
-    checkBaseObservations (name ++ " vs map-only sigma") probes (transform reference) actual
-    checkBaseObservations (name ++ " vs materialized input") probes
+checkBaseTransform name queryBases transform reference input = do
+    checkBaseObservations (name ++ " vs map-only sigma") queryBases (transform reference) actual
+    checkBaseObservations (name ++ " vs materialized input") queryBases
         (transform (Core.materialize input)) actual
   where
     actual = transform input
@@ -1045,19 +1048,19 @@ checkPackedBaseTransforms = do
     forM_ cases $ \(name, reference, input) -> do
         check (name ++ " hat retains packed postings") (columnarCounts input)
             (columnarCounts ((EA..^) input))
-        checkBaseTransform (name ++ " hat") probes (EA..^) reference input
-        checkBaseTransform (name ++ " mapBasePart toCash") probes
+        checkBaseTransform (name ++ " hat") queryBases (EA..^) reference input
+        checkBaseTransform (name ++ " mapBasePart toCash") queryBases
             (EA.mapBasePart toCash) reference input
-        checkBaseObservations (name ++ " hat involution") probes input ((EA..^) ((EA..^) input))
-        checkBaseObservations (name ++ " mapBasePart id") probes input (EA.mapBasePart id input)
-    checkBaseTransform "trade mapBasePart toProducts" probes
+        checkBaseObservations (name ++ " hat involution") queryBases input ((EA..^) ((EA..^) input))
+        checkBaseObservations (name ++ " mapBasePart id") queryBases input (EA.mapBasePart id input)
+    checkBaseTransform "trade mapBasePart toProducts" queryBases
         (EA.mapBasePart toProducts) salesReference sales
-    checkBaseTransform "trade mapBasePart swaps owner and counterparty" probes
+    checkBaseTransform "trade mapBasePart swaps owner and counterparty" queryBases
         (EA.mapBasePart swapCompanies) purchasesReference purchases
     checkBaseTransform "trade mapBasePart changes tuple arity"
         [(Purchases, 2, Yen), (Sales, wildcard, Yen)]
         (EA.mapBasePart dropOwner) updatedReference updated
-    checkBaseTransform "trade mapBasePart with only its last row changed" probes
+    checkBaseTransform "trade mapBasePart with only its last row changed" queryBases
         (EA.mapBasePart changeLast) purchasesReference purchases
     let changed = EA.mapBasePart changeLast purchases :: TradeLedger
     check "trade changed last company moves its amount" [0, 13] $
@@ -1069,7 +1072,7 @@ checkPackedBaseTransforms = do
         (columnarCounts genericInput)
     checkTradeSharing "generic with newly split fields" genericInput cash False
     checkTradeSharing "generic reuses the split company field twice" cash products True
-    checkBaseObservations "generic repeated relabelling" probes
+    checkBaseObservations "generic repeated relabelling" queryBases
         (EA.mapBasePart (toProducts . toCash) (mapRows [wideRow])) products
     let repeated = [1,2,1,2,3,3,1,2,3,4,4,4] :: [Int]
         dictionaryRows = [[(fromIntegral n, Not :< (Sales,wildcard,k,Yen))]
@@ -1079,7 +1082,7 @@ checkPackedBaseTransforms = do
         mergeCompanies, changeFourth :: TradeBase -> TradeBase
         mergeCompanies (_,_,k,_) = (Cash,wildcard,k `mod` 2,Yen)
         changeFourth (_,_,k,_) = (Cash,wildcard,if k == 4 then 8 else k,Yen)
-        probes' = [(Cash,wildcard,k,Yen) | k <- [0,1,4,8]]
+        queryBases' = [(Cash,wildcard,k,Yen) | k <- [0,1,4,8]]
     check "repeated company fixture has four codes and twelve entries" (4,12)
         (length (List.nub repeated),length (foldPostings dictionary))
     check "repeated company fixture uses the checked single-position dictionary" [True]
@@ -1087,9 +1090,9 @@ checkPackedBaseTransforms = do
     checkTradeSharing "duplicated dictionary company" dictionary (EA.mapBasePart toProducts dictionary) True
     checkTradeSharing "last distinct company changed" dictionary (EA.mapBasePart changeFourth dictionary) False
     check "dictionary relabelling merges four companies into two" 2 (length (List.nub (map (`mod` 2) repeated)))
-    checkBaseTransform "repeated codes keep non-injective source order" probes'
+    checkBaseTransform "repeated codes keep non-injective source order" queryBases'
         (EA.mapBasePart mergeCompanies) oldDictionary dictionary
-    checkBaseTransform "last distinct code moves alone" probes'
+    checkBaseTransform "last distinct code moves alone" queryBases'
         (EA.mapBasePart changeFourth) oldDictionary dictionary
     checkTradeSharing "hat" purchases ((EA..^) purchases) True
     checkTradeSharing "toCash" purchases (EA.mapBasePart toCash purchases) True
@@ -1127,7 +1130,7 @@ checkPackedBaseTransforms = do
     back = 19 .@ Not :< (Purchases, wildcard, 2, Yen)
     updated = front .+ joined .+ back
     updatedReference = front .+ joinedReference .+ back
-    probes =
+    queryBases =
         [ (Cash, wildcard, 2, Yen), (Cash, 1, 1, Yen)
         , (Purchases, wildcard, 2, Yen), (Purchases, 2, wildcard, Yen)
         , (Products, 2, 2, Amount)
@@ -1194,8 +1197,8 @@ checkSmallBaseTransformExamples = do
     second = EA.base (snd (posting 0 Not Cash 2))
     target = (Cash, Tagged 0 "", 1, Yen)
     collapse _ = target
-    -- The source bases have equal hashes. Base 1 precedes base 2 in the old
-    -- ordered bucket traversal, and the new pair is prepended on collision.
+    -- The source bases have equal hashes. The ordered bucket traversal visits base 1
+    -- before base 2 and prepends the new pair on collision.
     collapsedExpected = Map.fromList [(Hat :< target, [4]), (Not :< target, [6, 8, 2])]
     rows = map (:[]) collapseInput
     packed = EA.sigma rows row
@@ -1218,9 +1221,9 @@ checkLabelDependentBaseTransform = do
         check ("label-dependent " ++ name ++ " legacy chooses one target base") 1 $
             length (List.nub (map (EA.base . snd) (listPostings old)))
         check ("label-dependent " ++ name ++ " sends the whole net to one target") [0, 9] $
-            sort [EA.projNetNorm [HatNot :< probe] actual | probe <- probes]
+            sort [EA.projNetNorm [HatNot :< queryBase] actual | queryBase <- queryBases]
         checkBaseObservations ("label-dependent " ++ name ++ " vs materialized input")
-            probes old actual
+            queryBases old actual
         case List.nub (map (sourceLabel . EA.base . snd) (listPostings reference)) of
             [chosen] -> do
                 check ("label-dependent " ++ name ++ " materialized label comes from the input")
@@ -1229,7 +1232,8 @@ checkLabelDependentBaseTransform = do
                         | sourceLabel basis == chosen = relabel basis
                         | otherwise = error "mapBasePart evaluated a discarded label"
                 checkBaseObservations ("label-dependent " ++ name ++ " discarded label is unused")
-                    probes (EA.mapBasePart onlyChosen reference) (EA.mapBasePart onlyChosen input)
+                    queryBases (EA.mapBasePart onlyChosen reference)
+                    (EA.mapBasePart onlyChosen input)
                 let group (_, Tagged k _, _, _) = Just k
                 check ("equal source bases give the same signed balance in " ++ name)
                     (EA.balanceMapBy group reference) (EA.balanceMapBy group input)
@@ -1245,7 +1249,7 @@ checkLabelDependentBaseTransform = do
     rows = map (:[]) entries
     keys = map (EA.base . snd) entries
     packed = EA.sigma rows row
-    probes = [(Cash, 1), (Cash, 2)]
+    queryBases = [(Cash, 1), (Cash, 2)]
     sourceLabel (_, Tagged _ label, _, _) = label
     relabel :: Coordinates -> (AccountTitles, Int)
     relabel (title, Tagged _ label, _, _) = (title, if label == "red" then 1 else 2)
@@ -1258,7 +1262,7 @@ checkDisjointBatchFallback = do
         (length (sourceKeys collapsing), length (imageKeys collapsing))
     check "disjoint fallback sibling retains two targets outside the collision" (2, []) $
         (length (imageKeys sibling), List.intersect (imageKeys collapsing) (imageKeys sibling))
-    checkBaseTransform "disjoint joined fallback" probes
+    checkBaseTransform "disjoint joined fallback" queryBases
         (EA.mapBasePart relabel) reference joined
     check "disjoint fallback keeps the sibling's three postings packed" (3, 6) $
         columnarCounts actual
@@ -1282,7 +1286,7 @@ checkDisjointBatchFallback = do
     relabel :: TradeBase -> TradeBase
     relabel (Purchases, owner, _, unit) = (Cash, owner, 1, unit)
     relabel (_, owner, company, unit) = (Cash, owner, company, unit)
-    probes = [(Cash, 0, company, Yen) | company <- [1, 7, 8]]
+    queryBases = [(Cash, 0, company, Yen) | company <- [1, 7, 8]]
     sourceKeys = List.nub . map (EA.base . snd)
     imageKeys = List.nub . map relabel . sourceKeys
     joined = EA.sigma collapsing (uncurry (.@)) .+ packedSibling :: TradeLedger
@@ -1404,9 +1408,9 @@ checkClosingObservations name input = do
     actual <- requireRight (closingEntries input)
     let expectedBalance = EA.bar (reference .+ Core.materialize expected)
         actualBalance = EA.bar (input .+ actual)
-        probes = List.nub (map (EA.base . snd) (foldPostings (input .+ expected)))
-    checkBaseObservations (name ++ " closing entries") probes expected actual
-    checkBaseObservations (name ++ " closing balance") probes expectedBalance actualBalance
+        queryBases = List.nub (map (EA.base . snd) (foldPostings (input .+ expected)))
+    checkBaseObservations (name ++ " closing entries") queryBases expected actual
+    checkBaseObservations (name ++ " closing balance") queryBases expectedBalance actualBalance
     pure (actual, actualBalance)
   where
     reference = Core.materialize input
@@ -1504,7 +1508,7 @@ instance ExBaseClass (HatBase IndexWhole) where
     setAccountTitle (side :< IndexWhole (_, k, x, y)) title =
         side :< IndexWhole (title, k, x, y)
 
--- | The standalone probe also records these observations against the baseline executable.
+-- | Check indexed queries and pass their serialized observations to the supplied callback.
 checkReverseIndexes :: (String -> Bytes.ByteString -> IO ()) -> IO ()
 checkReverseIndexes record = do
     check "distinct index values have the same hash" True $
@@ -1599,7 +1603,7 @@ checkReverseIndexes record = do
             input = EA.sigma offsets termAt
             mapping = I.unionsMerge (map termAt offsets)
             batches = Core.columnarBatches input
-            (ranked, _) = C.probeReverseIndex size (\i -> let (k,_,_) = keyAt i in k)
+            (ranked, _) = C.reverseIndexDetails size (\i -> let (k,_,_) = keyAt i in k)
         check (label ++ " uses the expected directory representation")
             (if usesDenseDirectory then Nothing else Just 32) ranked
         check (label ++ " has an absent key that collides with an occupied bucket") True
@@ -1694,7 +1698,7 @@ checkReverseIndexes record = do
             , prefix `shiftR` 2 /= empty
             ]
 
-    -- Search even keys to retain the odd key with the same hash for collision probes.
+    -- Search even keys so the corresponding odd keys can test hash collisions.
     rankedKey bucket = List.find inBucket [8, 10 .. 1048576]
       where inBucket i = fixturePrefix 47 (IndexKey i) == bucket
 
@@ -2206,8 +2210,8 @@ checkHashBuckets = do
 -- Inspect the allocated directory and the matching offsets from that index.
 checkIndexDirectories :: IO ()
 checkIndexDirectories = do
-    let (_, empty) = C.probeReverseIndex 0 (\_ -> error "empty row read")
-        (_, single) = C.probeReverseIndex 1 (const (4 :: Int))
+    let (_, empty) = C.reverseIndexDetails 0 (\_ -> error "empty row read")
+        (_, single) = C.reverseIndexDetails 1 (const (4 :: Int))
     check "empty index" [] (empty (0 :: Int))
     check "singleton hit" [0] (single 4)
     check "singleton miss" [] (single 5)
@@ -2220,7 +2224,7 @@ checkIndexDirectories = do
                 let at i | i == 0 = first
                          | even i = bit0
                          | otherwise = bit63
-                    (ranked, query) = C.probeReverseIndex n at
+                    (ranked, query) = C.reverseIndexDetails n at
                 check ("ranked offset width at " ++ show n) (Just width) ranked
                 check "ranked first mask" [0] (query first)
                 check "ranked bit 0" (reverse [2,4..n-1]) (query bit0)
