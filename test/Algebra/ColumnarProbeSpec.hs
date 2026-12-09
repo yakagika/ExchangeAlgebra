@@ -389,6 +389,37 @@ checkLinerRows = do
     expected = I.unionsMerge linerRows
     actual = EA.sigma linerRows id
 
+-- Equal members built by bulk and incremental addition must give the same
+-- ordered fold, including when different bases have the same hash.
+checkPublicFoldOrder :: IO ()
+checkPublicFoldOrder = do
+    let a = Tagged 1 "red"
+        b = Tagged 2 "other"
+        renamed = Tagged 1 "blue"
+        inputs = [(1,a), (2,b), (3,renamed), (4,b), (0,a), (5,b)]
+        term (v,k) = v .@ Not :< k :: Alg Double (HatBase Tagged)
+        bulk = EA.sigma inputs term
+        incremental = List.foldl' (\acc x -> acc .+ term x) I.Zero inputs
+        reference = Core.sigmaMap inputs term
+        cons acc v k = (v,k) : acc
+        observed = EA.foldEntries cons []
+    check "fold fixture alternates colliding bases, includes zero and equal keys with distinct labels"
+        True (map snd inputs == take 6 (cycle [a,b]) && a /= b && hash a == hash b
+              && a == renamed && show a /= show renamed && any ((== 0) . fst) inputs)
+    check "fold fixture exercises different storage" ((5,5),(0,5))
+        (columnarCounts bulk, columnarCounts incremental)
+    check "bulk and incremental ledgers compare equal" True (bulk == incremental)
+    check "ordered public fold equals incremental addition" (observed incremental) (observed bulk)
+    check "ordered public fold equals independent map fold" (Core.foldMapEntries cons [] reference)
+        (observed bulk)
+
+-- Inspect the labels stored by sigma on a list of scalar rows.
+scalarRowPostings :: Ledger -> [Posting]
+scalarRowPostings x = case x of
+    Core.Blocks{} -> concatMap (reverse . C.foldBatchEntries (\xs h bp v -> (v,h :< bp) : xs) [])
+        (Core.columnarBatches x)
+    _ -> foldPostings x
+
 checkTupleReconstruction :: IO ()
 checkTupleReconstruction = do
     check "Eq ignores a label that Show observes" True
@@ -404,7 +435,7 @@ checkTupleReconstruction = do
     ledger = EA.sigma inputs (uncurry (.@))
     describe (value, basis) = (value, basis, show basis)
     expected = sort (map describe inputs)
-    observed = sort (map describe (foldPostings ledger))
+    observed = sort (map describe (scalarRowPostings ledger))
 
 checkFallback :: IO ()
 checkFallback = do
@@ -478,7 +509,7 @@ checkCoverageOfInputs = do
                 built <- try (evaluate (EA.sigma inputs (uncurry (.@))))
                     :: IO (Either ErrorCall Ledger)
                 let rejected = either (isInfixOf "HatNot" . displayException) (const False) built
-                    observed = either (const []) (sort . map describe . foldPostings) built
+                    observed = either (const []) (sort . map describe . scalarRowPostings) built
                     collisions = not invalid && amount > 0 && basis /= other
                         && hash basis == hash other
                     labelledKey = not invalid && basis == other && show basis /= show other
@@ -779,6 +810,22 @@ checkSupplementaryQuery = do
         [0,10] (sort expected)
     check "direct supplementary coordinate agrees with the map representative"
         expected (balances packed)
+    let key = Tagged 1 "third"
+        terms = [(7, Not :< Tagged 1 "red"), (2, Hat :< Tagged 1 "blue"),
+                 (11, Not :< Tagged 2 "red"), (3, Not :< Tagged 1 "blue")]
+        bulk = EA.sigma terms (uncurry (.@)) :: Alg Double (HatBase Tagged)
+        mapped = Core.sigmaMap terms (uncurry (.@))
+        plus = Not :< key
+        minus = Hat :< Tagged 1 "fourth"
+        balance = EA.balanceBy [plus] [minus]
+        general = EA.balanceBy [plus,plus] [minus,minus]
+    check "exact balance fixture uses a concrete supplementary key and a packed batch"
+        (True, False, True, (4,4))
+        (C.hasSupplementaryCoordinates key, haveWildcard key, EA.base plus == EA.base minus,
+         columnarCounts bulk)
+    check "map balance at the equality key" 8 (balance mapped)
+    check "exact balance matches the map and the general projection"
+        (balance mapped, balance mapped) (balance bulk, general bulk)
     let addTwice a = (5 .@ Not :< Tagged 1 "blue" .+ a) .+ 6 .@ Not :< Tagged 1 "red"
     check "direct supplementary coordinate after repeated updates at both ends"
         (balances (addTwice reference)) (balances (addTwice packed))
@@ -1395,6 +1442,13 @@ checkBarResult = do
             (columnarCounts actual)
         check (name ++ " retains side sequences and encoded order")
             (True, Binary.encode old) (actual == old, Binary.encode actual)
+    let collisionRows = [posting 3 Not Cash i | i <- [1..96]]
+        ref = EA.bar (Core.sigmaMap collisionRows (uncurry (.@)))
+        keys = map (EA.base . snd) collisionRows
+    check "bar order fixture has 96 distinct colliding bases"
+        (96,1) (length (List.nub keys), length (List.nub (map hash keys)))
+    check "bar toList preserves map order for colliding residuals"
+        (listPostings ref) (listPostings (EA.bar collision))
   where
     basis :: Int -> Basis
     basis i = (if even i then Hat else Not) :< (Sales, Tagged 0 "", i, Yen)
@@ -1974,6 +2028,31 @@ checkClosingAndBar = do
         [ (amount, side :< basis) | offset <- [0 .. width - 1]
         , let (side, basis, amount) = term offset ] : acc
 
+-- A stored zero survives in a loose map inside Blocks. This exercises the
+-- transfer's group fold even though checked posting construction drops zeros.
+checkTransferZeroSide :: IO ()
+checkTransferZeroSide = do
+    let basis = (Sales, Tagged 1 "", 1, Yen)
+        unknown = (AccountTitle, Tagged 1 "", 1, Yen)
+        terms = [posting 3 Not Sales 1, posting 2 Not Sales 1]
+        stored = Core.linerFromMap (HashMap.fromList [(basis, Core.HatOne 0),
+                                                      (unknown, Core.NotOne 0)])
+        packed = EA.sigma terms (uncurry (.@)) .+ stored
+        mapped = I.unionsMerge [Core.sigmaMap terms (uncurry (.@)), stored]
+        sides = Core.foldColumnGroups Nothing (\_ _ -> True) (flip (:)) []
+                    (\xs side bp vs -> (side,bp,vs) : xs) [] packed
+    check "transfer selects stored zero-only side groups alongside packed sales"
+        True (columnarCounts packed == (2,2) && (Hat,basis,[0]) `elem` sides
+              && (Not,unknown,[0]) `elem` sides)
+    rules <- requireRight (mkTransferTable
+        [(wildcard,wildcard,1,Yen) .-> (GrossProfit,wildcard,2,Yen) |% Relabel])
+    expected <- requireRight (transferEntries rules mapped)
+    actual <- requireRight (transferEntries rules packed)
+    check "zero-only unclassified base is skipped and the nonzero side transfers"
+        [5,5] (sort (map fst (listPostings expected)))
+    check "transfer of a group with a zero-only side agrees with the map"
+        (listPostings expected) (listPostings actual)
+
 checkClosingRounding :: IO ()
 checkClosingRounding = do
     check "closing bar rounding fixture spans two cash batches"
@@ -2031,6 +2110,21 @@ checkClosingFailures = do
             reference = result (Core.materialize input)
         check ("closing " ++ name ++ " in reference") (Left (ClosingBalance basis)) reference
         check ("closing " ++ name ++ " agrees with reference") reference (result input)
+    let cancellations = [posting 7 Not Sales 1, posting 7 Hat Sales 1,
+                         posting 5 Not Sales 2, posting 5 Hat Sales 2]
+        exceptional = [I.Single (1/0) (snd (posting 0 side Sales k))
+                      | k <- [2,1], side <- [Hat,Not]]
+        inputs = map (uncurry (.@)) cancellations ++ exceptional
+        packed = EA.sigma inputs id
+        mapped = Core.sigmaMap inputs id
+        failure = Bifunctor.first observeClosingFailure . closingEntries
+    check "closing packs all finite and infinite terms" (8,8) (columnarCounts packed)
+    check "two eligible groups cancel their finite terms" True
+        (EA.isZero (EA.bar (Core.sigmaMap cancellations (uncurry (.@)))))
+    check "closing error order on cancelling groups with infinity on both sides"
+        (Left (ClosingBalance (snd (posting 0 Not Sales 1)))) (failure mapped)
+    check "columnar closing reports the map's first invalid key"
+        (failure mapped) (failure packed)
     check "closing invalid target fixture packs valid sales alongside an invalid posting"
         ((2, 3), [(BadClosingTitle Sales, False), (BadClosingTitle Sales, False),
                   (BadClosingTitle Sales, True)])
@@ -2234,6 +2328,7 @@ checkStorageOrder = do
 
 runTests :: IO ()
 runTests = do
+    checkPublicFoldOrder
     checkHashBuckets
     checkIndexDirectories
     checkStorageOrder
@@ -2264,6 +2359,7 @@ runTests = do
     checkDisjointBatchFallback
     checkBucketReadouts
     checkClosingAndBar
+    checkTransferZeroSide
     checkClosingRounding
     checkClosingFailures
     checkPackedExceptionalBar

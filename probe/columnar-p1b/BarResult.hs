@@ -23,6 +23,7 @@ import ExchangeAlgebra.Algebra ( Alg
                                , (.+)
                                )
 import qualified ExchangeAlgebra.Algebra as EA
+import qualified ExchangeAlgebra.Algebra.Core.Columnar as C
 import qualified ExchangeAlgebra.Algebra.Core.Representation as Core
 import System.Exit (die)
 import System.FilePath ((</>))
@@ -106,7 +107,8 @@ synthetic :: Reference -> IO ()
 synthetic reference = forM_ fixtures $ \(name, input, expected) -> do
     let algebra = EA.sigma input singleton
         residual = EA.bar algebra
-        actualRows = reverse (EA.foldEntries (\xs v b -> (v,b) : xs) [] algebra)
+        actualRows = concatMap (reverse . C.foldBatchEntries (\xs h bp v -> (v,h :< bp) : xs) [])
+            (Core.columnarBatches algebra)
     unless (actualRows == input && length input > 1) (die (name ++ ": input fixture"))
     unless (residual == EA.fromList (map singleton expected)) (die (name ++ ": residuals"))
     unless (EA.isZero residual == null expected) (die (name ++ ": zero constructor"))

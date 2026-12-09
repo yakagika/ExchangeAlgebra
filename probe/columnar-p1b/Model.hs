@@ -1044,7 +1044,9 @@ flatEstimate arguments = do
         flat = EA.sigma source (\(v, _ :< bp) -> v .@ Not :< bp)
         sides = U.fromListN (snd (Core.columnarCounts result)) [side == Hat | (_, side :< _) <- source]
         restore i (v, _ :< bp) = (v, (if sides U.! i then Hat else Not) :< bp)
-    unless (zipWith restore [0..] (rows flat) == source &&
+        flatRows = concatMap (reverse . Column.foldBatchEntries (\xs h bp v -> (v,h :< bp) : xs) [])
+            (Core.columnarBatches flat)
+    unless (zipWith restore [0..] flatRows == source &&
             Core.columnarCounts flat == (U.length sides, U.length sides)) $
         die "Flat estimate lost a row, amount or side"
     let fixed = [participant "input" inputs, participant "input" rules]

@@ -1207,7 +1207,7 @@ splitOrderLaw :: Property
 splitOrderLaw = conjoin
     [ counterexample "Pair sides" $ terms splitSales ===
         [(accountPart Sales, side, v) | (side :< _, v) <- forward]
-    , counterexample "foldEntries" $ groupByHatBase (foldedSales splitSales) === groupByHatBase forward
+    , counterexample "foldEntries" $ foldedSales splitSales === forward
     , counterexample "toList" $ map foldedSales (EA.toList splitSales) === map (: []) listed
     , counterexample "binary" $ Binary.encode splitSales === wire
     , counterexample "show" $ show splitSales === intercalate " .+ "

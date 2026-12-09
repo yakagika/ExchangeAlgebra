@@ -190,3 +190,41 @@ bash "$p/compile.sh" unboxed HashLookup
 binary="$p/bin/unboxed-HashLookup"
 python3 "$p/s5-matrix.py" "$base_dir/$binary" "$multiplier_dir/$binary" "$binary" > matrix.csv
 ```
+
+## 等しい台帳の公開走査順
+
+修正前の `34a9a63` で, 異なる 2 基底が同じハッシュを持ち, 片方の等値な基底に 2 通りの補助ラベルがある入力を検査した. 金額は順に 1, 2, 3, 4, 0, 5. ゼロ項を除いた 5 項を `sigma` でまとめた台帳と, 1 件ずつ `.+` で作った台帳は等しい. ところが `foldEntries` の step で各項をリストの先頭に加えると, 金額の順は前者が `[5,4,3,2,1]`, 後者が `[5,4,2,3,1]` だった. step は基底の等値性を尊重しており, 金額の並びだけでも保証への反例になる.
+
+公開の `foldEntries` はすべての構成子を `foldMapEntries` に渡す. 写像では同じハッシュの基底を `Ord` 順に訪れ, 各側の項の順を保ち, 金額 0 を飛ばす. 修正後は上記の両台帳とも金額が `[5,4,2,3,1]` となり, `sigmaMap` で独立に作った台帳の畳み込みにも一致した. バッチ内の元の行順や補助ラベルを検査するテストは `foldBatchEntries` で物理行を読む.
+
+| 観測 | 入力と参照値 |
+|---|---|
+| `bar` の項順 | 同じハッシュを持つ異なる 96 基底の残高について, `toList` の列全体が `sigmaMap` で作った台帳の結果に一致. |
+| `balanceBy` の完全一致 | 補助ラベルが違う等値な基底の両側を単一パターンで照会. 参照値は 8. 写像と, 同じパターンを重ねて一般の経路を通した列の両方に一致. |
+| `closingEntries` の異常基底 | 有限項が両側で打ち消し合う 2 基底に, 両側とも正の無限大を追加. 8 項すべてがバッチに入り, 写像と同じ先頭の Sales 基底 (識別値 1, Not) で `NonFiniteBalance`. |
+| 振替のゼロだけの側 | バッチの Sales に格納済みの Hat 側のゼロを加え, 未分類基底には Not 側のゼロだけを格納. ゼロの両グループが走査されることを確認. 振替は成功し, 金額 5 の 2 項が写像の結果と順に一致. |
+
+`s1-check.sh` と `s2-check.sh --strict` は, 修正前に作った `34a9a63` の実行ファイルと候補との比較で, 合成入力, 100 社, 1,000 社とも exit 0. `s5-gc-check.sh` でも同じ基準版で記録し, 候補で読み出した 3 入力 × 5 通りすべてが exit 0. 実行例の `base` は修正前の `compile.sh unboxed Model` で作って保存した binary, `candidate` は同じコマンドでビルドした候補, `work` は新しい作業ディレクトリである.
+
+```bash
+p=probe/columnar-p1b
+bash "$p/s1-check.sh" "$base" "$candidate" "$work/s1"
+bash "$p/s2-check.sh" "$base" "$candidate" "$work/s2" --strict
+bash "$p/s5-gc-check.sh" "$candidate" "$work/gc" "$base"
+```
+
+library, `ExchangeAlgebra-columnar`, `ExchangeAlgebra-test` を対象に `stack build exchangealgebra:lib exchangealgebra:ExchangeAlgebra-columnar exchangealgebra:ExchangeAlgebra-test --no-run-tests --ghc-options=-Werror` を実行して exit 0. そのビルドで生成した 2 suite の binary は, それぞれリポジトリのルートで実行して exit 0. `--bar-flat-estimate 100` の物理行の再構成も 400 項で一致した.
+
+### 参照モデル 1 万社の段別所要時間
+
+主機で `unboxed-Model 10000 +RTS -N1 -T` を基準版, 修正版の順で交互に 3 回ずつ実行した. 6 回とも同じ固定 seed の 4 期のモデル検査に合格した. 各回は第 2-4 期の中央値, 右端の比は各版の 3 回の中央値から計算した. 単位は ms.
+
+| 段 | 基準の 3 回 | 修正版の 3 回 | 基準中央値 | 修正版中央値 | 修正版 / 基準 |
+|---|---|---|---:|---:|---:|
+| build | 179.7 / 178.7 / 180.3 | 589.2 / 593.7 / 591.3 | 179.7 | 591.3 | 3.29 |
+| norm | 8.5 / 8.5 / 8.5 | 8.4 / 8.5 / 8.4 | 8.5 | 8.4 | 0.99 |
+| transfer | 78.3 / 78.3 / 78.6 | 78.6 / 78.5 / 77.2 | 78.3 | 78.5 | 1.00 |
+| query | 77.9 / 79.1 / 78.7 | 77.5 / 79.4 / 78.2 | 78.7 | 78.2 | 0.99 |
+| closing | 118.6 / 119.0 / 117.9 | 136.9 / 138.2 / 136.8 | 118.6 | 136.9 | 1.15 |
+
+構築の段は台帳を作った後, 各 note の全項と基底成分を公開の `foldEntries` で評価する時間まで含む. 写像順へ戻したことで, この評価時に列から写像を復元する. 構築の段の確保量も 650,334,200 B から 1,781,767,728 B に増えた. 決算の段は繰越台帳を同じ公開走査で評価するところまで含む. この表の構築・決算時間は, 台帳構築や決算仕訳だけの所要時間とは区別する必要がある.

@@ -764,7 +764,7 @@ toAlg :: (HatVal v, HatBaseClass b, Note n)
       => Journal n v b -> Alg v b
 toAlg = EA.finishNotes . EA.foldlHashMapByHash (\acc _ -> EA.appendNote acc) EA.Zero . materializeMap
 
--- | The map-only implementation used as the note-order oracle in the probe.
+-- | Map-only reference for testing the note merge order and result of 'toAlg'.
 toAlgMapReference :: (HatVal v, HatBaseClass b, Note n) => Journal n v b -> Alg v b
 toAlgMapReference = EA.mkAlgFromMap . EA.foldlHashMapByHash mergeNote Map.empty . materializeMap
   where

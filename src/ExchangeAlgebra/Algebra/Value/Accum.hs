@@ -88,6 +88,8 @@ readFloatingSlot (FloatingSlots tags words0 lows wide) i = do
         1 -> Scalar . castWord64ToDouble <$> UM.read words0 i
         2 -> Expansion <$> (castWord64ToDouble <$> UM.read words0 i) <*> UM.read lows i
         3 -> Special . castWord64ToDouble <$> UM.read words0 i
+        -- Slots are initialized by writeFloatingSlot before use. Only a
+        -- Dyadic write leaves tag 4, and that write also inserts i into wide.
         _ -> (IM.! i) <$> readSTRef wide
 
 -- | Identify zero in the two single-word states, including scalar -0.

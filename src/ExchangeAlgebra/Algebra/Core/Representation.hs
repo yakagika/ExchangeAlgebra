@@ -2000,10 +2000,10 @@ toListWith foldMapPairs (AsMap m _) = foldMapPairs f [] m
             | otherwise     = (v `Single` (merge h b)):ys
 
 {-# INLINE foldEntries #-}
--- | Strict left fold over scalar entries. Each base and side retains the order
--- of its terms. A packed sum visits rows in construction order, so terms of
--- different bases can interleave. A map visits keys in hash traversal order
--- and sorts keys with equal hashes by 'Ord'.
+-- | Strict left fold over scalar entries, sorting only runs of base keys
+-- with the same hash by 'Ord'. For lawful values and bases, @x == y@ implies
+-- @foldEntries f initial x == foldEntries f initial y@ for the same step
+-- and initial accumulator, whenever the step respects equality.
 --
 -- This is the implementation vehicle for the universal extension from the free
 -- commutative monoid of entries when each step acts through an associative,
@@ -2018,12 +2018,7 @@ foldEntries :: forall v b acc. (HatVal v, HatBaseClass b)
             -> acc
             -> Alg v b
             -> acc
-foldEntries f acc (Blocks parts) = foldParts visitBatch visitShort visitMap acc parts
-  where
-    visitBatch a batch = C.foldBatchEntries (\z h bp v -> f z v (merge h bp)) a batch
-    visitShort = V.foldl' (\a (C.Term v b) -> f a v b)
-    visitMap a (IndexedPairs m _) = foldMapEntries f a (linerFromMap m)
-foldEntries f acc other = foldMapEntries f acc other
+foldEntries = foldMapEntries
 
 -- | Use the original map traversal for consumers that depend on its order.
 foldMapEntries :: forall v b acc. (HatVal v, HatBaseClass b)
