@@ -15,6 +15,7 @@ import Control.Monad.ST (runST)
 import qualified Data.Bifunctor as Bifunctor
 import qualified Data.Binary as Binary
 import qualified Data.Binary.Get as Get
+import Data.Bits (shiftR)
 import qualified Data.ByteString.Lazy as Bytes
 import qualified Data.HashMap.Strict as HashMap
 import Data.IORef (modifyIORef', newIORef, readIORef)
@@ -1466,7 +1467,12 @@ checkReverseIndexes record = do
             freq left 2 == 1 && freq right 1 > 256 && freq right 2 == 1 && freq left 1 > 256
         fixture ("tuple-" ++ show width) id keys
         fixture ("whole-" ++ show width) IndexWhole keys
-    forM_ [65535, 65536, 131070, 131071, 131073] pageFixture
+    forM_ [65535, 65536, 131071, 131072] $ \size ->
+        boundaryFixture size (0, 2, 4)
+    case map rankedKey [64, 127, 65] of
+        [Just first, Just lastInWord, Just empty] ->
+            boundaryFixture 131073 (first, lastInWord, empty)
+        _ -> fail (labelled "could not find keys for the ranked directory fixture")
   where
     fields width i = (Sales, IndexKey (i `rem` width), x, y)
       where
@@ -1530,68 +1536,122 @@ checkReverseIndexes record = do
         reference <- requireRight (closingEntries mapping)
         save "closing" result reference
 
-    pageFixture :: Int -> IO ()
-    pageFixture size = do
+    boundaryFixture :: Int -> (Int, Int, Int) -> IO ()
+    boundaryFixture size (first, other, empty) = do
         let label = "reverse index with " ++ show size ++ " rows"
-            offsets = [0..size-1]
+            recordName name = "boundary-" ++ show size ++ "-" ++ name
+            offsets = [0 .. size - 1]
             termAt i = valueAt i .@ Not :< keyAt i
             input = EA.sigma offsets termAt
             mapping = I.unionsMerge (map termAt offsets)
             batches = Core.columnarBatches input
-            exact = (IndexKey 0, Yen, EA.Exactly 1)
-            one = (IndexKey 0, wildcard, wildcard)
-            queries =
-                [ ("exact", exact)
-                , ("one concrete element", one)
-                , ("two concrete elements", (IndexKey 0, Yen, wildcard))
-                , ("miss", (IndexKey 0, Amount, EA.Exactly 2))
-                ]
+            buckets = map IndexKey [first, other, empty]
+        -- The extras avoid the empty bucket and precede the last queried bucket,
+        -- whose slice ends at the total row count.
+        if usesDenseDirectory
+            then check (label ++ " separates occupied and empty buckets") 3
+                    (length (List.nub (map (bucketPrefix 51) buckets)))
+            else check (label ++ " queries bits 0 and 63 and an empty bit in the same word")
+                    [64, 127, 65] (map (bucketPrefix 47) buckets)
+        check (label ++ " has an absent key that collides with an occupied bucket") True
+            (hash (IndexKey other) == hash (IndexKey (other + 1)))
+        check (label ++ " exceeds the dense-directory cutoff") usesDenseDirectory
+            (extraCount > 2048)
         check (label ++ " packs every row") (size, size) (columnarCounts input)
         check (label ++ " has one packed batch") [size] (map C.batchSize batches)
-        forM_ queries $ \(name, query) -> do
+        forM_ (exactQueries ++ partialQueries) $ \(name, query) -> do
             let observe alg =
                     ( listPostings (EA.proj [HatNot :< query] alg)
                     , EA.projNetNorm [HatNot :< query] alg
                     , EA.balanceBy [Not :< query] [Hat :< query] alg
                     )
                 actual = observe input
+                selected = List.foldl'
+                    (C.foldSelected [(HatNot, query)] (flip (:)) [] visit)
+                    Map.empty
+                    batches
             check (label ++ " matches the map for " ++ name) (observe mapping) actual
-            record ("page-" ++ show size ++ "-" ++ name) (Binary.encode actual)
-
-        -- Both keys hash to the same bucket, so each full page ends at 65535.
-        -- Reverse each cons list to expose the actual visit order for its key.
-        let expected = grouped
-                [ (valueAt i, keyAt i)
-                | (i, _) <- Map.toDescList markedRows
-                , i < size
-                ]
-            visit acc _ key values = Map.insert key (reverse values) acc
-            selected = List.foldl'
-                (C.foldSelected [(HatNot, one)] (flip (:)) [] visit)
-                Map.empty
-                batches
-            exactVisits = reverse (List.foldl' (C.foldExact exact consValue) [] batches)
-            consValue values _ value = value : values
-        check (label ++ " visits only equal keys in descending row order") expected selected
-        check (label ++ " visits the exact key in descending row order")
-            (Map.findWithDefault [] exact expected) exactVisits
-        record ("page-" ++ show size ++ "-visits") (Binary.encode (selected, exactVisits))
+            check (label ++ " selects in descending row order for " ++ name)
+                (expectedFor query) selected
+            record (recordName name) (Binary.encode (actual, selected))
+        forM_ exactQueries $ \(name, query) -> do
+            let visits = reverse (List.foldl' (C.foldExact query consValue) [] batches)
+            check (label ++ " visits exact rows in descending order for " ++ name)
+                (Map.findWithDefault [] query (expectedFor query)) visits
+            record (recordName (name ++ "-visits")) (Binary.encode visits)
       where
         valueAt i = fromIntegral (i + 1) :: Double
-        keyAt i = case Map.lookup i markedRows of
-            Just (unit, tag) -> (IndexKey 0, unit, EA.Exactly tag)
-            Nothing          -> (IndexKey 1, Yen, EA.Exactly 1)
-        markedRows :: Map.Map Int (CountUnit, Int)
-        markedRows = Map.fromDistinctAscList
-            [ (65532, (Yen, 2))
-            , (65533, (Amount, 1))
-            , (65534, (Yen, 1))
-            , (65535, (Yen, 1))
-            , (131068, (Amount, 1))
-            , (131069, (Yen, 1))
-            , (131070, (Yen, 1))
-            , (131071, (Yen, 1))
+        key i unit tag = (IndexKey i, unit, EA.Exactly (tag :: Int))
+        filler = key (first + 1) Yen 1
+        exact = key first Yen 1
+        separate = key other Yen 1
+        usesDenseDirectory = size < 131073
+        extraCount
+            | usesDenseDirectory = Map.size extraRows
+            | otherwise          = 0
+        keyAt i
+            | i >= 2 && i < 2 + extraCount = Map.findWithDefault filler i extraRows
+            | otherwise                    = Map.findWithDefault filler i markedRows
+        exactQueries =
+            [ ("exact", exact)
+            , ("separate-bucket", separate)
+            , ("intersection-miss", key first Amount 2)
             ]
+        partialQueries =
+            [ ("one-concrete-element", (IndexKey first, wildcard, wildcard))
+            , ("two-concrete-elements", (IndexKey first, Yen, wildcard))
+            , ("separate-concrete-element", (IndexKey other, wildcard, wildcard))
+            , ("colliding-miss", (IndexKey (other + 1), wildcard, wildcard))
+            , ("empty-bucket", (IndexKey empty, wildcard, wildcard))
+            ]
+        expectedFor query = grouped
+            [ (valueAt i, basis)
+            | (i, basis) <- Map.toDescList markedRows
+            , i < size
+            , matches query basis
+            ]
+        -- Reverse each cons list to expose the actual visit order for its key.
+        visit acc _ basis values = Map.insert basis (reverse values) acc
+        consValue values _ value = value : values
+        markedRows :: Map.Map Int (IndexKey, CountUnit, EA.Wild Int)
+        markedRows = Map.fromDistinctAscList
+            [ (0, separate)
+            , (1, exact)
+            , (65532, key first Yen 2)
+            , (65533, key first Amount 1)
+            , (65534, exact)
+            , (65535, exact)
+            , (65536, separate)
+            , (131068, key first Amount 1)
+            , (131069, separate)
+            , (131070, exact)
+            , (131071, exact)
+            , (131072, separate)
+            ]
+
+    -- Distinct 15-bit prefixes remain distinct at all the larger directory widths.
+    -- Add these rows only to the fixtures that exercise the dense directory.
+    extraRows = Map.fromDistinctAscList (zip [2 ..] (take 2304 (Map.elems extras)))
+      where
+        primary = bucketPrefix 49 (IndexKey 0)
+        other = bucketPrefix 49 (IndexKey 2)
+        empty = bucketPrefix 49 (IndexKey 4) `shiftR` 2
+        extras = Map.fromList
+            [ (prefix, (k, Yen, EA.Exactly (1 :: Int)))
+            | i <- [8, 10 .. 32768]
+            , let k = IndexKey i
+            , let prefix = bucketPrefix 49 k
+            , prefix < max primary other
+            , prefix /= primary
+            , prefix /= other
+            , prefix `shiftR` 2 /= empty
+            ]
+
+    -- Search even keys to retain the odd key with the same hash for collision probes.
+    rankedKey bucket = List.find inBucket [8, 10 .. 1048576]
+      where inBucket i = bucketPrefix 47 (IndexKey i) == bucket
+
+    bucketPrefix bits k = (fromIntegral (hash k) * 0x9e3779b97f4a7c15 :: Word64) `shiftR` bits
 
 checkPagedResidualGrowth :: IO ()
 checkPagedResidualGrowth = do

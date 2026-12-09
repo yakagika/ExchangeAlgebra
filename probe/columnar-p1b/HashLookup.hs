@@ -18,6 +18,7 @@ import GHC.Clock (getMonotonicTimeNSec)
 import System.Environment (getArgs)
 import System.Mem (performMajorGC)
 import Text.Printf (printf)
+import Text.Read (readMaybe)
 
 -- Distinct full hashes keep the reference HashMap's exact lookup meaningful.
 newtype Key = Key Int deriving (Eq, Ord, Show)
@@ -56,15 +57,19 @@ timing :: String -> Int -> IO ()
 timing name n = do
     let key = keyAt name
         input = EA.sigma [0..n-1] (\i -> fromIntegral (i+1) .@ Not :< (key i,Yen))
-        hashes = [hash (key i) | i <- [0..n-1]]
         repetitions = if name == "one-bin" then 48 else 4096
-    distribution name (map key [0..n-1])
-    unless (name /= "one-bin" || all (\h -> low h == 0 && mixed h == 0) hashes)
+        inOneBucket i = let h = hash (key i) in low h == 0 && mixed h == 0
+    unless (name /= "one-bin" || all inOneBucket [0..n-1])
         (fail "single-bucket fixture")
     case Core.columnarBatches input of
         [batch] | C.batchSize batch == n -> do
-            warm <- evaluate (lookupAmount batch (key 0))
-            unless (warm == 1) (fail "failed first hit")
+            firstKey <- evaluate (key 0)
+            -- The batch is built, and the first query forces its lazy index.
+            performMajorGC
+            startFirst <- getMonotonicTimeNSec
+            first <- evaluate (lookupAmount batch firstKey)
+            endFirst <- getMonotonicTimeNSec
+            unless (first == 1) (fail "failed first hit")
             performMajorGC
             let sweep !j
                     | j == repetitions = pure ()
@@ -85,8 +90,10 @@ timing name n = do
             rounds <- calibrate 1
             let queries = rounds * repetitions
             elapsed <- replicateM 5 (measure rounds)
-            let samples = [fromIntegral ns / fromIntegral queries :: Double | ns <- elapsed]
-            printf "%s %d %d %.1f ns/query %s\n" name n queries (sort samples !! 2) (show samples)
+            let firstMs = fromIntegral (endFirst - startFirst) / 1e6 :: Double
+                samples = [fromIntegral ns / fromIntegral queries :: Double | ns <- elapsed]
+            printf "%s %d first=%.3f ms warm=%.1f ns/query queries=%d samples=%s\n"
+                name n firstMs (sort samples !! 2) queries (show samples)
         _ -> fail "expected one batch"
 
 main :: IO ()
@@ -102,5 +109,7 @@ main = do
             distribution "Wild-Day" [EA.Exactly (ModifiedJulianDay i) | i <- [0..99999]]
             distribution "Wild-TimeOfDay" [EA.Exactly (TimeOfDay h m (fromIntegral s)) |
                 h <- [0..23], m <- [0..59], s <- [0..59 :: Int]]
-        [name,rows] | read rows `elem` [100000,1000000] -> timing name (read rows)
-        _ -> fail "use distribution or uniform|stride|one-bin 100000|1000000"
+        [name,rows] | Just n <- readMaybe rows
+                    , name `elem` ["uniform", "stride"], n `elem` [100000, 1000000, 10000000] -> timing name n
+        ["one-bin",rows] | Just n <- readMaybe rows, n `elem` [100000, 1000000] -> timing "one-bin" n
+        _ -> fail "use distribution, uniform|stride 100000|1000000|10000000, or one-bin 100000|1000000"

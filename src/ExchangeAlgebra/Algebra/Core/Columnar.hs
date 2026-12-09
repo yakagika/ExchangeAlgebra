@@ -57,7 +57,7 @@ import GHC.Float (castDoubleToWord64)
 import qualified Data.HashMap.Strict as H
 import Control.Monad (guard, when)
 import System.Mem.StableName (eqStableName, makeStableName)
-import Data.Bits (countLeadingZeros, finiteBitSize, shiftL, shiftR, setBit, testBit)
+import Data.Bits ((.&.), bit, popCount, countLeadingZeros, finiteBitSize, shiftL, shiftR, setBit, testBit)
 import Data.Hashable (hash)
 import Data.List (find, foldl', partition)
 import Data.Maybe (isNothing)
@@ -881,59 +881,71 @@ digit (WideCodes xs) i = xs U.! i
 -- | A varying reader shares lazy grouping, lookup and selectivity data across positions.
 data Column a = Fixed !a | Varying !(ReadAt a) Codes (ReverseIndex a) (U.Vector Word8)
 
--- | A page holds at most 65535 rows, so its exclusive end fits in a Word16 too.
--- Each hash bucket occupies a slice of the page's permutation of local row numbers.
-data ReverseIndex a = Pages !Int !(ReadAt a) {-# NOUNPACK #-} !PageStarts !(U.Vector Word16)
-                    | Large !(H.HashMap a (U.Vector Int))
+-- | One directory covers the whole column. Its offsets include the exclusive
+-- end of the last bucket, so the column length determines the integer width.
+data ReverseIndex a
+    = Small !Int !(ReadAt a) !(Buckets Word16)
+    | Medium !Int !(ReadAt a) !(Buckets Word32)
+    | Large !(H.HashMap a (U.Vector Int))
 
--- | Keep the starts identifiable in the non-forcing ownership census.
-data PageStarts = PageStarts !(U.Vector Word16)
+data Buckets w = Buckets {-# NOUNPACK #-} !(BucketStarts w) !(U.Vector w)
 
--- | A probe describes a bucket in every page, or the exact rows of a large index.
-data Candidates = Narrow !Int !Int !(Int -> Bool) !PageStarts !(U.Vector Word16)
+-- | Identify directory storage separately from row storage in the heap census.
+data BucketStarts w = BucketStarts !(U.Vector w)
+                    | BucketStartsRanked !(U.Vector Word64) !(U.Vector w) !(U.Vector w)
+
+data Candidates = Rows16 !(U.Vector Word16) !(Int -> Bool)
+                | Rows32 !(U.Vector Word32) !(Int -> Bool)
                 | Wide !(U.Vector Int)
                 | Several [Candidates]
 
--- | Maximum page length including the representable exclusive end.
-pageSize :: Int
-pageSize = 65535
+-- | Select the high bits of the Fibonacci hash; the shift is fixed per column.
+{-# INLINE hashBucket #-}
+hashBucket :: Int -> Int -> Int
+hashBucket bits h = fromIntegral (productHash `shiftR` bits)
+  where productHash = fromIntegral h * 0x9e3779b97f4a7c15 :: Word64
 
--- | Take the high bits of a Fibonacci hash so a stride in integer keys
--- does not concentrate the entire column in a low-bit bucket.
-{-# INLINE pageBucket #-}
-pageBucket :: Int -> Int -> Int
-pageBucket width h = fromIntegral (productHash `shiftR` (64 - logWidth))
+-- | Offsets delimit a contiguous slice of descending physical row numbers.
+{-# INLINE bucketSlice #-}
+bucketSlice :: (U.Unbox w, Integral w) => Int -> Buckets w -> U.Vector w
+bucketSlice k (Buckets directory rows) = case directory of
+    BucketStarts starts -> slice starts k
+    BucketStartsRanked masks ranks starts
+        | mask .&. flag == 0 -> U.empty
+        | otherwise -> slice starts (fromIntegral (ranks U.! block) + popCount (mask .&. (flag - 1)))
+      where
+        block = k `quot` 64
+        flag = bit (k `rem` 64)
+        mask = masks U.! block
   where
-    productHash = fromIntegral h * 0x9e3779b97f4a7c15 :: Word64
-    logWidth = finiteBitSize width - 1 - countLeadingZeros width
+    slice starts i = U.slice begin (end - begin) rows
+      where
+        begin = fromIntegral (starts U.! i)
+        end = fromIntegral (starts U.! (i + 1))
 
--- | Locate candidate rows for one concrete value. Pages defer equality to the row fold.
+-- | Select one bucket and compare its rows to the requested value.
 lookupRows :: Element a => a -> ReverseIndex a -> Candidates
-lookupRows x (Pages width at starts rows) =
-    Narrow width (pageBucket width (hash x)) (\i -> x == at i) starts rows
+lookupRows x (Small bits at buckets) =
+    Rows16 (bucketSlice (hashBucket bits (hash x)) buckets) (\i -> x == at i)
+lookupRows x (Medium bits at buckets) =
+    Rows32 (bucketSlice (hashBucket bits (hash x)) buckets) (\i -> x == at i)
 lookupRows x (Large groups) = Wide (H.lookupDefault U.empty x groups)
 
--- | Visit exact matches in descending physical order within each supplied bucket.
+-- | Visit matching physical rows in descending order within each bucket.
 {-# INLINE foldCandidates #-}
 foldCandidates :: (z -> Int -> z) -> z -> Candidates -> z
-foldCandidates f z (Narrow width bucket matches (PageStarts starts) rows) =
-    pages ((U.length rows - 1) `quot` pageSize) z
-  where
-    pages page !acc
-        | page < 0 = acc
-        | otherwise = pages (page - 1) (visit end acc)
-      where
-        base = page * pageSize
-        slot = page * (width + 1) + bucket
-        begin = base + fromIntegral (starts U.! slot)
-        end = base + fromIntegral (starts U.! (slot + 1))
-        visit j !a
-            | j == begin = a
-            | matches i = visit (j - 1) (f a i)
-            | otherwise = visit (j - 1) a
-          where i = base + fromIntegral (rows U.! (j - 1))
+foldCandidates f z (Rows16 rows matches) = foldBucket f z rows matches
+foldCandidates f z (Rows32 rows matches) = foldBucket f z rows matches
 foldCandidates f z (Wide xs) = U.foldl' f z xs
 foldCandidates f z (Several buckets) = foldl' (foldCandidates f) z buckets
+
+{-# INLINE foldBucket #-}
+foldBucket :: (U.Unbox w, Integral w) => (z -> Int -> z) -> z -> U.Vector w -> (Int -> Bool) -> z
+foldBucket f z rows matches = U.foldl' step z rows
+  where
+    step acc offset | matches i = f acc i
+                    | otherwise = acc
+      where i = fromIntegral offset
 
 data Axis bp where
     Axis :: Element a => !(bp -> a) -> !(Column a) -> Axis bp
@@ -1002,57 +1014,79 @@ countBuckets = 64
 countBucket :: Element a => a -> Int
 countBucket x = hash x `mod` countBuckets
 
--- | Build only when a query selects this axis. Count, prefix-sum, then scatter
--- in physical order. Reading each slice backwards gives descending row numbers.
--- Invariant: each page ends at or below maxBound :: Word16. Both output arrays
--- are fully initialized and have no mutable uses after the page loop.
+-- | Build the reverse index on the first demand for this column.
 reverseIndex :: Element a => Int -> ReadAt a -> ReverseIndex a
 reverseIndex n at
     | toInteger n > toInteger (maxBound :: Word32) =
         Large (H.map U.fromList (rangeFold insert H.empty n))
-    | otherwise = runST $ do
-        starts <- UM.new (pages * (width + 1))
-        rows <- UM.new n
-        cursors <- UM.new width
-        let pageLoop page
-                | page == pages = pure ()
-                | otherwise = do
-                    let base = page * pageSize
-                        size = min pageSize (n - base)
-                        slot = page * (width + 1)
-                        bucket i = pageBucket width (hash (at (base + i)))
-                        count i | i == size = pure ()
-                                | otherwise = UM.modify cursors (+ 1) (bucket i) >> count (i + 1)
-                        prefix k !pos
-                            | k == width = UM.write starts (slot + k) (fromIntegral pos)
-                            | otherwise = do
-                                len <- UM.read cursors k
-                                UM.write starts (slot + k) (fromIntegral pos)
-                                UM.write cursors k pos
-                                prefix (k + 1) (pos + len)
-                        scatter i
-                            | i == size = pure ()
-                            | otherwise = do
-                                let k = bucket i
-                                pos <- UM.read cursors k
-                                UM.write rows (base + pos) (fromIntegral i)
-                                UM.write cursors k (pos + 1)
-                                scatter (i + 1)
-                    UM.set cursors (0 :: Int)
-                    count 0
-                    prefix 0 0
-                    scatter 0
-                    pageLoop (page + 1)
-        pageLoop 0
-        ends <- U.unsafeFreeze starts
-        order <- U.unsafeFreeze rows
-        pure (Pages width at (PageStarts ends) order)
+    | n <= fromIntegral (maxBound :: Word16) = Small bits at (buildBuckets n width bucket)
+    | otherwise = Medium bits at (buildBuckets n width bucket)
   where
     insert groups i = H.insertWith (++) (at i) [i] groups
-    pages = 1 + (n - 1) `quot` pageSize
-    -- A full page averages four to eight rows per bucket for uniform hashes.
-    target = max 1 (min pageSize n `quot` 4)
-    width = 1 `shiftL` (finiteBitSize target - 1 - countLeadingZeros target)
+    logWidth = finiteBitSize n - 1 - countLeadingZeros (max 1 n)
+    width = 1 `shiftL` logWidth
+    bits = 64 - logWidth
+    bucket i = hashBucket bits (hash (at i))
+
+-- | Count each bucket, then turn its exclusive end into its start by placing
+-- rows from the end backwards. Ascending input yields descending lookup order.
+-- Invariant: n fits in w, and every bucket number is in [0, width).
+{-# INLINE buildBuckets #-}
+buildBuckets :: (U.Unbox w, Integral w) => Int -> Int -> (Int -> Int) -> Buckets w
+buildBuckets n width bucket = runST $ do
+    starts <- UM.replicate (width + 1) 0
+    rows <- UM.new n
+    let count i | i == n = pure ()
+                | otherwise = UM.modify starts (+ 1) (bucket i) >> count (i + 1)
+        prefix k !pos !used
+            | k == width = UM.write starts k pos >> pure used
+            | otherwise = do
+                len <- UM.read starts k
+                let !end = pos + len
+                UM.write starts k end
+                prefix (k + 1) end (if len == 0 then used else used + 1)
+        scatter i | i == n = pure ()
+                  | otherwise = do
+                      let k = bucket i
+                      end <- UM.read starts k
+                      let !pos = end - 1
+                      UM.write starts k pos
+                      UM.write rows (fromIntegral pos) (fromIntegral i)
+                      scatter (i + 1)
+    count 0
+    occupied <- prefix 0 0 0
+    scatter 0
+    offsets <- U.unsafeFreeze starts
+    order <- U.unsafeFreeze rows
+    directory <- if occupied <= width `quot` 64
+        then compactStarts occupied offsets
+        else pure (BucketStarts offsets)
+    pure (Buckets directory order)
+
+-- | For mostly empty directories, store one occupancy mask and one prefix
+-- count per 64 buckets. The rank of a set bit selects its packed start.
+compactStarts :: (U.Unbox w, Integral w) => Int -> U.Vector w -> ST s (BucketStarts w)
+compactStarts occupied offsets = do
+    masks <- UM.replicate blocks 0
+    ranks <- UM.new blocks
+    starts <- UM.new (occupied + 1)
+    let copy k !rank
+            | k == width = UM.write starts rank (offsets U.! width)
+            | otherwise = do
+                let (block, position) = k `quotRem` 64
+                    start = offsets U.! k
+                when (position == 0) (UM.write ranks block (fromIntegral rank))
+                if start == offsets U.! (k + 1)
+                    then copy (k + 1) rank
+                    else do
+                        UM.modify masks (\mask -> setBit mask position) block
+                        UM.write starts rank start
+                        copy (k + 1) (rank + 1)
+    copy 0 0
+    BucketStartsRanked <$> U.unsafeFreeze masks <*> U.unsafeFreeze ranks <*> U.unsafeFreeze starts
+  where
+    width = U.length offsets - 1
+    blocks = (width + 63) `quot` 64
 
 boxedColumn :: Element a => V.Vector a -> Column a
 boxedColumn xs = varying n (xs V.!) codes

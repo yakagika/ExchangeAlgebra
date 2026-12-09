@@ -1,4 +1,4 @@
-"""Measure both builds on the same workloads and retain the raw process outputs."""
+"""Measure the builds on the same workloads and retain the raw process outputs."""
 import argparse
 import subprocess
 from statistics import median
@@ -35,9 +35,12 @@ def main():
     parser.add_argument("baseline", type=Path, help="baseline bin directory")
     parser.add_argument("candidate", type=Path, help="candidate bin directory")
     parser.add_argument("output", type=Path, help="directory for new log files")
+    parser.add_argument("--page", type=Path, help="optional page-index binary directory")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     versions = [("base", args.baseline), ("candidate", args.candidate)]
+    if args.page:
+        versions.insert(1, ("page", args.page))
     rts = ["+RTS", "-N1", "-T"]
     if args.stage == "owners":
         for label, directory in versions:
@@ -53,7 +56,7 @@ def main():
                 run(args.output / f"{label}-time-{repetition}.log",
                     ["/usr/bin/time", "-p", directory / "unboxed-Model",
                      "10000", "--index-time", *rts])
-            versions.reverse()
+            versions = versions[1:] + versions[:1]
         for label, _ in versions:
             paths = [args.output / f"{label}-time-{i}.log" for i in range(1, 4)]
             for key, seconds in median_times(paths).items():

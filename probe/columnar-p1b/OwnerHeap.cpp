@@ -63,7 +63,7 @@ class Census {
 
 public:
     Graph graph;
-    std::vector<Closure *> pageStarts;
+    std::vector<Closure *> bucketStarts;
 
     // On this model a dictionary reader captures a raw digit array and a
     // boxed forward array. A direct reader captures only the boxed vector.
@@ -129,8 +129,9 @@ public:
             if (structural && (bit == (1u << Codes) || bit == (1u << Reverse) || bit == (1u << Frequency)) && thunk(p))
                 continue;
             if (structural && bit == (1u << Reverse) &&
-                strstr(constructor(p), ":ExchangeAlgebra.Algebra.Core.Columnar.PageStarts"))
-                pageStarts.push_back(p);
+                (strstr(constructor(p), ":ExchangeAlgebra.Algebra.Core.Columnar.BucketStarts") ||
+                 strstr(constructor(p), ":ExchangeAlgebra.Algebra.Core.Columnar.PageStarts")))
+                bucketStarts.push_back(p);
             children(p);
         }
     }
@@ -185,7 +186,7 @@ extern "C" uint64_t owner_census(int term, const char *stage, int count,
             if (!strcmp(label, roles[j])) census.walk(p, 1u << j, true);
     }
 
-    for (auto p : census.pageStarts) census.walk(p, 1u << ReverseStarts, true);
+    for (auto p : census.bucketStarts) census.walk(p, 1u << ReverseStarts, true);
 
     std::map<unsigned, uint64_t> groups;
     std::map<std::string, uint64_t> structures;
