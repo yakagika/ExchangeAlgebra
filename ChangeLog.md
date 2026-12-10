@@ -47,6 +47,16 @@
   13-unit `Not` residual can carry `sales` where the map-based result carried
   `hat`, changing the label visible in `toList` and the `Binary` bytes.
 
+### Fixed
+
+- `barWithin`, `diffRLWithin`, and `balanceWithin` now raise an error when
+  either tolerance field is negative or NaN, including for empty and single-term
+  inputs. Previously, these values could produce incorrect results. Use
+  non-negative values for both fields. Zero and positive infinity are accepted.
+  When both totals are zero, the relative term is zero and empty inputs count
+  as balanced even with a positive infinite relative tolerance. Results for
+  finite valid tolerances stay the same.
+
 ## 0.7.0.1 - 2026-11-28
 
 ### Fixed

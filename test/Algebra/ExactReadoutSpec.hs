@@ -7,6 +7,7 @@ module Algebra.ExactReadoutSpec (runTests) where
 import ExchangeAlgebra.Accounting.Account
 import ExchangeAlgebra.Accounting.Exchange
 import Prelude hiding (map)
+import Control.Exception (ErrorCall, displayException, evaluate, try)
 import Control.Monad (forM_, unless)
 import qualified Data.Text as T
 import qualified Data.List as List
@@ -365,6 +366,109 @@ fixedCases = do
         check "W1 Journal difference golden" expectedDifference
             (diffRLWithin defaultTolerance (input Journal..| ("golden" :: String)))
 
+-- | Require the named operation to reject the supplied tolerance at WHNF.
+checkToleranceError :: String
+                    -> String
+                    -> Tolerance Double
+                    -> a
+                    -> IO ()
+checkToleranceError context operation tolerance value = do
+    result <- try (evaluate value)
+    case result of
+        Left (exception :: ErrorCall) -> do
+            let message = displayException exception
+            check (context ++ ": error identifies " ++ operation) True
+                ((operation ++ ":") `List.isPrefixOf` message)
+            check (context ++ ": error includes the supplied tolerance") True
+                (show tolerance `List.isInfixOf` message)
+        Right _ -> fail (context ++ ": " ++ operation ++ " accepted " ++ show tolerance)
+
+-- | Check tolerance validation across the algebra and journal entry points.
+toleranceCases :: IO ()
+toleranceCases = do
+    let owner = T.pack "tolerance"
+        cash = (Cash, owner)
+        sales = Not :< (Sales, owner)
+        single = ledger [(5, Not :< cash)] :: Alg Double Base
+        multiple = ledger
+            [ (5, Not :< cash)
+            , (5, Hat :< cash)
+            , (2, sales)
+            ]
+        toJournal :: Alg Double Base -> Journal.Journal T.Text Double Base
+        toJournal algebra = algebra Journal..| owner
+        observe :: Alg Double Base -> [Row]
+        observe = EA.foldEntries (\rows value postingBase -> (value, postingBase) : rows) []
+        cashTotal :: Base -> Double
+        cashTotal postingBase =
+            sum [value | (value, entry) <- observe multiple, entry == postingBase]
+        invalid :: [Tolerance Double]
+        invalid =
+            [ Tolerance (-1) 0
+            , Tolerance 1e-13 (-1)
+            , Tolerance 0 (0 / 0)
+            , Tolerance (0 / 0) 0
+            , Tolerance (negate (1 / 0)) 0
+            ]
+    check "tolerance fixture: equal and positive Hat and Not cash totals" (5, 5)
+        (cashTotal (Hat :< cash), cashTotal (Not :< cash))
+    forM_ [("empty", EA.Zero), ("single", single), ("multiple", multiple)] $
+        \(shape, algebra) -> do
+            let journal = toJournal algebra
+                algContext = "Alg " ++ shape
+                journalContext = "Journal " ++ shape
+            forM_ invalid $ \tolerance -> do
+                checkToleranceError algContext "barWithin" tolerance (barWithin tolerance algebra)
+                checkToleranceError algContext "diffRLWithin" tolerance
+                    (diffRLWithin tolerance algebra)
+                checkToleranceError algContext "balanceWithin" tolerance
+                    (balanceWithin tolerance algebra)
+                checkToleranceError journalContext "barWithin" tolerance
+                    (barWithin tolerance journal)
+                checkToleranceError journalContext "diffRLWithin" tolerance
+                    (diffRLWithin tolerance journal)
+                checkToleranceError journalContext "balanceWithin" tolerance
+                    (balanceWithin tolerance journal)
+    putStrLn "[PASS] Within readouts reject invalid tolerances on Alg and Journal"
+
+    let valid =
+            [ (defaultTolerance, [(2, sales)], (Credit, 2), False)
+            , (Tolerance 0 0, [(2, sales)], (Credit, 2), False)
+            , (Tolerance (1 / 0) 0, [], (Side, 0), True)
+            , (Tolerance 0 (1 / 0), [], (Side, 0), True)
+            ]
+        journal = toJournal multiple
+    forM_ valid $ \(tolerance, terms, difference, balanced) -> do
+        let label = " with " ++ show tolerance
+            algResult = barWithin tolerance multiple
+            journalResult = barWithin tolerance journal
+            journalValues = concatMap EA.vals (HashMap.elems (Journal.toMap journalResult))
+            expectedValues = List.map fst terms
+        check ("Alg barWithin" ++ label) terms (observe algResult)
+        check ("Alg barWithin stored values" ++ label) expectedValues (EA.vals algResult)
+        check ("Alg diffRLWithin" ++ label) difference (diffRLWithin tolerance multiple)
+        check ("Alg balanceWithin" ++ label) balanced (balanceWithin tolerance multiple)
+        check ("Journal barWithin" ++ label) terms (observe (Journal.toAlg journalResult))
+        check ("Journal barWithin stored values" ++ label) expectedValues journalValues
+        check ("Journal diffRLWithin" ++ label) difference (diffRLWithin tolerance journal)
+        check ("Journal balanceWithin" ++ label) balanced (balanceWithin tolerance journal)
+    putStrLn "[PASS] Within readouts accept default, zero, and positive infinite tolerance"
+
+    let emptyAlg = EA.Zero :: Alg Double Base
+        emptyJournal = toJournal emptyAlg
+    forM_ [Tolerance 0 (1 / 0), Tolerance 0 0, defaultTolerance] $ \tolerance -> do
+        let label = " with " ++ show tolerance
+        check ("empty Alg diffRLWithin" ++ label) (Side, 0) (diffRLWithin tolerance emptyAlg)
+        check ("empty Alg balanceWithin" ++ label) True (balanceWithin tolerance emptyAlg)
+        check ("empty Alg barWithin" ++ label) [] (EA.vals (barWithin tolerance emptyAlg))
+        check ("empty Journal diffRLWithin" ++ label) (Side, 0)
+            (diffRLWithin tolerance emptyJournal)
+        check ("empty Journal balanceWithin" ++ label) True
+            (balanceWithin tolerance emptyJournal)
+        check ("empty Journal barWithin" ++ label) []
+            (concatMap EA.vals (HashMap.elems (Journal.toMap (barWithin tolerance emptyJournal))))
+    putStrLn "[PASS] Within readouts handle zero totals with positive infinite relative tolerance"
+
 -- | The old accounting folds consume two sequences at every complete base.
 type AccountPairs = HashMap.HashMap (AccountTitles, T.Text) (Seq.Seq Double, Seq.Seq Double)
 
@@ -461,6 +565,7 @@ accountPairCases = do
 runTests :: IO ()
 runTests = do
     fixedCases
+    toleranceCases
     accountPairCases
     forM_ [readoutProperty, journalProperty, pairOrderProperty] $ \propertyToRun -> do
         result <- quickCheckWithResult stdArgs {maxSuccess = 200} propertyToRun

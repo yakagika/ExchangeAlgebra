@@ -13,6 +13,8 @@ module ExchangeAlgebra.Algebra.Value.Class
     , isErrorValue
     , Rounding(..)
     , Tolerance(..), defaultTolerance
+    , relativeTolerance
+    , validateTolerance
     , sumValues
     , roundScaled ) where
 
@@ -355,6 +357,10 @@ roundScaled rule ratio acc = exactAccum acc >>= roundRational rule . (* ratio)
 
 -- | Absolute and relative tolerance for the @*Within@ readouts, which keep the
 -- 0.5.x meaning (sequential sums compared with a tolerance).
+-- The relative term is zero when the larger magnitude is zero.
+--
+-- Both fields must be non-negative. The readouts accept zero and positive
+-- infinity and raise an 'error' for a negative field or NaN.
 data Tolerance n = Tolerance
     { absTol :: n  -- ^ Absolute floor, for values near zero.
     , relTol :: n  -- ^ Relative term, scaled by the larger magnitude.
@@ -363,6 +369,24 @@ data Tolerance n = Tolerance
 -- | @atol = 1e-13@, @rtol = 1e-12@: the formula of the 0.5.x readouts.
 defaultTolerance :: Fractional n => Tolerance n
 defaultTolerance = Tolerance { absTol = 1e-13, relTol = 1e-12 }
+
+-- | Return zero when the scale is zero.
+-- Otherwise, multiply the relative tolerance by the scale.
+{-# INLINE relativeTolerance #-}
+relativeTolerance :: HatVal n => Tolerance n -> n -> n
+relativeTolerance tolerance scale
+    | scale == zeroValue = zeroValue
+    | otherwise          = relTol tolerance * scale
+
+-- | Check both tolerance fields before comparing totals. Report invalid
+-- fields with the name of the public operation and the supplied tolerance.
+{-# INLINE validateTolerance #-}
+validateTolerance :: HatVal n => String -> Tolerance n -> ()
+validateTolerance operation tolerance
+    | absTol tolerance >= zeroValue && relTol tolerance >= zeroValue = ()
+    | otherwise = error
+        (operation ++ ": tolerance fields must be non-negative and not NaN, got "
+            ++ show tolerance)
 
 
 instance HatVal Prelude.Double where

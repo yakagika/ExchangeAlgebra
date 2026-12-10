@@ -65,7 +65,6 @@ import ExchangeAlgebra.Algebra
     , Nearly(..)
     , Redundant(..)
     , Rounding(..)
-    , Tolerance(..)
     , ValueError(NegativeValue)
     , Wild(..)
     , defaultTolerance
@@ -1085,9 +1084,9 @@ binaryRoundTripLaw = conjoin
     roundTrip = Binary.decode . Binary.encode
     readResult = observe castDoubleToWord64
 
--- | A tolerance below zero leaves a zero term after cancellation.
+-- | A one-term map carrying an explicit zero amount.
 zeroMap :: Alg Double (HatBase CountUnit)
-zeroMap = barWithin (Tolerance (-1) 0) $ 4 .@ Hat :< Yen .+ 4 .@ Not :< Yen
+zeroMap = Internal.linerFromMap (HM.singleton Yen (Internal.NotOne 0))
 
 -- | A one-term map carrying an explicitly noncanonical pair.
 noncanonicalMap :: Alg Double (HatBase CountUnit)

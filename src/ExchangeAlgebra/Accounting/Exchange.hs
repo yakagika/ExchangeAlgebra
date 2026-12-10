@@ -108,7 +108,13 @@ import qualified ExchangeAlgebra.Algebra.Core.Representation as EA
     , foldPairs
     , Pair(..)
     )
-import ExchangeAlgebra.Algebra.Value.Class (HatVal(..), Tolerance(..), isErrorValue)
+import ExchangeAlgebra.Algebra.Value.Class
+    ( HatVal(..)
+    , Tolerance(..)
+    , isErrorValue
+    , relativeTolerance
+    , validateTolerance
+    )
 import qualified Data.Foldable as Foldable
 import ExchangeAlgebra.Algebra.Value (MoneyDouble, MoneyDecimal)
 import ExchangeAlgebra.Journal.Core.Representation (Journal, Note, map, toAlg)
@@ -446,9 +452,17 @@ class (Redundant a n b ) => Exchange a n b where
     diffRL :: a n b -> (Side, n)
     -- | The 0.5.x 'balance': sequential side totals compared within the tolerance.
     -- Complexity: O(s)
+    --
+    -- Both tolerance fields must be non-negative. Zero and positive infinity
+    -- are valid. A negative field or NaN raises an 'error', even for empty or
+    -- single-term inputs.
     balanceWithin :: Tolerance n -> a n b -> Bool
     -- | The 0.5.x 'diffRL': sequential side totals, a zero difference within the tolerance.
     -- Complexity: O(s)
+    --
+    -- Both tolerance fields must be non-negative. Zero and positive infinity
+    -- are valid. A negative field or NaN raises an 'error', even for empty or
+    -- single-term inputs.
     diffRLWithin :: Tolerance n -> a n b -> (Side, n)
 
 
@@ -479,11 +493,14 @@ instance (HatVal n, ExBaseClass b) =>  Exchange Alg n b where
       where
         state = accountState algebra
 
-    balanceWithin tolerance = (== Side) . fst . diffRLWithin tolerance
+    balanceWithin tolerance algebra =
+        validateTolerance "balanceWithin" tolerance `seq`
+            (Side == fst (diffRLWithin tolerance algebra))
     diffRLWithin tolerance algebra
-        | not (isErrorValue credit || isErrorValue debit)
+        | () <- validateTolerance "diffRLWithin" tolerance
+        , not (isErrorValue credit || isErrorValue debit)
             && abs (credit - debit) <= absTol tolerance
-                + relTol tolerance * max (abs credit) (abs debit) = (Side, zeroValue)
+                + relativeTolerance tolerance (max (abs credit) (abs debit)) = (Side, zeroValue)
         | credit > debit = (Credit, credit - debit)
         | otherwise      = (Debit, debit - credit)
       where

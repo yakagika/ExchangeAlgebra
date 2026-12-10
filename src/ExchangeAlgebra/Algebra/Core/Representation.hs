@@ -303,6 +303,10 @@ class (HatVal n, HatBaseClass b, Monoid (a n b)) =>  Redundant a n b where
     -- because the summation order follows the internal representation.
     -- @barWithin defaultTolerance@ reproduces the 0.5.x values.
     -- Complexity: O(n)
+    --
+    -- Both tolerance fields must be non-negative. Zero and positive infinity
+    -- are valid. A negative field or NaN raises an 'error', even for empty or
+    -- single-term inputs.
     barWithin :: Tolerance n -> a n b -> a n b
 
     -- | Aggregates values on the same base. Sums while preserving the Hat/Not distinction.
@@ -1340,19 +1344,23 @@ instance (HatVal n, HatBaseClass b) => Redundant Alg n b where
             | otherwise   = Just (NotOne value)
 
     {-# INLINE barWithin #-}
-    barWithin _ Zero = Zero
-    barWithin _ (v:@b) = v`Single`b
-    barWithin tolerance (AsMap m _) = let !res = Map.mapMaybe f m
-                   in case null res of
-                        True -> Zero
-                        False -> linerFromMap res
+    barWithin tolerance algebra =
+        validateTolerance "barWithin" tolerance `seq` case algebra of
+            Zero -> Zero
+            (v:@b) -> v`Single`b
+            AsMap m _ ->
+                let !res = Map.mapMaybe f m
+                in case null res of
+                    True -> Zero
+                    False -> linerFromMap res
         where
             {-# INLINE f #-}
             f p =
                 let (!h, !n) = pairSums p
                 in case (not (isErrorValue h || isErrorValue n)
                     && abs (h - n) <= absTol tolerance
-                        + relTol tolerance * max (abs h) (abs n)) of -- scale-aware tolerance (WI-11)
+                        + relativeTolerance tolerance
+                            (max (abs h) (abs n))) of -- scale-aware tolerance (WI-11)
                     True -> Nothing
                     False -> case p of
                         HatOne _ | h > n -> Just p

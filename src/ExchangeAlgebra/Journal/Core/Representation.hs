@@ -586,7 +586,8 @@ instance (HatVal v, HatBaseClass b, Note n) => Redundant (Journal n) v b where
     {-# SPECIALIZE instance (HatBaseClass b, Note n) => Redundant (Journal n) Double b #-}
     {-# SPECIALIZE instance (HatBaseClass b, Note n) => Redundant (Journal n) MoneyDouble b #-}
     {-# SPECIALIZE instance (HatBaseClass b, Note n) => Redundant (Journal n) MoneyDecimal b #-}
-    barWithin tolerance x = map (barWithin tolerance) (gather plank x)
+    barWithin tolerance x =
+        EA.validateTolerance "barWithin" tolerance `seq` map (barWithin tolerance) (gather plank x)
     (.^) = map (.^)
     (.+) = mappend
     (.*) x  = map ((.*) x)
