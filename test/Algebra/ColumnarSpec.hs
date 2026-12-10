@@ -10,7 +10,7 @@
 module Algebra.ColumnarSpec (runTests, checkReverseIndexes) where
 
 import Control.Exception (ErrorCall, displayException, evaluate, try)
-import Control.Monad (forM_, replicateM, unless)
+import Control.Monad (forM_, replicateM, unless, when)
 import Control.Monad.ST (runST)
 import qualified Data.Bifunctor as Bifunctor
 import qualified Data.Binary as Binary
@@ -24,6 +24,7 @@ import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import Data.STRef (modifySTRef', newSTRef, readSTRef)
 import qualified Data.Text as Text
+import qualified Data.Vector.Strict as Vector
 import Data.Word (Word64)
 import ExchangeAlgebra.Accounting.Account (AccountTitles(..), AccountVocabulary(..), accountSpec)
 import ExchangeAlgebra.Accounting.Closing (ClosingError(..), ClosingTargetViolation(..),
@@ -1437,6 +1438,19 @@ checkBarResult = do
         check (name ++ " EQ, bytes, term order, show and norm")
             (True, Binary.encode old, listPostings old, show old, EA.norm old)
             (old == new, Binary.encode new, listPostings new, show new, EA.norm new)
+    forM_ [Hat, Not] $ \side -> do
+        let labelledBase :: Int -> Basis
+            labelledBase i = side :< (Sales, Tagged 0 (show i), i, Yen)
+            owner i = case labelledBase i of _ :< (_, x, _, _) -> x
+            singleSide = EA.sigma [1..96] (\i -> 1 .@ labelledBase i) :: Ledger
+            actual = EA.bar singleSide
+            old = EA.bar (Core.materialize singleSide)
+            payload x = (Binary.encode x, show (listPostings x), EA.norm x)
+        check "uniform residuals have distinct hashes and equal fields with different labels"
+            (96, True, False) (length (List.nub [hash (labelledBase i) | i <- [1..96]]),
+                owner 1 == owner 2, show (owner 1) == show (owner 2))
+        check "uniform residuals retain all labels in traversal order"
+            ((96, 96), payload old) (columnarCounts actual, payload actual)
     let collision = EA.sigma [1..96] (\i -> uncurry (.@) (posting 3 Not Cash i))
         invalid = input .+ I.Single (1/0) (basis 2) .+ (4 .@ basis 2)
     forM_ [("collision", collision), ("nonfinite", invalid)] $ \(name, source) -> do
@@ -1938,6 +1952,219 @@ checkPackedSparseResiduals = do
             (\_ _ _ -> modifySTRef' singles (+1)) batch
         (,) <$> readSTRef groups <*> readSTRef singles
 
+-- Only the auxiliary labels distinguish the two streams' representatives.
+-- All full hashes collide, including the retained base outside both streams.
+checkOppositeStreams :: IO ()
+checkOppositeStreams = do
+    let keys = [(i, j) | i <- [1..5], j <- [1..5], i /= j]
+        basis side label (i, j) = side :< (Tagged i label, Tagged j label)
+        build side label values = EA.sigma (zip values keys) $ \(amount, key) ->
+            I.Single amount (basis side label key)
+        left :: Alg Double (HatBase (Tagged, Tagged))
+        left = build Not "left" (repeat 3)
+        right = build Hat "right" (repeat 3)
+        disjoint = 7 .@ basis Not "outside" (8, 9)
+        overlapKey = (2, 1)
+        overlap = 7 .@ basis Not "overlap" overlapKey
+        observe alg = (Binary.encode alg, show (listPostings alg), castDoubleToWord64 (EA.norm alg))
+        dimensions = concatMap C.residualPositionShapes . Core.columnarBatches
+        probe absent = runST $ do
+            let steps = concatMap
+                    (C.barSteps EA.addAccum EA.emptyAccum (\_ _ _ -> pure ()) (\_ _ _ -> pure ()))
+                    (Core.columnarBatches (left .+ right))
+            C.withoutOppositeStreams steps (pure Nothing) $ \_ verify -> Just <$> verify (pure . absent)
+    check "opposite sparse streams have distinct bases with a single hash"
+        (20, 1) (length (List.nub keys), length (List.nub (map (hash . basis Not "left") keys)))
+    check "equal stream bases have observably different labels" (True, False)
+        (basis Not "left" (1, 2) == basis Not "right" (1, 2),
+         show (basis Not "left" (1, 2)) == show (basis Not "right" (1, 2)))
+    check "each stream occupies two varying columns"
+        [(20, [5,5], False), (20, [5,5], False)] (dimensions (left .+ right))
+    check "the pair can be omitted only when its bases are absent"
+        (Just True, Just False) (probe (const True), probe (/= EA.base (basis Not "" overlapKey)))
+    let changed = build Hat "right" (replicate 4 3 ++ [2] ++ repeat 3)
+        infinite = build Hat "right" (replicate 4 3 ++ [1/0] ++ repeat 3)
+        moved = EA.sigma (take 4 keys ++ [(9, 9)] ++ drop 5 keys) $ \key ->
+            I.Single 3 (basis Hat "right" key)
+        -- A permutation outside the exceptional key prevents selection of
+        -- the candidate pair and keeps the first representative of every base.
+        ordinary = EA.sigma (reverse keys) $ \key -> I.Single 3 (basis Not "left" key)
+        labelledKey tag coords = EA.base (basis Not tag coords)
+        outside = (labelledKey "outside" (8, 9), Core.NotOne 7)
+        atRight = labelledKey "right" overlapKey
+        inputDisjoint = (left .+ disjoint) .+ right
+        retained pairs = observe
+            (Core.linerFromMap (HashMap.fromList pairs) :: Alg Double (HatBase (Tagged, Tagged)))
+    check "disjoint colliding input stores both packed sides and one loose posting"
+        ([(20, [5,5], False), (20, [5,5], False)], [[Not], [Hat]], (40, 41))
+        (dimensions inputDisjoint,
+         [List.nub (C.foldBatch (\xs side _ _ -> side:xs) [] batch)
+         | batch <- Core.columnarBatches inputDisjoint],
+         columnarCounts inputDisjoint)
+    check "colliding disjoint inputs cancel and retain one table key"
+        (Core.CancelledStreams False, 1) (fst (Core.barWithRoute inputDisjoint))
+    check "an unrelated colliding base keeps its bytes, term order and norm"
+        ((Core.CancelledStreams False, 1), observe (EA.bar (Core.materialize inputDisjoint)))
+        (fst (Core.barWithRoute inputDisjoint), observe (EA.bar inputDisjoint))
+    check "colliding disjoint inputs leave exactly the outside balance"
+        ((Core.CancelledStreams False, 1), retained [outside])
+        (fst (Core.barWithRoute inputDisjoint), observe (EA.bar inputDisjoint))
+    forM_ [("overlap", overlap, right, 20, [(atRight, Core.NotOne 7)]),
+           ("late amount mismatch", disjoint, changed, 21, [outside, (atRight, Core.NotOne 1)]),
+           ("late key mismatch", disjoint, moved, 22, [outside, (labelledKey "left" overlapKey, Core.NotOne 3),
+                                                     (labelledKey "right" (9, 9), Core.HatOne 3)]),
+           ("nonfinite amount", disjoint, infinite, 21,
+                [outside, (atRight, Core.pairAppend (Core.HatOne (1/0)) (Core.NotOne 3))])]
+            $ \(name, third, second, tableKeys, expected) -> do
+        let input = (left .+ third) .+ second
+            net first = EA.bar ((first .+ third) .+ second)
+        check (name ++ " two packed side positions")
+            [[(Not,20)], [(Hat,20)]]
+            [Map.toList (C.foldBatch (\counts h _ _ -> Map.insertWith (+) h (1 :: Int) counts)
+                                      Map.empty batch) | batch <- Core.columnarBatches input]
+        check (name ++ " replays with all distinct keys")
+            (Core.ReplayedStreams False, tableKeys) (fst (Core.barWithRoute input))
+        check (name ++ " preserves representative, encoded order and norm")
+            (observe (net ordinary)) (observe (net left))
+        check (name ++ " equals the hand-written residuals") (retained expected) (observe (net left))
+    let withNan bits = replicate 4 3 ++ [castWord64ToDouble bits] ++ repeat 3
+        hatNan = 0x7ff8000000000005
+        notNan = 0x7ff8000000000007
+        nanReadout alg = (map (Bifunctor.first castDoubleToWord64) (listPostings alg), Binary.encode alg)
+    forM_ [("NaN on one side", repeat 3, [[], [hatNan]]),
+           ("NaN on both sides", withNan notNan, [[notNan], [hatNan]])] $
+            \(name, notValues, payloads) -> do
+        let input = build Not "shared" notValues .+ build Hat "shared" (withNan hatNan)
+            batches = Core.columnarBatches input
+            rows = [reverse (C.foldBatch (\xs h k v -> (h,k,v) : xs) [] batch) | batch <- batches]
+            ((route, used), result) = Core.barWithRoute input
+            reference = nanReadout (EA.bar (Core.materialize input))
+        check (name ++ " has matching keys in two opposite 20-row positions")
+            [[(h, labelledKey "shared" k) | k <- keys] | h <- [Not, Hat]]
+            [[(h,k) | (h,k,_) <- col] | col <- rows]
+        check (name ++ " stores the NaN payloads outside the sampled rows")
+            [map ((,) (4 :: Int)) ps | ps <- payloads]
+            [[(i,castDoubleToWord64 v) | (i,(_,_,v)) <- zip [0..] col, isNaN v] | col <- rows]
+        check (name ++ " replays both streams") (Core.ReplayedStreams False, 20) (route, used)
+        check (name ++ " preserves term bits, order and bytes")
+            (reference, reference) (nanReadout result, nanReadout (EA.bar input))
+
+type StreamKey = (Text.Text, Text.Text)
+type StreamLedger = Alg Double (HatBase StreamKey)
+type StreamColumn = (Hat, [(StreamKey, Double)])
+
+-- Net the input lists on each side before rounding. The map supplies the
+-- native wire framing and traversal order, including for a single survivor.
+streamReference :: [StreamColumn] -> StreamLedger
+streamReference columns
+    | HashMap.null balances = I.Zero
+    | otherwise = Core.linerFromMap balances
+  where
+    sides = Map.fromListWith (flip (++))
+        [((key, side), [value]) | (side, rows) <- columns, (key, value) <- rows]
+    sideTotal side key = List.foldl' (flip EA.addAccum) EA.emptyAccum
+                         (Map.findWithDefault [] (key, side) sides)
+    balance key = case EA.signAccum net of
+        Just GT -> [(key, Core.NotOne (EA.roundAccum net))]
+        Just LT -> [(key, Core.HatOne (EA.roundAccum (EA.negateAccum net)))]
+        _ -> []
+      where net = EA.mergeAccum (sideTotal Not key) (EA.negateAccum (sideTotal Hat key))
+    balances = HashMap.fromList (concatMap balance (List.nub (map fst (Map.keys sides))))
+
+checkBarRoutes :: IO ()
+checkBarRoutes = do
+    forM_ [(15, Core.OrdinaryBar), (16, cancelled)] $ \(n, route) ->
+        run ("candidate boundary " ++ show n) route n 0
+            [(Not, take n single), (Hat, take n single)]
+    check "each repeated key occupies two rows on each side"
+        (replicate 64 (2 :: Int)) (Map.elems (Map.fromListWith (+) [(k,1) | (k,_) <- repeated]))
+    run "repeated keys on matching rows" cancelled 64 0 [(Hat, repeated), (Not, repeated)]
+    check "late permutation has the same multiset but different rows"
+        (True, False) (sort repeated == sort permuted, repeated == permuted)
+    run "same multiset with a late permutation" (Core.ReplayedStreams False) 64 0
+        [(Hat, repeated), (Not, permuted)]
+    check "zero-row fixture contains exactly one zero per side" 1
+        (length (filter ((== 0) . snd) withZero))
+    run "stored zero on opposite sides" cancelled 64 0 [(Not, withZero), (Hat, withZero)]
+    check "two finite amounts overflow ordinary Double addition" (True, True)
+        (all (not . isInfinite . snd) huge, isInfinite (1e308 + 1e308 :: Double))
+    run "overflowing side totals in row order" cancelled 64 0 [(Not, huge), (Hat, huge)]
+    run "overflowing side totals in reverse order" Core.OrdinaryBar 64 0
+        [(Not, huge), (Hat, reverse huge)]
+    forM_ [63,64] $ \n -> do
+        let retained = take n outside
+        run ("survivor boundary " ++ show n) (Core.CancelledStreams True) (64+n) n
+            [(Not, repeated), (Hat, repeated), (Not, retained)]
+        let orderedKeys = HashMap.keys (HashMap.fromList retained)
+        forM_ [("alternating", take n (cycle [Hat, Not])),
+               ("consecutive", replicate 32 Not ++ replicate (n-32) Hat)] $ \(order, sides) -> do
+            let name = "mixed survivors " ++ order ++ " " ++ show n
+                rows = zip3 sides orderedKeys [1..]
+                balances h = [(k,v) | (side,k,v) <- rows, side == h]
+                columns = [(Not, repeated), (Hat, repeated), (Hat, balances Hat), (Not, balances Not)]
+            check (name ++ " reference traversal")
+                [(v,h :< k) | (h,k,v) <- rows] (foldPostings (streamReference columns))
+            run name (Core.CancelledStreams True) (64+n) n columns
+    run "late mismatch after growing the remaining table" (Core.ReplayedStreams True) 128 65
+        [(Not, repeated), (Hat, changed), (Not, outside)]
+    -- The table starts with 32 slots, then grows to 65 and 131. Two full
+    -- passes in separate positions update the same keys across those grows.
+    check "distinct upper hash bits share a home slot after growth" True $
+        or [x /= y && hash x `mod` 131 == hash y `mod` 131 &&
+            hash x `shiftR` 8 /= hash y `shiftR` 8 | (x,_) <- outside, (y,_) <- outside]
+    run "spread hashes updated across table growth" (Core.CancelledStreams True) 128 64
+        [(Not, repeated), (Hat, repeated), (Hat, outside), (Not, [(k,7) | (k,_) <- outside]),
+         (Not, take 2 outside), (Not, take 2 outside)]
+  where
+    cancelled = Core.CancelledStreams False
+    keys prefix = [(text (i `mod` 16), text ((3*i + 1 + i `div` 16) `mod` 16))
+                  | i <- [0..63 :: Int]]
+      where text i = Text.pack (prefix ++ show i)
+    single = [(k,3) | k <- keys "pair"]
+    outside = [(k,2) | k <- keys "other"]
+    repeated = concatMap (replicate 2) single
+    permuted = take 2 repeated ++ reverse (take 4 (drop 2 repeated)) ++ drop 6 repeated
+    withZero = zipWith (\i (k,v) -> (k, if i == (4 :: Int) then 0 else v)) [0..] repeated
+    changed = zipWith (\i (k,v) -> (k, if i == (4 :: Int) then 2 else v)) [0..] repeated
+    huge = [(k,1e308) | (k,_) <- repeated]
+
+    build (side, rows) = EA.sigma rows $ \(key,v) ->
+        let basis = side :< key
+        in if v == 0 then Core.Small C.Leaf (Vector.singleton (C.Term v basis)) else v .@ basis
+    run name route distinct survivors columns = do
+        let input = List.foldl' (.+) I.Zero (map build columns)
+            batches = Core.columnarBatches input
+            stored = [reverse (C.foldBatch (\xs h k v -> (h,k,v):xs) [] b) | b <- batches]
+            source = [[(h,k,v) | (k,v) <- rows] | (h,rows) <- columns]
+            reference = streamReference columns
+            readout x = (listPostings x, Binary.encode x, castDoubleToWord64 (EA.norm x))
+            ((decision, tableKeys), result) = Core.barWithRoute input
+            expectedKeys = case route of
+                Core.CancelledStreams _ -> length (List.nub [k | (_, rows) <- drop 2 columns, (k,_) <- rows])
+                _ -> distinct
+        check (name ++ " positions and row counts")
+            (map (pure . length . snd) columns)
+            [[n | (n,_,_) <- C.residualPositionShapes b] | b <- batches]
+        check (name ++ " column sides, keys and values") source stored
+        check (name ++ " distinct input bases") distinct
+            (length (List.nub [k | col <- stored, (_,k,_) <- col]))
+        check (name ++ " reference survivor count") survivors (length (listPostings reference))
+        check (name ++ " keys in residual table") expectedKeys tableKeys
+        check (name ++ " route") route decision
+        check (name ++ " residual storage") (if survivors >= 64 then survivors else 0, survivors)
+            (columnarCounts result)
+        when (survivors == 63) $
+            check (name ++ " retains the residual map") True $
+                case result of
+                    Core.Liner {} -> True
+                    _ -> False
+        when (survivors >= 64) $
+            check (name ++ " packed row traversal") [foldPostings reference]
+                [reverse (C.foldBatch (\xs h k v -> (v,h :< k) : xs) [] batch)
+                | batch <- Core.columnarBatches result]
+        check (name ++ " observed result") (readout reference) (readout result)
+        check (name ++ " public bar result") (readout reference) (readout (EA.bar input))
+
 checkClosingAndBar :: IO ()
 checkClosingAndBar = do
     check "closing model stores two rows with a constant title and varying owner"
@@ -2370,3 +2597,5 @@ runTests = do
     checkPackedStreamingRounding
     checkPackedDenseExactResiduals
     checkPackedSparseResiduals
+    checkOppositeStreams
+    checkBarRoutes

@@ -15,11 +15,14 @@ module ExchangeAlgebra.Algebra.Core.Columnar
     , maxRowWidth
     , Rows(..)
     , buildBatch
+    , buildResidualBatch
     , foldBatch
     , foldBatchEntries
     , foldPreparedGroups
     , GroupMode(..)
     , foldBarBatch
+    , barSteps
+    , withoutOppositeStreams
     , largestPosition
     , supplementaryQuery
     , hasSupplementaryCoordinates
@@ -505,15 +508,33 @@ foldPreparedGroupsST mode patterns prepare add zero emit start (Batch _ _ tables
 {-# INLINE foldBarBatch #-}
 foldBarBatch :: HatVal v => (v -> Accum v -> Accum v) -> Accum v -> (Hat -> bp -> Accum v -> ST t ())
              -> (Hat -> bp -> v -> ST t ()) -> Batch v bp -> ST t ()
-foldBarBatch add zero group single (Batch _ _ tables) = V.mapM_ table tables
+foldBarBatch add zero group single = mapM_ snd . barSteps add zero group single
+
+-- The row readers belong to a shaped position with sparse varying fields.
+data BarStream bp = BarStream !Hat !Int !(ReadAt bp) !(ReadAt Double)
+
+-- | Keep each position's exact reduction together with its optional row readers.
+{-# INLINE barSteps #-}
+barSteps :: HatVal v => (v -> Accum v -> Accum v) -> Accum v
+         -> (Hat -> bp -> Accum v -> ST t ()) -> (Hat -> bp -> v -> ST t ())
+         -> Batch v bp -> [(Maybe (BarStream bp), ST t ())]
+barSteps add zero group single (Batch _ _ tables) = concatMap table (V.toList tables)
   where
-    table Unused = pure ()
-    table (Shaped _ n ps) = V.mapM_ (position n) ps
-    table (Generic _ _ hatBit hats basis (Columns axes _) at) = do
-        let side h = collect h (U.length hats) basis axes at (hasSide hats hatBit h)
-        side Hat
-        side Not
-    position n (Position h basis (Columns axes _) at) = collect h n basis axes at (const True)
+    table Unused = []
+    table (Shaped _ n ps) = map (position n) (V.toList ps)
+    table (Generic _ _ hatBit hats basis (Columns axes _) at) =
+        [(Nothing, side Hat >> side Not)]
+      where
+        side h = collect h (U.length hats) basis axes at (hasSide hats hatBit h)
+    position n (Position h basis (Columns axes _) at) =
+        (candidate, collect h n basis axes at (const True))
+      where
+        candidate = case valueStorage of
+            AsDouble to _
+                | n >= 16
+                , cs@(_ : _ : _) <- independentCodes (axisDigits axes)
+                , Nothing <- denseProduct n cs -> Just (BarStream h n basis (to . at))
+            _ -> Nothing
     collect side n basis axes at keep = case filter nonconstant (axisDigits axes) of
         [] -> fixed 0
         [Codes width ds] | toInteger width <= max 1024 (4 * toInteger n) ->
@@ -644,6 +665,40 @@ foldBarBatch add zero group single (Batch _ _ tables) = V.mapM_ table tables
                         flush (slot+1)
             gather 0
             flush 0
+
+-- | Select at most one pair, in linear time in the number of positions.
+-- Omitting it is valid only if every row has the same finite amount on
+-- opposite sides of an equal base, and that base occurs in no retained step.
+{-# INLINE withoutOppositeStreams #-}
+withoutOppositeStreams :: Eq bp => [(Maybe (BarStream bp), ST s ())]
+                       -> r -> (ST s () -> ((bp -> ST s Bool) -> ST s Bool) -> r) -> r
+withoutOppositeStreams steps ordinary selected = maybe ordinary match (foldl' largest Nothing candidates)
+  where
+    candidates = [(i, stream) | (i, (Just stream, _)) <- zip [0 :: Int ..] steps]
+    largest old@(Just (_, BarStream _ m _ _)) (_, BarStream _ n _ _) | m >= n = old
+    largest _ new = Just new
+    match (left, BarStream side n base amount) = maybe ordinary run (find matches candidates)
+      where
+        matches (_, BarStream h m key at) =
+            side /= h && n == m && all (same key at) [0, n `quot` 2, n - 1]
+        same key at i = base i == key i && amount i == at i
+        run (right, BarStream _ _ other values) = selected (remaining 0 steps) verify
+          where
+            remaining !_ [] = pure ()
+            remaining !i ((_,action):rest)
+                | i == left || i == right = remaining (i+1) rest
+                | otherwise = action >> remaining (i+1) rest
+            {-# INLINE verify #-}
+            verify absent = go 0
+              where
+                go i | i == n = pure True
+                     | otherwise =
+                        let k = base i
+                            x = amount i
+                        in if k /= other i || x /= values i || isInfinite x then pure False
+                           else do
+                               missing <- absent k
+                               if missing then go (i + 1) else pure False
 
 -- | Fold both sides of one complete key with the batch's existing row index.
 -- Each candidate still has to match the whole key when other columns vary.
@@ -1656,6 +1711,59 @@ genericWriter pools = do
                 pure (Generic os ends True bits (readColumn bp)
                     (columnsOf [wholeAxis bp]) amount)
     pure (Writer put end)
+
+-- | Pack surviving singleton terms in map traversal order. Each side has
+-- one position, so the basis fields and amounts can be read by column.
+-- Invariant: rows is nonempty and contains only finite Hat or Not terms.
+buildResidualBatch :: forall v bp. (HatVal v, HasElementKeys bp)
+                   => V.Vector (Hat, bp, v) -> Batch v bp
+buildResidualBatch rows = runST $ do
+    pools <- newSTRef []
+    let (firstSide, firstBase, _) = V.head rows
+        layout = basisLayout firstBase
+        sameSide (side, _, _) = side == firstSide
+        table side terms = do
+            previous <- newSTRef []
+            let bases = V.map (\(_, bp, _) -> bp) terms
+                values = V.map (\(_, _, v) -> v) terms
+                first = V.head values
+                amount | V.all (sameAmount first) values = const first
+                       | otherwise = valueReader values
+            finish <- fields pools previous bases layout
+            pure $ do
+                (reader, axes) <- finish
+                let pos = Position side (rowReader reader) (columnsOf axes) amount
+                pure (Shaped (Just Leaf) (V.length terms) (V.singleton pos))
+        n = V.length rows
+    if V.all sameSide rows then do
+        one <- table firstSide rows >>= id
+        pure (Batch n (Uniform n) (V.singleton one))
+    else do
+        let (first, second) = V.partition sameSide rows
+            (otherSide, _, _) = V.head second
+            next (i, j) | sameSide (rows V.! (i + j)) = ((0, i), (i + 1, j))
+                        | otherwise                   = ((1, j), (i, j + 1))
+            slots = U.unfoldrExactN n next (0, 0)
+        left <- table firstSide first
+        right <- table otherSide second
+        tables <- V.fromList <$> sequence [left, right]
+        pure (Batch n (Mixed slots) tables)
+  where
+    fields :: STRef s [Pool s] -> STRef s [Previous s] -> V.Vector bp -> Layout bp r
+           -> ST s (ST s (RowReader r, [Axis bp]))
+    fields pools previous bases Opaque = do
+        finish <- elementColumn pools previous bases
+        pure $ do
+            col <- finish
+            pure (Plain (readColumn col), [wholeAxis col])
+    fields _ _ _ (Constant result) = pure (pure (Plain (const result), []))
+    fields pools previous bases (fn :$ field) = do
+        left <- fields pools previous bases fn
+        right <- elementColumn pools previous (V.map field bases)
+        pure $ do
+            (reader, axes) <- left
+            col <- right
+            pure (Apply reader (readColumn col), Axis field col : axes)
 
 -- | Encode the width and sides of a short row without allocating a side vector.
 shapeCode :: Row v bp -> Int

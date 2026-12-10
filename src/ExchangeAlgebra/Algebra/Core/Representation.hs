@@ -108,6 +108,10 @@ module ExchangeAlgebra.Algebra.Core.Representation
     , foldEntriesToMap
     , decBy
     , postFromNetBy
+
+    -- * Test support
+    , BarRoute(..)
+    , barWithRoute
     ) where
 
 import ExchangeAlgebra.Algebra.Base.Representation
@@ -116,9 +120,9 @@ import ExchangeAlgebra.Algebra.Value (MoneyDouble, MoneyDecimal)
 import ExchangeAlgebra.Algebra.Value.Class
 
 import qualified ExchangeAlgebra.Algebra.Core.Columnar as C
-import Control.Monad (when)
+import Control.Monad (unless, when)
 import Control.Monad.ST (ST, runST)
-import Data.Bits ((.&.), shiftL, unsafeShiftR)
+import Data.Bits ((.&.), (.|.), complement, countLeadingZeros, shiftL, unsafeShiftR)
 import Data.Coerce (coerce)
 import Data.Type.Coercion (Coercion(..))
 import qualified Data.Vector as BV
@@ -1435,14 +1439,29 @@ groupsWith mode patterns prepare add initial emit start algebra = case algebra o
 -- input retains its term order and zeroes.
 {-# INLINABLE barColumns #-}
 barColumns :: (HatVal v, HatBaseClass b) => Alg v b -> Alg v b
-barColumns algebra
-    | Map.null reduced = Zero
-    | otherwise = packResiduals reduced
+barColumns algebra = barColumnsWith (\_ _ result -> result) algebra
+
+-- | The flag records whether the remaining groups grew the table before verification.
+data BarRoute = OrdinaryBar | CancelledStreams Bool | ReplayedStreams Bool
+    deriving (Eq, Show)
+
+-- | Report the route and the final number of keys in the residual table.
+barWithRoute :: (HatVal v, HatBaseClass b) => Alg v b -> ((BarRoute, Int), Alg v b)
+barWithRoute a@(Blocks _) = barColumnsWith observe a
+  where observe route used result = ((route, used), result)
+barWithRoute a = ((OrdinaryBar, 0), bar a)
+
+{-# INLINE barColumnsWith #-}
+barColumnsWith :: (HatVal v, HatBaseClass b)
+               => (BarRoute -> Int -> Alg v b -> r) -> Alg v b -> r
+barColumnsWith report algebra = case algebra of
+    Blocks parts -> foldBarGroups keep [] finish parts
+    _ -> finish OrdinaryBar 0 $ foldResiduals keep [] $
+        foldColumnGroups Nothing (\_ _ -> True) (flip addAccum) emptyAccum residualGroup [] algebra
   where
-    reduced = Map.fromList $ case algebra of
-        Blocks parts -> foldBarGroups keep [] parts
-        _ -> foldResiduals keep [] $
-            foldColumnGroups Nothing (\_ _ -> True) (flip addAccum) emptyAccum residualGroup [] algebra
+    finish ~route ~used pairs = report route used $
+        if Map.null reduced then Zero else packResiduals reduced
+      where reduced = Map.fromList pairs
     keep pairs bp amount = maybe pairs (\p -> (bp,p) : pairs) (settle bp amount)
     settle bp amount = case signAccum amount of
         Just EQ -> Nothing
@@ -1470,22 +1489,15 @@ barColumns algebra
 packResiduals :: forall v b. (HatVal v, HatBaseClass b)
               => Map.HashMap (BasePart b) (Pair v) -> Alg v b
 packResiduals pairs
-    | Map.size pairs >= 64
-    , not (hasHashCollision pairs)
-    , C.Row origin first rest <- Map.foldrWithKey row (C.End True) pairs
-    , (batch, True) <- C.buildBatch origin first rest = Blocks (Packed batch)
+    | count >= 64, not (hasHashCollision pairs), V.length terms == count =
+        Blocks (Packed (C.buildResidualBatch terms))
     | otherwise = linerFromMap pairs
   where
-    row :: BasePart b -> Pair v -> C.Rows v (BasePart b) Bool -> C.Rows v (BasePart b) Bool
-    row bp pair ~rest = case pair of
-        HatOne v -> single Hat v
-        NotOne v -> single Not v
-        PairSeq{} -> C.End False
-      where
-        single :: Hat -> v -> C.Rows v (BasePart b) Bool
-        single side v
-            | isErrorValue v = C.End False
-            | otherwise = C.Row (Just C.Leaf) (V.singleton (side, bp, v)) rest
+    count = Map.size pairs
+    ~terms = V.fromListN count (Map.foldrWithKey row [] pairs)
+    row bp (HatOne v) ~rest | not (isErrorValue v) = (Hat, bp, v) : rest
+    row bp (NotOne v) ~rest | not (isErrorValue v) = (Not, bp, v) : rest
+    row _ _ _ = []
 
 -- Each hash slot names a dense row. A completed key page is immutable;
 -- only the current page receives new keys. Amounts keep the same row id.
@@ -1494,7 +1506,14 @@ data BarAmounts s v where
     BoxedAmounts :: !(MV.MVector s (Accum v)) -> BarAmounts s v
     FloatingAmounts :: !(Coercion (Accum v) F.FloatingState) -> !(F.FloatingSlots s) -> BarAmounts s v
 data BarPage s k v = BarPage !(BarKeys s k) !(BarAmounts s v)
-data BarTable s k v = BarTable !(UM.MVector s Int) !(MV.MVector s (BarPage s k v))
+
+-- The low bits of an occupied slot hold the row number. The remaining bits
+-- cache the hash so an unrelated probe need not load a key from another page.
+data BarTable s k v = BarTable !Int !(UM.MVector s Int) !(MV.MVector s (BarPage s k v))
+
+-- | Cover every possible row number, leaving -1 free for an empty slot.
+barOrdinalMask :: Int -> Int
+barOrdinalMask capacity = maxBound `unsafeShiftR` (countLeadingZeros capacity - 1)
 
 {-# INLINE barKeyAt #-}
 barKeyAt :: BarKeys s k -> Int -> ST s k
@@ -1516,8 +1535,8 @@ writeBarAmount (FloatingAmounts Coercion slots) _ i amount = F.writeFloatingSlot
 -- drops zero residuals, so an exact zero may also be skipped in storage.
 {-# INLINE foldBarGroups #-}
 foldBarGroups :: (HatBaseClass b, HatVal v)
-              => (a -> BasePart b -> Accum v -> a) -> a -> Part v b -> a
-foldBarGroups emit start parts = runST $ do
+              => (a -> BasePart b -> Accum v -> a) -> a -> (BarRoute -> Int -> a -> r) -> Part v b -> r
+foldBarGroups emit start report parts = runST $ do
     let known = foldParts const const (\n (IndexedPairs pairs _) -> max n (Map.size pairs)) 0 parts
         largest = foldParts (\n batch -> max n (C.largestPosition batch)) const const 0 parts
         seed = max 32 (known + known `quot` 2 + 1)
@@ -1534,7 +1553,8 @@ foldBarGroups emit start parts = runST $ do
         pageNumber i = i `unsafeShiftR` pageBits
         pageOffset i = i .&. (pageSize - 1)
         pageCount n = 1 + pageNumber (n - 1)
-    initial <- BarTable <$> UM.replicate initialCapacity (-1) <*> MV.new (pageCount initialCapacity)
+    initial <- BarTable (barOrdinalMask initialCapacity) <$> UM.replicate initialCapacity (-1)
+        <*> MV.new (pageCount initialCapacity)
     tableRef <- newSTRef initial
     usedSlots <- UM.replicate 1 (0 :: Int)
     let {-# INLINE pageAt #-}
@@ -1560,17 +1580,20 @@ foldBarGroups emit start parts = runST $ do
             writeBarAmount amounts True offset amount
         grow slots pages used = do
             let capacity = 2 * UM.length slots + 1
+                mask = barOrdinalMask capacity
             bigger <- UM.replicate capacity (-1)
             let rehash i
                     | i == used = pure ()
                     | otherwise = do
                         BarPage keys _ <- pageAt pages i
                         key <- barKeyAt keys (pageOffset i)
-                        let seek j = do
+                        let hashed = hash key
+                            seek j = do
                                 entry <- UM.read bigger j
-                                if entry < 0 then UM.write bigger j i
+                                if entry == -1
+                                    then UM.write bigger j ((hashed .&. complement mask) .|. i)
                                     else seek (if j + 1 == capacity then 0 else j + 1)
-                        seek (hash key `mod` capacity)
+                        seek (hashed `mod` capacity)
                         rehash (i+1)
             rehash 0
             let extra = pageCount capacity - MV.length pages
@@ -1579,29 +1602,41 @@ foldBarGroups emit start parts = runST $ do
                 let active = pageCount used
                 MV.copy (MV.take active target) (MV.take active pages)
                 pure target
-            writeSTRef tableRef $! BarTable bigger directory
+            writeSTRef tableRef $! BarTable mask bigger directory
+        {-# INLINE probe #-}
+        probe :: (Hashable k, Eq k) => BarTable s k n -> k -> (Int -> Int -> ST s r)
+              -> (BarAmounts s n -> Int -> ST s r) -> ST s r
+        probe (BarTable mask slots pages) key vacant found = seek (hashed `mod` capacity)
+          where
+            capacity = UM.length slots
+            hashed = hash key
+            tag = hashed .&. complement mask
+            advance j = if j + 1 == capacity then 0 else j + 1
+            seek j = do
+                entry <- UM.read slots j
+                if entry == -1 then vacant j tag
+                else if entry .&. complement mask /= tag then seek (advance j)
+                else do
+                    let ordinal = entry .&. mask
+                        offset = pageOffset ordinal
+                    BarPage keys amounts <- MV.read pages (pageNumber ordinal)
+                    prior <- barKeyAt keys offset
+                    if prior == key then found amounts offset else seek (advance j)
         {-# INLINE change #-}
         change key ~initialAmount update = do
-            BarTable slots pages <- readSTRef tableRef
-            let capacity = UM.length slots
-                seek j = do
-                    ordinal <- UM.read slots j
-                    if ordinal < 0 then do
-                        used <- UM.read usedSlots 0
-                        append pages used key initialAmount
-                        UM.write slots j used
-                        let next = used + 1
-                        UM.write usedSlots 0 next
-                        when (next >= capacity - capacity `quot` 4) (grow slots pages next)
-                    else do
-                        BarPage keys amounts <- pageAt pages ordinal
-                        let offset = pageOffset ordinal
-                        prior <- barKeyAt keys offset
-                        if prior == key then do
-                            total <- barAmountAt amounts offset
-                            writeBarAmount amounts False offset (update total)
-                        else seek (if j + 1 == capacity then 0 else j + 1)
-            seek (hash key `mod` capacity)
+            table@(BarTable _ slots pages) <- readSTRef tableRef
+            let vacant slot tag = do
+                    used <- UM.read usedSlots 0
+                    append pages used key initialAmount
+                    UM.write slots slot (tag .|. used)
+                    let next = used + 1
+                        capacity = UM.length slots
+                    UM.write usedSlots 0 next
+                    when (next >= capacity - capacity `quot` 4) (grow slots pages next)
+                found amounts offset = do
+                    total <- barAmountAt amounts offset
+                    writeBarAmount amounts False offset (update total)
+            probe table key vacant found
         {-# INLINE insert #-}
         insert k s = change k s (\old -> mergeAccum old s)
         -- AsDouble is the private storage witness of Double and MoneyDouble.
@@ -1613,13 +1648,13 @@ foldBarGroups emit start parts = runST $ do
                 let signed = if h == Hat then from (negate (to v)) else v
                 in change k (addAccum signed emptyAccum) (addAccum signed)
         group h k s = insert k (if h == Hat then negateAccum s else s)
-        visit (Packed batch) = C.foldBarBatch addAccum emptyAccum group row batch
-        visit (Short _ xs) = V.mapM_ (\(C.Term v b) -> group (hat b) (base b) (addAccum v emptyAccum)) xs
-        -- Read the most recent operand first so its representative can be
-        -- appended once. Nonfinite postings are recovered in original order.
-        visit (Joined left right) = visit right >> visit left
-        visit (Loose pairs) = loose pairs
-        visit (Updated parent before after _) = loose after >> visit parent >> loose before
+        -- Prepending operands gives the newest representative priority.
+        -- Keep the positions within each operand in their original order.
+        steps = foldParts packed short mapped [] parts
+        packed rest batch = C.barSteps addAccum emptyAccum group row batch ++ rest
+        short rest xs = (Nothing, V.mapM_ writeTerm xs) : rest
+        writeTerm (C.Term v b) = group (hat b) (base b) (addAccum v emptyAccum)
+        mapped rest pairs = (Nothing, loose pairs) : rest
         loose (IndexedPairs pairs _) = Map.foldrWithKey write (pure ()) pairs
           where
             write k p ~rest | pairNull p = rest
@@ -1627,28 +1662,43 @@ foldBarGroups emit start parts = runST $ do
             residual (HatOne v) = negateAccum (addAccum v emptyAccum)
             residual (NotOne v) = addAccum v emptyAccum
             residual p = netPairState p
-    visit parts
-    BarTable slots pages <- readSTRef tableRef
-    used <- UM.read usedSlots 0
-    let flushPage page remaining !z
-            | remaining == 0 = pure z
-            | otherwise = do
-                BarPage keys amounts <- MV.read pages page
-                let count = min pageSize remaining
-                    flushSlot offset !acc
-                        | offset == count = flushPage (page+1) (remaining-count) acc
-                        | otherwise = do
-                            skip <- case amounts of
-                                BoxedAmounts _ -> pure False
-                                FloatingAmounts _ slots -> F.isZeroFloatingSlot slots offset
-                            if skip
-                                then flushSlot (offset+1) acc
-                                else do
-                                    key <- barKeyAt keys offset
-                                    total <- barAmountAt amounts offset
-                                    flushSlot (offset+1) (emit acc key total)
-                flushSlot 0 z
-    flushPage 0 used start
+        complete = mapM_ snd steps
+    let flush ~route = do
+            BarTable _ _ pages <- readSTRef tableRef
+            used <- UM.read usedSlots 0
+            let flushPage page remaining !z
+                    | remaining == 0 = pure z
+                    | otherwise = do
+                        BarPage keys amounts <- MV.read pages page
+                        let count = min pageSize remaining
+                            flushSlot offset !acc
+                                | offset == count = flushPage (page+1) (remaining-count) acc
+                                | otherwise = do
+                                    skip <- case amounts of
+                                        BoxedAmounts _ -> pure False
+                                        FloatingAmounts _ slots -> F.isZeroFloatingSlot slots offset
+                                    if skip
+                                        then flushSlot (offset+1) acc
+                                        else do
+                                            key <- barKeyAt keys offset
+                                            total <- barAmountAt amounts offset
+                                            flushSlot (offset+1) (emit acc key total)
+                        flushSlot 0 z
+            pairs <- flushPage 0 used start
+            pure (report route used pairs)
+    C.withoutOppositeStreams steps (complete >> flush OrdinaryBar) $ \remaining verify -> do
+        remaining
+        table@(BarTable _ slots _) <- readSTRef tableRef
+        let absent key = probe table key (\_ _ -> pure True) (\_ _ -> pure False)
+        disjoint <- verify absent
+        -- A later overlap, unequal row or nonfinite value invalidates the
+        -- whole shortcut. Replay in operand order to retain representatives.
+        unless disjoint $ do
+            UM.set slots (-1)
+            UM.write usedSlots 0 0
+            complete
+        let ~grew = UM.length slots > initialCapacity
+        flush (if disjoint then CancelledStreams grew else ReplayedStreams grew)
 
 -- | Visit full-base pairs without rebuilding every posting's base.
 -- The fold visits keys with the same hash in 'Ord' order.
