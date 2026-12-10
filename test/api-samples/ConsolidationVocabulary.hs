@@ -43,8 +43,6 @@ instance BaseClass GroupTitle
 
 instance ExBaseClass (HatBase GroupTitle) where
     type TitleOf (HatBase GroupTitle) = GroupTitle
-    getAccountTitle (_ :< title) = title
-    setAccountTitle (direction :< _) title = direction :< title
 
 -- Reuse the metadata of accounts with the same economic role.
 standardTitle :: GroupTitle -> AccountTitles

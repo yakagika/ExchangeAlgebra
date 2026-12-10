@@ -80,8 +80,6 @@ instance BaseClass ShopTitle
 
 instance ExBaseClass (HatBase ShopTitle) where
     type TitleOf (HatBase ShopTitle) = ShopTitle
-    getAccountTitle (_ :< title) = title
-    setAccountTitle (direction :< _) title = direction :< title
 
 instance AccountVocabulary ShopTitle where
     vocabSpec (Std title) = accountSpec title
@@ -110,8 +108,6 @@ instance BaseClass MisclosedTitle
 
 instance ExBaseClass (HatBase MisclosedTitle) where
     type TitleOf (HatBase MisclosedTitle) = MisclosedTitle
-    getAccountTitle (_ :< title) = title
-    setAccountTitle (direction :< _) title = direction :< title
 
 instance AccountVocabulary MisclosedTitle where
     vocabSpec (Misclosed title) = accountSpec title

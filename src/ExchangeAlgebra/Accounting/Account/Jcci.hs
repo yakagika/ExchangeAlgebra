@@ -300,8 +300,6 @@ instance AccountVocabulary JcciTitles where
 
 instance ExBaseClass (HatBase JcciTitles) where
     type TitleOf (HatBase JcciTitles) = JcciTitles
-    getAccountTitle (_ :< title) = title
-    setAccountTitle (side :< _) title = side :< title
 
 -- | Embed a JCCI title in the full chart, mapping 'AnyJcci' to the full chart's wildcard.
 --

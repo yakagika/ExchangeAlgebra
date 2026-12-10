@@ -41,9 +41,7 @@ type TestBase = HatBase (AccountTitles, CountUnit)
 
 -- The library's two-axis account instance uses the opposite coordinate order.
 -- This test-only instance also keeps the historical miss fixture unchanged.
-instance ExBaseClass TestBase where
-    getAccountTitle (_ :< (title, _)) = title
-    setAccountTitle (postingHat :< (_, unit)) title = postingHat :< (title, unit)
+instance ExBaseClass TestBase
 
 -- | Integer posting quantities bounded away from zero for the independent oracle.
 type TestQuantity = Integer
@@ -561,10 +559,7 @@ instance Element Owner where
 -- | The model-kit account, good, owner and unit axes.
 type ModelBase = HatBase (AccountTitles, Good, Owner, CountUnit)
 
-instance ExBaseClass ModelBase where
-    getAccountTitle (_ :< (title, _, _, _)) = title
-    setAccountTitle (postingHat :< (_, good, owner, unit)) title =
-        postingHat :< (title, good, owner, unit)
+instance ExBaseClass ModelBase
 
 -- | Events keep the original sales and later settlement separately readable.
 data EventTag

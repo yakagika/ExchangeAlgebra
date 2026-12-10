@@ -84,14 +84,10 @@ instance AccountVocabulary ReverseTitle where
 
 instance ExBaseClass (HatBase ReverseTitle) where
     type TitleOf (HatBase ReverseTitle) = ReverseTitle
-    getAccountTitle (_ :< title) = title
-    setAccountTitle (side :< _) title = side :< title
 
 -- | Two unit coordinates let one transfer row select multiple ordered bases.
 instance ExBaseClass (HatBase (ReverseTitle, CountUnit)) where
     type TitleOf (HatBase (ReverseTitle, CountUnit)) = ReverseTitle
-    getAccountTitle (_ :< (title, _)) = title
-    setAccountTitle (side :< (_, unit)) title = side :< (title, unit)
 
 -- | A complete vocabulary that intentionally omits all three audit tables.
 newtype DefaultTitle = DefaultTitle AccountTitles
@@ -109,8 +105,6 @@ instance AccountVocabulary DefaultTitle where
 
 instance ExBaseClass (HatBase DefaultTitle) where
     type TitleOf (HatBase DefaultTitle) = DefaultTitle
-    getAccountTitle (_ :< title) = title
-    setAccountTitle (side :< _) title = side :< title
 
 -- | A dedicated residual account with a specification but no semantics.
 newtype ExtraTitle = ExtraTitle AccountTitles
@@ -128,8 +122,6 @@ instance AccountVocabulary ExtraTitle where
 
 instance ExBaseClass (HatBase ExtraTitle) where
     type TitleOf (HatBase ExtraTitle) = ExtraTitle
-    getAccountTitle (_ :< title) = title
-    setAccountTitle (side :< _) title = side :< title
 
 -- | Concrete titles only; wildcard fixtures are constructed separately.
 concreteTitles :: [AccountTitles]

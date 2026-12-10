@@ -67,6 +67,10 @@ reject AlgConstructor 'non-bidirectional pattern synonym|not bidirectional'
 reject AlgRecordUpdate 'non-bidirectional pattern synonym|not a record selector|not a record field'
 reject AlgHiddenConstructor 'does not export any children|does not export.*(Single|Liner)'
 
+reject ExBaseMissingTitle 'No field of type'
+reject ExBaseMultipleTitles 'Multiple fields of type'
+reject ExBaseWithoutGeneric 'No instance for .*Generic'
+
 reject JcciMacroTitle 'not in scope:.*GovernmentService'
 # GHC reports the type-only name as an illegal term-level use when it is in scope.
 reject JcciHiddenConstructor 'not in scope:.*JcciTitles|Illegal term-level use of the type constructor.*JcciTitles'

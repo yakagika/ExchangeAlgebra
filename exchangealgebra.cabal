@@ -114,6 +114,9 @@ extra-source-files:
     test/compile-fail/AlgRecordUpdate.hs
     test/compile-fail/Coerce.hs
     test/compile-fail/Constructor.hs
+    test/compile-fail/ExBaseMissingTitle.hs
+    test/compile-fail/ExBaseMultipleTitles.hs
+    test/compile-fail/ExBaseWithoutGeneric.hs
     test/compile-fail/HiddenModule.hs
     test/compile-fail/JcciHiddenConstructor.hs
     test/compile-fail/JcciMacroTitle.hs
@@ -415,6 +418,7 @@ test-suite ExchangeAlgebra-test
       Accounting.VocabularyLawSpec
       Accounting.ClosingTargetSpec
       Accounting.ClosingOracleSpec
+      Accounting.ExBaseDefaultSpec
       Accounting.JcciSpec
       Accounting.RegistrySpec
       Accounting.ProcedureLawSpec

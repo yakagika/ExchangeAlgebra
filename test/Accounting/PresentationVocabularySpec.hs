@@ -47,8 +47,6 @@ instance AccountVocabulary DefaultTitle where
 
 instance ExBaseClass (HatBase DefaultTitle) where
     type TitleOf (HatBase DefaultTitle) = DefaultTitle
-    getAccountTitle (_ :< title) = title
-    setAccountTitle (side :< _) title = side :< title
 
 -- | Independent metadata policies share only their coordinate representation.
 class Typeable p => FixturePolicy p where
@@ -74,8 +72,6 @@ instance FixturePolicy p => AccountVocabulary (FixtureTitle p) where
 
 instance FixturePolicy p => ExBaseClass (HatBase (FixtureTitle p)) where
     type TitleOf (HatBase (FixtureTitle p)) = FixtureTitle p
-    getAccountTitle (_ :< title) = title
-    setAccountTitle (side :< _) title = side :< title
 
 -- | The first pair is deliberately later in title order than the second pair.
 data TwoPairs

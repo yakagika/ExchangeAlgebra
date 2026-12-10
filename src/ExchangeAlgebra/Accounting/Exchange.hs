@@ -1,3 +1,7 @@
+{-# LANGUAGE AllowAmbiguousTypes        #-}
+{-# LANGUAGE DataKinds                  #-}
+{-# LANGUAGE DefaultSignatures          #-}
+{-# LANGUAGE TypeApplications           #-}
 {-# LANGUAGE ConstraintKinds #-}
 {-# LANGUAGE UndecidableSuperClasses #-}
 {-# LANGUAGE ScopedTypeVariables        #-}
@@ -108,8 +112,94 @@ import ExchangeAlgebra.Algebra.Value.Class (HatVal(..), Tolerance(..), isErrorVa
 import qualified Data.Foldable as Foldable
 import ExchangeAlgebra.Algebra.Value (MoneyDouble, MoneyDecimal)
 import ExchangeAlgebra.Journal.Core.Representation (Journal, Note, map, toAlg)
+import Data.Kind (Type)
 import Data.Time (Day, TimeOfDay)
+import qualified GHC.Generics as G
+import GHC.TypeLits (ErrorMessage(..), TypeError)
 import Prelude hiding (map, filter)
+
+-- | Location of a direct field in the generic representation of a base.
+data FieldPath
+    = Missing
+    | Here
+    | GoLeft FieldPath
+    | GoRight FieldPath
+    | Multiple
+
+-- | Combine the results from the two sides of a product.
+type family Combine left right where
+    Combine 'Missing 'Missing = 'Missing
+    Combine 'Multiple right   = 'Multiple
+    Combine left 'Multiple    = 'Multiple
+    Combine 'Missing right    = 'GoRight right
+    Combine left 'Missing     = 'GoLeft left
+    Combine left right        = 'Multiple
+
+-- | Find direct fields of the requested type in a single-constructor base.
+type family FindField title (representation :: Type -> Type) :: FieldPath where
+    FindField title (G.K1 index title)   = 'Here
+    FindField title (G.K1 index other)   = 'Missing
+    FindField title (G.M1 index meta f)  = FindField title f
+    FindField title (left G.:*: right)   = Combine (FindField title left) (FindField title right)
+    FindField title representation      = 'Missing
+
+-- | Require one field and report the base and title types in compile errors.
+type family CheckField path key title where
+    CheckField 'Missing key title =
+        TypeError
+            ( 'Text "No field of type " ':<>: 'ShowType title
+              ':<>: 'Text " in key " ':<>: 'ShowType key
+            )
+    CheckField 'Multiple key title =
+        TypeError
+            ( 'Text "Multiple fields of type " ':<>: 'ShowType title
+              ':<>: 'Text " in key " ':<>: 'ShowType key
+            )
+    CheckField path key title = path
+
+-- | Follow the checked path, preserving the other fields on a write.
+class ReadField (path :: FieldPath) title (representation :: Type -> Type) where
+    readField :: representation parameter -> title
+    writeField :: title -> representation parameter -> representation parameter
+
+instance ReadField 'Here title (G.K1 index title) where
+    readField (G.K1 value) = value
+    writeField value ~_   = G.K1 value
+
+instance ReadField path title f => ReadField path title (G.M1 index meta f) where
+    readField (G.M1 value)         = readField @path value
+    writeField title ~(G.M1 value) = G.M1 (writeField @path title value)
+
+instance ReadField path title left => ReadField ('GoLeft path) title (left G.:*: right) where
+    readField (left G.:*: _)           = readField @path left
+    writeField title (left G.:*: right) = writeField @path title left G.:*: right
+
+instance ReadField path title right => ReadField ('GoRight path) title (left G.:*: right) where
+    readField (_ G.:*: right)           = readField @path right
+    writeField title (left G.:*: right) = left G.:*: writeField @path title right
+
+-- | Check whether the entire base is already the title.
+type family IsSelf key title :: Bool where
+    IsSelf title title = 'True
+    IsSelf key title   = 'False
+
+-- | Read and write the whole base or its unique direct title field.
+class KeyTitle (self :: Bool) key title where
+    readTitle :: key -> title
+    writeTitle :: key -> title -> key
+
+instance KeyTitle 'True title title where
+    readTitle          = id
+    writeTitle ~_ title = title
+
+instance ( G.Generic key
+         , path ~ CheckField (FindField title (G.Rep key)) key title
+         , ReadField path title (G.Rep key)
+         ) => KeyTitle 'False key title where
+    readTitle = readField @path . G.from
+    writeTitle key title = G.to (writeField @path title representation)
+      where
+        representation = G.from key
 
 -- | BaseClass ⊃ HatBaseClass ⊃ ExBaseClass
 --
@@ -121,6 +211,49 @@ import Prelude hiding (map, filter)
 --   return 'Debit' or 'Credit' (Definitions 7 and 8). Under 'Not' it returns
 --   the home side determined by the base's 'whatDiv' and 'isContra'. Under
 --   v'Hat' it returns the opposite side.
+--
+-- The default methods use the whole base when its type is 'TitleOf'. For a
+-- tuple or single-constructor record, they use the unique direct field of
+-- that type. Derive 'G.Generic' for a record to use these methods.
+-- GHC reports @No field of type AccountTitles in key ...@ when the field is
+-- missing and @Multiple fields of type AccountTitles in key ...@ when it
+-- occurs more than once. You can also define both methods by hand.
+--
+-- With @FlexibleInstances@ and @TypeSynonymInstances@, declare an instance
+-- for a tuple whose types already satisfy the base constraints.
+--
+-- > type AccountKey = (Name, CountUnit, AccountTitles, Subject, Wild Day)
+-- > instance ExBaseClass (HatBase AccountKey)
+--
+-- For a record, also enable @DeriveGeneric@ and supply the base instances.
+--
+-- > data InventoryKey = InventoryKey
+-- >     { item    :: Name
+-- >     , account :: AccountTitles
+-- >     , unit    :: CountUnit
+-- >     } deriving (Eq, Ord, Show, Generic)
+-- > instance Hashable InventoryKey
+-- > instance Element InventoryKey where
+-- >     wildcard = InventoryKey wildcard wildcard wildcard
+-- > instance BaseClass InventoryKey
+-- > instance ExBaseClass (HatBase InventoryKey)
+--
+-- For a custom vocabulary @ShopTitle@, enable @TypeFamilies@ and set the
+-- associated type. @ShopTitle@ must have an 'AccountVocabulary' instance.
+--
+-- > instance ExBaseClass (HatBase (Name, ShopTitle)) where
+-- >     type TitleOf (HatBase (Name, ShopTitle)) = ShopTitle
+--
+-- == Laws of the default methods
+--
+-- For a fully defined base @b@ and a title @t@, the defaults satisfy the
+-- following exact equalities, including for both the 'Not' and v'Hat' labels.
+--
+-- * @getAccountTitle (setAccountTitle b t) == t@
+-- * @setAccountTitle b (getAccountTitle b) == b@
+-- * @hat (setAccountTitle b t) == hat b@
+--
+-- Setting a title also preserves each field of the base outside the title field.
 class (HatBaseClass a, AccountVocabulary (TitleOf a)) => ExBaseClass a where
     -- | Title type carried by this base. Existing instances default to 'AccountTitles'.
     type TitleOf a
@@ -128,9 +261,18 @@ class (HatBaseClass a, AccountVocabulary (TitleOf a)) => ExBaseClass a where
 
     -- | Retrieve the account title from a base. Complexity: O(1)
     getAccountTitle :: a -> TitleOf a
+    default getAccountTitle
+        :: KeyTitle (IsSelf (BasePart a) (TitleOf a)) (BasePart a) (TitleOf a)
+        => a -> TitleOf a
+    getAccountTitle basis = readTitle @(IsSelf (BasePart a) (TitleOf a)) (base basis)
 
     -- | Change the account title of a base. Complexity: O(1)
     setAccountTitle :: a -> TitleOf a -> a
+    default setAccountTitle
+        :: KeyTitle (IsSelf (BasePart a) (TitleOf a)) (BasePart a) (TitleOf a)
+        => a -> TitleOf a -> a
+    setAccountTitle basis title =
+        merge (hat basis) (writeTitle @(IsSelf (BasePart a) (TitleOf a)) (base basis) title)
 
     -- | Account title setter operator. An alias for @setAccountTitle@. Complexity: O(1)
     {-# INLINE (.~) #-}
@@ -232,9 +374,7 @@ instance AccountBase PIMO where
 
 -- ** 1-element bases
 -- *** Account title only (exchange algebra base)
-instance ExBaseClass (HatBase AccountTitles) where
-    getAccountTitle (_ :< a)   = a
-    setAccountTitle (h :< _) b = h :< b
+instance ExBaseClass (HatBase AccountTitles)
 
 -- *** Name only (redundant algebra base)
 -- *** CountUnit only (redundant algebra base)
@@ -245,25 +385,17 @@ instance ExBaseClass (HatBase AccountTitles) where
 
 -- | Basic BaseClass with 2 elements
 
-instance ExBaseClass (HatBase (AccountTitles, Name)) where
-    getAccountTitle (_:< (a, _))   = a
-    setAccountTitle (h:< (_, n)) b = h:< (b, n)
+instance ExBaseClass (HatBase (AccountTitles, Name))
 
-instance ExBaseClass (HatBase (CountUnit, AccountTitles)) where
-    getAccountTitle (_:< (_, a))   = a
-    setAccountTitle (h:< (u, _)) b = h:< (u, b)
+instance ExBaseClass (HatBase (CountUnit, AccountTitles))
 
 -- ** 3-element bases
 -- | Basic BaseClass with 3 elements
-instance ExBaseClass (HatBase (AccountTitles, Name, CountUnit)) where
-    getAccountTitle (_:< (a, _, _))   = a
-    setAccountTitle (h:< (_, n, c)) b = h:< (b, n, c)
+instance ExBaseClass (HatBase (AccountTitles, Name, CountUnit))
 
 -- ** 4-element bases
 -- | Basic BaseClass with 4 elements
-instance ExBaseClass (HatBase (AccountTitles, Name, CountUnit, Subject)) where
-    getAccountTitle (_:< (a, _, _, _))   = a
-    setAccountTitle (h:< (_, n, c, s)) b = h:< (b, n, c, s)
+instance ExBaseClass (HatBase (AccountTitles, Name, CountUnit, Subject))
 
 -- ** Bases with wildcard-extended dates and times
 --
@@ -273,17 +405,11 @@ instance ExBaseClass (HatBase (AccountTitles, Name, CountUnit, Subject)) where
 --
 -- @since 0.6.1.0
 
-instance ExBaseClass (HatBase (AccountTitles, Wild Day)) where
-    getAccountTitle (_:< (a, _))   = a
-    setAccountTitle (h:< (_, d)) b = h:< (b, d)
+instance ExBaseClass (HatBase (AccountTitles, Wild Day))
 
-instance ExBaseClass (HatBase (AccountTitles, Name, CountUnit, Subject, Wild Day)) where
-    getAccountTitle (_:< (a, _, _, _, _))   = a
-    setAccountTitle (h:< (_, n, c, s, d)) b = h:< (b, n, c, s, d)
+instance ExBaseClass (HatBase (AccountTitles, Name, CountUnit, Subject, Wild Day))
 
-instance ExBaseClass (HatBase (AccountTitles, Name, CountUnit, Subject, Wild Day, Wild TimeOfDay)) where
-    getAccountTitle (_:< (a, _, _, _, _, _))   = a
-    setAccountTitle (h:< (_, n, c, s, d, t)) b = h:< (b, n, c, s, d, t)
+instance ExBaseClass (HatBase (AccountTitles, Name, CountUnit, Subject, Wild Day, Wild TimeOfDay))
 
 ------------------------------------------------------------
 -- ** Definition of Exchange Algebra

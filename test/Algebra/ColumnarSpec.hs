@@ -96,10 +96,7 @@ type Basis = HatBase Coordinates
 type Ledger = Alg Double Basis
 type Posting = (Double, Basis)
 
-instance ExBaseClass Basis where
-    getAccountTitle (_ :< (account, _, _, _)) = account
-    setAccountTitle (side :< (_, owner, company, unit)) account =
-        side :< (account, owner, company, unit)
+instance ExBaseClass Basis
 
 -- | Coordinates of this non-tuple do not describe how to reconstruct its identifier.
 data LooseBase = LooseBase !Int [Int] deriving (Eq, Ord, Show)
@@ -1501,9 +1498,7 @@ instance BaseClass IndexKey
 
 -- | Two skewed coordinates make opposite query columns selective.
 type IndexFields = (AccountTitles, IndexKey, EA.Wild Int, EA.Wild Int)
-instance ExBaseClass (HatBase IndexFields) where
-    getAccountTitle (_ :< (title, _, _, _)) = title
-    setAccountTitle (side :< (_, k, x, y)) title = side :< (title, k, x, y)
+instance ExBaseClass (HatBase IndexFields)
 
 -- | Expose the same coordinates from a non-tuple so basisLayout selects wholeAxis.
 newtype IndexWhole = IndexWhole IndexFields deriving (Eq, Ord, Show, Generic)
@@ -2319,8 +2314,6 @@ instance AccountVocabulary BadClosingTitle where
 
 instance ExBaseClass (HatBase (BadClosingTitle, Int)) where
     type TitleOf (HatBase (BadClosingTitle, Int)) = BadClosingTitle
-    getAccountTitle (_ :< (title, _)) = title
-    setAccountTitle (side :< (_, owner)) title = side :< (title, owner)
 
 checkClosingFailures :: IO ()
 checkClosingFailures = do

@@ -28,6 +28,7 @@ import qualified Accounting.AuditSpec as AuditSpec
 import qualified Accounting.VocabularyLawSpec as VocabularyLawSpec
 import qualified Accounting.ClosingTargetSpec as ClosingTargetSpec
 import qualified Accounting.ClosingOracleSpec as ClosingOracleSpec
+import qualified Accounting.ExBaseDefaultSpec as ExBaseDefaultSpec
 import qualified Accounting.JcciSpec as JcciSpec
 import qualified Accounting.ConsolidationVocabularySpec as ConsolidationVocabularySpec
 import qualified Accounting.RegistrySpec as RegistrySpec
@@ -67,6 +68,7 @@ main = do
     VocabularyLawSpec.runTests
     ClosingTargetSpec.runTests
     ClosingOracleSpec.runTests
+    ExBaseDefaultSpec.runTests
     JcciSpec.runTests
     ConsolidationVocabularySpec.runTests
     RegistrySpec.runTests

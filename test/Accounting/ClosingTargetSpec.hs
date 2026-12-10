@@ -92,8 +92,6 @@ instance AccountVocabulary (BadTitle 'ContraEquity) where
 instance (Typeable fault, AccountVocabulary (BadTitle fault))
         => ExBaseClass (HatBase (BadTitle fault)) where
     type TitleOf (HatBase (BadTitle fault)) = BadTitle fault
-    getAccountTitle (_ :< title) = title
-    setAccountTitle (side :< _) title = side :< title
 
 -- | Invalid targets must win even when reading the input would give another error.
 checkInvalid :: forall fault. (Typeable fault, AccountVocabulary (BadTitle fault))
@@ -138,8 +136,6 @@ type UnitBase t = HatBase (CountUnit, t)
 
 instance ExBaseClass (UnitBase ShopTitle) where
     type TitleOf (UnitBase ShopTitle) = ShopTitle
-    getAccountTitle (_ :< (_, title)) = title
-    setAccountTitle (side :< (unit, _)) title = side :< (unit, title)
 
 shopTitle :: AccountTitles -> ShopTitle
 shopTitle RetainedEarnings = OwnersCapital

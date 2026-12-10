@@ -271,8 +271,6 @@ instance AccountVocabulary ShopTitle where
 
 instance ExBaseClass (HatBase ShopTitle) where
     type TitleOf (HatBase ShopTitle) = ShopTitle
-    getAccountTitle (_ :< title) = title
-    setAccountTitle (direction :< _) title = direction :< title
 
 -- | The base class permits account lookup to depend on the posting's side.
 -- On the Not side the two swaps are their own inverses in the setter.
@@ -340,8 +338,6 @@ instance AccountVocabulary MisclosedTitle where
 
 instance ExBaseClass (HatBase MisclosedTitle) where
     type TitleOf (HatBase MisclosedTitle) = MisclosedTitle
-    getAccountTitle (_ :< title) = title
-    setAccountTitle (direction :< _) title = direction :< title
 
 propShop :: Property
 propShop = checkCoverage $

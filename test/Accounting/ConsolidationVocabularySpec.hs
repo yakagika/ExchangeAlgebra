@@ -91,8 +91,6 @@ instance AccountVocabulary Rev where
 
 instance ExBaseClass (HatBase Rev) where
     type TitleOf (HatBase Rev) = Rev
-    getAccountTitle (_ :< title) = title
-    setAccountTitle (side :< _) title = side :< title
 
 -- | This wrapper delegates title specifications and omits posting semantics.
 newtype NoSemantics = NoSemantics AccountTitles
@@ -111,8 +109,6 @@ instance AccountVocabulary NoSemantics where
 
 instance ExBaseClass (HatBase NoSemantics) where
     type TitleOf (HatBase NoSemantics) = NoSemantics
-    getAccountTitle (_ :< title) = title
-    setAccountTitle (side :< _) title = side :< title
 
 -- | Vary one tested property at a time while retaining the same title constructors.
 data Policy
@@ -137,8 +133,6 @@ instance Typeable policy => BaseClass (LocalTitle policy)
 
 instance FixturePolicy policy => ExBaseClass (HatBase (LocalTitle policy)) where
     type TitleOf (HatBase (LocalTitle policy)) = LocalTitle policy
-    getAccountTitle (_ :< title) = title
-    setAccountTitle (side :< _) title = side :< title
 
 -- | Defaults describe A as an ordinary asset and B as non-contra ordinary equity.
 class Typeable policy => FixturePolicy (policy :: Policy) where

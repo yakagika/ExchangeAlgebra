@@ -4,6 +4,12 @@
 
 ### Added
 
+- Added default implementations of `getAccountTitle` and `setAccountTitle`.
+  Use an empty `ExBaseClass` instance for a tuple or `Generic` record with
+  one direct `AccountTitles` field, or set `TitleOf` for a custom vocabulary.
+  The field-based defaults fail to compile with zero or multiple matching fields.
+  Existing handwritten instances compile without changes.
+
 - Added the package skeleton for `exchangealgebra-simulation`. The
   `exchangealgebra` API stays the same.
 

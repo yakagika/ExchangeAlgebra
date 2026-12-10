@@ -119,9 +119,7 @@ instance BaseClass SimCompany where
 
 type SimHatBase2 = HatBase (AccountTitles, SimCompany, SimCompany, CountUnit)
 
-instance ExBaseClass SimHatBase2 where
-    getAccountTitle (h :< (a, _, _, _)) = a
-    setAccountTitle (h :< (_, c, e, u)) b = h :< (b, c, e, u)
+instance ExBaseClass SimHatBase2
 
 
 -- | Strict file read helper for tests

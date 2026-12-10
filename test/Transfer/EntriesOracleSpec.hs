@@ -39,9 +39,7 @@ type Part = (AccountTitles, Wild Owner)
 -- | A test account and owner with its Hat/Not side.
 type TestBase = HatBase Part
 
-instance ExBaseClass TestBase where
-    getAccountTitle (_ :< (title, _)) = title
-    setAccountTitle (side :< (_, owner)) title = side :< (title, owner)
+instance ExBaseClass TestBase
 
 -- | TransferRow is abstract. Keep its construction arguments for the reference
 -- and pass exactly those rows through public validation for the implementation.

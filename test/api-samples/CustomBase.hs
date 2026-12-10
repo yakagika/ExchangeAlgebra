@@ -32,9 +32,7 @@ type Entry = Alg MoneyDecimal DepartmentBase
 -- | An entry over the built-in account titles only.
 type TitleEntry = Alg MoneyDecimal (HatBase AccountTitles)
 
-instance ExBaseClass DepartmentBase where
-    getAccountTitle (_ :< (title, _)) = title
-    setAccountTitle (hat :< (_, department)) title = hat :< (title, department)
+instance ExBaseClass DepartmentBase
 
 -- | Two departments. The shop returns part of a purchase and makes a loss.
 ledger :: Entry

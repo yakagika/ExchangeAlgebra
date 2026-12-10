@@ -40,8 +40,6 @@ instance BaseClass FirmTitle
 
 instance ExBaseClass (HatBase FirmTitle) where
     type TitleOf (HatBase FirmTitle) = FirmTitle
-    getAccountTitle (_ :< title) = title
-    setAccountTitle (direction :< _) title = direction :< title
 
 instance AccountVocabulary FirmTitle where
     vocabSpec (Std title) = accountSpec title
