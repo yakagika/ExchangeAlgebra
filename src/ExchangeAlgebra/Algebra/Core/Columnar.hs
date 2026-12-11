@@ -1343,7 +1343,9 @@ valueReader !values = case valueStorage of
 type Row v bp = V.Vector (Hat, bp, v)
 
 -- | Checked rows in input order. The end carries the remaining map-backed terms.
-data Rows v bp end = End end | Row !(Maybe Association) !(Row v bp) (Rows v bp end)
+data Rows v bp end = End end
+                   | Scalar !(Hat, bp, v) (Rows v bp end)
+                   | Row !(Maybe Association) !(Row v bp) (Rows v bp end)
 
 -- | Grow an array geometrically and return its current writable storage.
 ensure :: GM.MVector m a => STRef s (m s a) -> Int -> ST s (m s a)
@@ -1641,6 +1643,7 @@ sameReference !x !y = eqStableName <$> makeStableName x <*> makeStableName y
 -- | Each table writes incoming rows and registers its columns in the shared pools.
 data Writer s v bp = Writer
     (Int -> Maybe Association -> Row v bp -> ST s ())
+    (Int -> (Hat, bp, v) -> ST s ())
     (Int -> ST s (ST s (Table v bp)))
 
 shapedWriter :: (HatVal v, HasElementKeys bp) => Maybe Association -> Layout bp bp
@@ -1674,7 +1677,9 @@ shapedWriter origin layout pools first = do
         end n = do
             pending <- V.mapM (\(_, finish) -> finish n) columns
             pure (Shaped origin n <$> V.mapM id pending)
-    pure (Writer put end)
+    -- Only a registered one-position leaf shape receives a scalar here.
+    let putScalar = fst (V.head columns)
+    pure (Writer put putScalar end)
 
 -- | Append variable-width rows directly to flat term columns.
 genericWriter :: (HatVal v, HasElementKeys bp) => STRef s [Pool s] -> ST s (Writer s v bp)
@@ -1710,7 +1715,7 @@ genericWriter pools = do
                 bp <- basis
                 pure (Generic os ends True bits (readColumn bp)
                     (columnsOf [wholeAxis bp]) amount)
-    pure (Writer put end)
+    pure (Writer put (\i term -> put i (Just Leaf) (V.singleton term)) end)
 
 -- | Pack surviving singleton terms in map traversal order. Each side has
 -- one position, so the basis fields and amounts can be read by column.
@@ -1785,11 +1790,10 @@ buildBatch origin first rest = runST $ do
             writer <- action
             MV.write writers tag (Just writer)
             pure (tag, writer)
-        choose assoc terms
-            | V.length terms > maxRowWidth = generic
+        choose width code assoc terms
+            | width > maxRowWidth = generic
             | otherwise = do
                 known <- readSTRef shapes
-                let !code = shapeCode terms
                 case find (\(c, a, _, _) -> code == c && assoc == a) known of
                     Just (_, _, tag, writer) -> pure (tag, writer)
                     Nothing | length known < 4 -> do
@@ -1799,9 +1803,18 @@ buildBatch origin first rest = runST $ do
                     Nothing -> generic
         generic = MV.read writers 4 >>= maybe (register 4 (genericWriter pools)) (pure . (,) 4)
         add !n !total assoc terms tailRows = do
-            (tag, Writer put _) <- choose assoc terms
+            let width = V.length terms
+            (tag, Writer put _ _) <- choose width (shapeCode terms) assoc terms
             i <- UM.read counts tag
             put i assoc terms
+            advance n (total + width) tag i tailRows
+        scalar !n !total term@(side, _, _) tailRows = do
+            let code = 2 + fromEnum (side == Hat)
+            (tag, Writer _ put _) <- choose 1 code (Just Leaf) (V.singleton term)
+            i <- UM.read counts tag
+            put i term
+            advance n (total + 1) tag i tailRows
+        advance !n !total' tag i tailRows = do
             UM.write counts tag (i + 1)
             when (tag /= 0 || i /= n) $ do
                 old <- readSTRef slots
@@ -1811,8 +1824,8 @@ buildBatch origin first rest = runST $ do
                                | otherwise = UM.write target j (0, j) >> fill (j + 1)
                     in fill 0
                 UM.write target n (fromIntegral tag, i)
-            let !total' = total + V.length terms
             case tailRows of
+                Scalar term rs -> scalar (n + 1) total' term rs
                 Row a r rs -> add (n + 1) total' a r rs
                 End result -> do
                     stored <- readSTRef slots
@@ -1828,7 +1841,7 @@ buildBatch origin first rest = runST $ do
                         size <- UM.read counts t
                         case table of
                             Nothing -> pure (pure Unused)
-                            Just (Writer _ finish) -> finish size
+                            Just (Writer _ _ finish) -> finish size
                     tables <- V.mapM id pending
                     pure (Batch total' schedule tables, result)
     add 0 0 origin first rest

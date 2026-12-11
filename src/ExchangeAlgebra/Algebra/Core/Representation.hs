@@ -769,6 +769,11 @@ summarizeBatch add zero finish combine batch
 
 shortMapWith :: HatBaseClass b => (p -> p -> p) -> (Hat -> v -> p)
              -> C.Association -> V.Vector (C.Term v b) -> Map.HashMap (BasePart b) p
+shortMapWith append make (C.Join C.Leaf C.Leaf) terms =
+    case (terms V.! 0, terms V.! 1) of
+        (C.Term v b, C.Term w c) ->
+            let pair value key = make (if isHat key then Hat else Not) value
+            in Map.insertWith append (base b) (pair v b) (Map.singleton (base c) (pair w c))
 shortMapWith append make origin terms = rowMapWith append make (Just origin) (V.length terms) term
   where
     term i = case terms V.! i of
@@ -1265,7 +1270,7 @@ mergeAlgMapIfNonZero !acc alg = mergeAlgMap acc alg
 -- The result preserves the input traversal order on each base and side,
 -- as 'fromList' does for a list.
 unionsMerge :: (HatVal n, Foldable f, HatBaseClass b) => f (Alg n b) -> Alg n b
-unionsMerge ts = sumMapRows ts id
+unionsMerge ts = mkAlgFromMap (Foldable.foldl' mergeAlgMap Map.empty ts)
 
 -- | Accumulate complete map rows, preserving the sequence on each base and side.
 sumMapRows :: (HatVal v, HatBaseClass b, Foldable t) => t a -> (a -> Alg v b) -> Alg v b
@@ -1313,6 +1318,9 @@ instance (HatVal n, HatBaseClass b) => Redundant Alg n b where
 
     norm Zero       = 0
     norm (v:@_)     = roundAccum (addAccum v emptyAccum)
+    norm (Liner pairs _) = roundAccum $
+        Map.foldl' (foldPair (flip addAccum) (flip addAccum)) emptyAccum pairs
+    norm (Blocks (Packed batch)) = roundAccum (C.foldAmounts (flip addAccum) emptyAccum batch)
     norm a = roundAccum (normAccum emptyAccum a)
 
     {-# INLINE (.-) #-}
@@ -1829,17 +1837,22 @@ fromList = mconcat
 sigma :: forall v b a. (HatVal v, HatBaseClass b) => [a] -> (a -> Alg v b) -> Alg v b
 sigma xs f = case rows xs of
     C.End suffix -> finish Zero suffix
+    C.Scalar term rs -> case rs of
+        C.End suffix -> let (side, bp, v) = term in finish (Single v (merge side bp)) suffix
+        _ -> packed (Just C.Leaf) (V.singleton term) rs
     C.Row origin r rs -> case rs of
         C.End suffix | V.length r == 1 ->
             let (side, bp, v) = V.head r in finish (Single v (merge side bp)) suffix
-        _ -> case C.buildBatch origin r rs of
-            (batch, suffix) -> finish (Blocks (Packed batch)) suffix
+        _ -> packed origin r rs
   where
+    packed origin r rs = case C.buildBatch origin r rs of
+        (batch, suffix) -> finish (Blocks (Packed batch)) suffix
+
     rows [] = C.End Nothing
     rows (!x : rest) = case f x of
         Zero -> rows rest
         v :@ b | isZeroValue v -> rows rest
-               | otherwise -> C.Row (Just C.Leaf) (V.singleton (entry v b)) (rows rest)
+               | otherwise -> C.Scalar (entry v b) (rows rest)
         Small tree terms -> C.Row (Just tree) (V.map (\(C.Term v b) -> entry v b) terms) (rows rest)
         alg@(Liner pairs _) | any legacyPair pairs -> C.End (Just (alg, rest))
         alg -> let !r = V.fromList (reverse (foldPairsWith Map.foldlWithKey' copy [] alg))
@@ -1965,6 +1978,7 @@ foldEntries f acc (Blocks parts) = foldParts visitBatch visitShort visitMap acc 
 foldEntries f acc other = foldMapEntries f acc other
 
 -- | Fold map entries in hash order, with equal hashes ordered by 'Ord'.
+{-# INLINE foldMapEntries #-}
 foldMapEntries :: forall v b acc. (HatVal v, HatBaseClass b)
                => (acc -> v -> b -> acc) -> acc -> Alg v b -> acc
 foldMapEntries _ !acc Zero = acc
@@ -2999,7 +3013,9 @@ balanceMapBy keyOf alg = M.map roundAccum $ case alg of
 {-# SPECIALIZE netPairMapBy :: (HatBaseClass b, Ord k) => (BasePart b -> Maybe k) -> Alg MoneyDecimal b -> M.Map k (MoneyDecimal, MoneyDecimal) #-}
 netPairMapBy :: (HatVal v, HatBaseClass b, Ord k)
              => (BasePart b -> Maybe k) -> Alg v b -> M.Map k (v, v)
-netPairMapBy keyOf = M.map finish . foldBucketStates collect M.empty
+netPairMapBy keyOf alg = M.map finish $ case alg of
+    Liner pairs _ -> Map.foldlWithKey' (\z bp p -> collect z bp (netPairState p)) M.empty pairs
+    _ -> foldBucketStates collect M.empty alg
   where
     collect totals basePart state = case keyOf basePart of
         Nothing -> totals
