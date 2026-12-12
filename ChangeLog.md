@@ -21,6 +21,14 @@
 
 ### Changed
 
+- **Breaking:** The four public `ExchangeAlgebra.Simulation.Network` modules
+  moved to `exchangealgebra-simulation`. Add that package to the components
+  that use them. Existing imports under `Simulation.Network` stay the same.
+  The old `ExchangeAlgebra.Simulate.Network` module has been removed.
+  Replace it with `ExchangeAlgebra.Simulation.Network` for graphs and
+  coefficients and import `.Flows`, `.Csv` or `.Journal` for the corresponding
+  operations.
+
 - Wildcard queries build a separate index for each component position on demand.
   Query results and term order stay the same. In
   `ExchangeAlgebra.Algebra.Internal` (outside the PVP contract), `Liner`

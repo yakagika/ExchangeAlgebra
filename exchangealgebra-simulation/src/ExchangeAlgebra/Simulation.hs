@@ -5,10 +5,11 @@ Copyright   : (c) 2026 Kaya Akagi
 License     : MIT
 Maintainer  : <提出時に直接記入>
 
-This package will provide components for building accounting simulation
-models with exchange algebra. Model authors will use these components in
-the Simulation layer above the core library. This entry point has an empty
-export list in this version.
+Import "ExchangeAlgebra.Simulation.Network" for trade networks and input
+coefficients. The adapters in "ExchangeAlgebra.Simulation.Network.Flows",
+"ExchangeAlgebra.Simulation.Network.Csv" and
+"ExchangeAlgebra.Simulation.Network.Journal" provide industrial flows,
+CSV input and journal summation. This entry point exports no names.
 
 > import ExchangeAlgebra.Simulation ()
 -}

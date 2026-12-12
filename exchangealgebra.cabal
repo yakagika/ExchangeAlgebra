@@ -55,7 +55,6 @@ extra-source-files:
     test/fixtures/export-surface-p2/ExchangeAlgebra.Simulate.Analysis.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Simulate.Engine.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Simulate.Lite.txt
-    test/fixtures/export-surface-p2/ExchangeAlgebra.Simulate.Network.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Simulate.Policy.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Simulate.Random.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Simulate.Spill.txt
@@ -64,6 +63,12 @@ extra-source-files:
     test/fixtures/export-surface-p2/ExchangeAlgebra.txt
     test/fixtures/export-surface-p2/orphans.txt
     test/fixtures/export-surface-p2/README.md
+    test/fixtures/export-surface-p2/simulation/counts.tsv
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Network.Csv.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Network.Flows.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Network.Journal.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Network.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.txt
     test/fixtures/jcci-2022/queries.tsv
     test/fixtures/jcci-2022/README.md
     test/fixtures/jcci-2022/source.tsv
@@ -128,6 +133,7 @@ extra-source-files:
     test/compat-clients/CompatInstance.hs
     test/compat-clients/InstanceMain.hs
     test/compat-clients/MixedPath.hs
+    test/compat-clients/NetworkPath.hs
     test/compat-clients/NewPath.hs
     test/compat-clients/OldPath.hs
     test/compat-clients/check.sh
@@ -198,11 +204,6 @@ library
       ExchangeAlgebra.Simulation.Output
       ExchangeAlgebra.Simulate.Engine
       ExchangeAlgebra.Simulate.Lite
-      ExchangeAlgebra.Simulate.Network
-      ExchangeAlgebra.Simulation.Network
-      ExchangeAlgebra.Simulation.Network.Flows
-      ExchangeAlgebra.Simulation.Network.Csv
-      ExchangeAlgebra.Simulation.Network.Journal
       ExchangeAlgebra.Simulate.Policy
       ExchangeAlgebra.Simulate.Random
       ExchangeAlgebra.Simulate.Spill
@@ -223,7 +224,6 @@ library
       ExchangeAlgebra.Accounting.Account.Vocabulary
       ExchangeAlgebra.Accounting.Account.PostingPolicy
       ExchangeAlgebra.Algebra.Transfer.Representation
-      ExchangeAlgebra.Simulation.Network.Representation
       ExchangeAlgebra.Simulation.Array
       ExchangeAlgebra.IO.Input.Conversion
       ExchangeAlgebra.IO.Input.Checked
@@ -425,7 +425,6 @@ test-suite ExchangeAlgebra-test
       IO.InputOutputSpec
       IO.AccountNamesSpec
       Simulate.SimulateSpec
-      Simulation.NetworkSpec
       Simulation.OptimizeSpec
       Algebra.ExactSumSpec
       Admission.Spec

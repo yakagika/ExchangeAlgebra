@@ -12,10 +12,10 @@ module ExchangeAlgebra.Simulation.Network.Flows
     , defaultFlowOptions, industrialFlows, industrialFlowsWith ) where
 
 import Control.DeepSeq (NFData (..))
-import Data.List (foldl', sortBy)
+import qualified Data.List as L
+import Data.List (sortBy)
 import qualified Data.Map.Strict as M
 import Data.Map.Strict (Map)
-import qualified Data.Set as S
 import ExchangeAlgebra.Simulation.Network
 import ExchangeAlgebra.Simulation.Network.Representation (finitePositive)
 
@@ -112,7 +112,7 @@ industrialFlowsWith opts (TaxRate num den) economy
       compare (M.findWithDefault 0 j (ieSector economy), j)
               (M.findWithDefault 0 i (ieSector economy), i)
     (_, zMap, xMap, inputMap, vaMap) =
-      foldl' solveFirm (M.empty, M.empty, M.empty, M.empty, M.empty) order
+      L.foldl' solveFirm (M.empty, M.empty, M.empty, M.empty, M.empty) order
 
     solveFirm (orders, zs, xs, ins, vas) j =
       let revenue = M.findWithDefault 0 j orders
@@ -124,9 +124,9 @@ industrialFlowsWith opts (TaxRate num den) economy
             | otherwise = den * floor (a * fromIntegral output / fromIntegral den)
           units = input `div` den
           allocations = apportionInteger units [ (i, sizeOf i) | i <- suppliers ]
-          zs' = foldl' (\m i -> M.insert (i, j) (den * M.findWithDefault 0 i allocations) m)
+          zs' = L.foldl' (\m i -> M.insert (i, j) (den * M.findWithDefault 0 i allocations) m)
                        zs suppliers
-          orders' = foldl'
+          orders' = L.foldl'
             (\m i -> M.insertWith (+) i (den * M.findWithDefault 0 i allocations) m)
             orders suppliers
           valueAdded = output - input
@@ -140,7 +140,7 @@ industrialFlowsWith opts (TaxRate num den) economy
 apportionInteger :: Ord k => Integer -> [(k, Double)] -> Map k Integer
 apportionInteger amount rows
   | amount <= 0 || null rows = M.fromList [ (key, 0) | (key, _) <- rows ]
-  | otherwise = foldl' addRemainder bases (take (fromInteger remainder) ranked)
+  | otherwise = L.foldl' addRemainder bases (take (fromInteger remainder) ranked)
   where
     positiveRows = [ (key, if finitePositive weight then weight else 1) | (key, weight) <- rows ]
     total = sum (map snd positiveRows)

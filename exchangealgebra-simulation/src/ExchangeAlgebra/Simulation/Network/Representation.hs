@@ -13,7 +13,8 @@ import Control.DeepSeq (NFData (..))
 import Control.Monad (forM_)
 import Control.Monad.ST (ST, runST)
 import Data.Bits ((.&.), countLeadingZeros, finiteBitSize, shiftL, shiftR)
-import Data.List (foldl', insert, sortBy)
+import qualified Data.List as L
+import Data.List (insert, sortBy)
 import qualified Data.Map.Strict as M
 import Data.Map.Strict (Map)
 import Data.Maybe (fromMaybe)
@@ -22,8 +23,8 @@ import Data.Set (Set)
 import qualified Data.Vector as V
 import qualified Data.Vector.Unboxed.Mutable as MV
 import System.Random (StdGen, mkStdGen, randomR)
-import ExchangeAlgebra.Algebra.Value.Class (HatVal(..), isErrorValue)
-import qualified ExchangeAlgebra.Algebra.Value.Class as EJ
+import ExchangeAlgebra.Algebra.Value (HatVal(..))
+import qualified ExchangeAlgebra.Algebra.Value as EJ
 
 
 ------------------------------------------------------------------
@@ -52,7 +53,7 @@ instance NFData NetworkError where
 -- out-adjacency (@supplier ↦ buyers@) and the in-adjacency
 -- (@buyer ↦ suppliers@) so that 'suppliersOf' and 'buyersOf' are both
 -- @O(log N + deg)@. The two indices are kept mutually consistent by
--- construction. Edges are stored as 'Data.Set.Set' so every read-out is in
+-- construction. Edges are stored as t'Data.Set.Set' so every read-out is in
 -- ascending 'Ord' order.
 data TradeNetwork k = TradeNetwork
   { tnNodes :: !(Set k)
@@ -106,8 +107,8 @@ tradeNetwork ns es = do
 buildNetwork :: Ord k => Set k -> [(k, k)] -> TradeNetwork k
 buildNetwork nodeSet es = TradeNetwork nodeSet outM inM
   where
-    outM = foldl' (\m (i, j) -> M.insertWith S.union i (S.singleton j) m) M.empty es
-    inM  = foldl' (\m (i, j) -> M.insertWith S.union j (S.singleton i) m) M.empty es
+    outM = L.foldl' (\m (i, j) -> M.insertWith S.union i (S.singleton j) m) M.empty es
+    inM  = L.foldl' (\m (i, j) -> M.insertWith S.union j (S.singleton i) m) M.empty es
 
 -- | The node set, ascending.
 --
@@ -307,7 +308,7 @@ kRegular gen ks k =
 
     pick (!g0, acc) buyerIndex buyer =
         let (chosen, g1) = sampleRegularRanks g0 deg count
-            !nextEdges = foldl' addEdge acc chosen
+            !nextEdges = L.foldl' addEdge acc chosen
         in (g1, nextEdges)
       where
         addEdge es rank =
@@ -330,7 +331,7 @@ erdosRenyi :: Ord k => StdGen -> [k] -> Double -> TradeNetwork k
 erdosRenyi gen ks p
     | p >= 1    = completeNetwork ks
     | p <= 0    = buildNetwork nodeSet []
-    | otherwise = buildNetwork nodeSet (snd (foldl' step (gen, []) pairs))
+    | otherwise = buildNetwork nodeSet (snd (L.foldl' step (gen, []) pairs))
   where
     nodeSet = S.fromList ks
     xs      = S.toAscList nodeSet
@@ -407,7 +408,7 @@ scaleFree gen ks m0 =
                   (g1, suppliers) <- chooseSuppliers ix degree g total
                   changeWeight ix (degree + 1)
                   let !buyer = keys V.! ix
-                      nextEdges = foldl' (\es i -> (keys V.! i, buyer) : es) acc suppliers
+                      nextEdges = L.foldl' (\es i -> (keys V.! i, buyer) : es) acc suppliers
                       -- Every edge adds weight at both ends, and each new node adds one.
                       !nextTotal = total + 2 * degree + 1
                   addNode (ix + 1) g1 nextTotal nextEdges
@@ -427,7 +428,7 @@ scaleFree gen ks m0 =
 sectorBlock :: (Ord k, Ord s)
             => StdGen -> [(k, s)] -> ((s, s) -> Double) -> TradeNetwork k
 sectorBlock gen labelled p =
-    buildNetwork nodeSet (snd (foldl' step (gen, []) pairs))
+    buildNetwork nodeSet (snd (L.foldl' step (gen, []) pairs))
   where
     secMap  = M.fromList labelled
     nodeSet = S.fromList (map fst labelled)
@@ -515,7 +516,7 @@ industrialNetworkWith opts seed n0 k m0
     n       = max 0 n0
     gamma   = ioExponent opts
     firmIds = [1 .. n]
-    (_, sectors, sizes, sectorRev) = foldl' drawFirm (mkStdGen seed, M.empty, M.empty, M.empty) firmIds
+    (_, sectors, sizes, sectorRev) = L.foldl' drawFirm (mkStdGen seed, M.empty, M.empty, M.empty) firmIds
     sectorLists = M.map reverse sectorRev
     pools = M.fromList
       [ (s, mkSectorPool (M.findWithDefault [] s sectorLists) sizes)
@@ -532,7 +533,7 @@ industrialNetworkWith opts seed n0 k m0
     target = fromInteger (min requestedInteger (toInteger capacityTotal))
     degrees = apportionCapped target
       [ (j, cap, M.findWithDefault 1 j sizes) | (j, cap) <- capacities ]
-    (_, edgeChunks) = foldl' drawBuyer (mkStdGen (seed + 104729), []) firmIds
+    (_, edgeChunks) = L.foldl' drawBuyer (mkStdGen (seed + 104729), []) firmIds
     network = buildNetwork (S.fromList firmIds) (concat (reverse edgeChunks))
 
     drawFirm (g0, sm, wm, groups) i =
@@ -679,7 +680,7 @@ apportionCapped requested rows
   | target <= 0 = M.fromList [ (key, 0) | (key, _, _) <- rows ]
   | remainder > length ranked =
       error "apportionCapped: numerical instability in largest-remainder allocation"
-  | otherwise = foldl' addRemainder bases (take remainder ranked)
+  | otherwise = L.foldl' addRemainder bases (take remainder ranked)
   where
     normalised =
       [ (key, max 0 cap, if finitePositive weight then weight else 1)
@@ -756,14 +757,14 @@ defaultCoefOptions = CoefOptions { coefRange = (0, 1), hawkinsSimon = True }
 randomCoefficients :: forall k v. (Ord k, HatVal v)
                    => StdGen -> CoefOptions -> TradeNetwork k -> InputCoefficients k v
 randomCoefficients gen opts g =
-    InputCoefficients (normalise (snd (foldl' drawCol (gen, M.empty) buyers)))
+    InputCoefficients (normalise (snd (L.foldl' drawCol (gen, M.empty) buyers)))
   where
     (lo, hi) = coefRange opts
     buyers   = nodes g
     -- one column per buyer: draw a raw coefficient per supplier
     drawCol (g0, acc) j =
         let sup        = suppliersOf g j
-            (row, g1)  = foldl' drawOne ([], g0) sup
+            (row, g1)  = L.foldl' drawOne ([], g0) sup
         in (g1, if null row then acc else M.insert j (M.fromList row) acc)
     drawOne (row, g0) i =
         let (u, g1) = randomR (lo, hi) g0 :: (Double, StdGen)
@@ -841,7 +842,7 @@ fromCoefficientMatrix ks a =
               , let v = a i j
               , not (EJ.isZeroValue v), not (EJ.isErrorValue v) ]
     es      = [ (i, j) | (i, j, _) <- cells ]
-    byBuyer = foldl' (\m (i, j, v) -> M.insertWith M.union j (M.singleton i v) m) M.empty cells
+    byBuyer = L.foldl' (\m (i, j, v) -> M.insertWith M.union j (M.singleton i v) m) M.empty cells
 
 ------------------------------------------------------------------
 -- * Internal sampling helpers
@@ -855,7 +856,7 @@ sampleRegularRanks gen draws size = go gen draws size [] []
     go !g 0 _ _ chosen = (chosen, g)
     go !g remaining len removed chosen =
         let (rank, nextGen) = randomR (0, len - 1) g
-            !originalRank = foldl' skipRemoved rank removed
+            !originalRank = L.foldl' skipRemoved rank removed
         in go nextGen (remaining - 1) (len - 1)
               (insert originalRank removed) (originalRank : chosen)
 

@@ -1,6 +1,6 @@
 # P2 external compatibility clients
 
-Run the clients after building the library from the repository root:
+Run the clients after building the core and simulation libraries from the repository root:
 
 ```bash
 STACK_ARGS="--system-ghc --no-install-ghc" bash test/compat-clients/check.sh
@@ -9,7 +9,8 @@ STACK_ARGS="--system-ghc --no-install-ghc" bash test/compat-clients/check.sh
 `OldPath.hs` checks umbrella imports, operator fixities, a class method call,
 a constructor pattern, and the `BasePart` associated type. `NewPath.hs` uses
 the defining modules. `MixedPath.hs` combines current paths with retained
-simulation paths.
+simulation paths. Only `NetworkPath.hs` needs `exchangealgebra-simulation`.
+Set `EA_CORE_ONLY=1` to skip that client when testing the core package alone.
 
 `CompatInstance.hs` defines two client-owned base types. One uses the
 `ExBaseClass` defaults, and the other overrides `whatDiv` and `isContra`.

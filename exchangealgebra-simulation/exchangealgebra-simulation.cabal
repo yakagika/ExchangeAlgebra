@@ -7,7 +7,7 @@ cabal-version: 1.18
 name:           exchangealgebra-simulation
 version:        0.1.0.0
 synopsis:       Simulation toolkit for exchange algebra models
-description:    This toolkit will provide components for building accounting simulation models with exchange algebra. This version contains the package skeleton. Later versions will add the simulation modules.
+description:    Build accounting simulation models with trade networks, industrial flows, CSV input and journal summation.
 category:       Accounting, Finance
 homepage:       https://github.com/yakagika/ExchangeAlgebra#readme
 bug-reports:    https://github.com/yakagika/ExchangeAlgebra/issues
@@ -27,12 +27,64 @@ source-repository head
 library
   exposed-modules:
       ExchangeAlgebra.Simulation
+      ExchangeAlgebra.Simulation.Network
+      ExchangeAlgebra.Simulation.Network.Csv
+      ExchangeAlgebra.Simulation.Network.Flows
+      ExchangeAlgebra.Simulation.Network.Journal
   other-modules:
-      Paths_exchangealgebra_simulation
+      ExchangeAlgebra.Simulation.Network.Representation
   hs-source-dirs:
       src
+  ghc-options: -Wall -feager-blackholing
+  build-depends:
+      base >=4.19 && <5
+    , containers >=0.6 && <0.8
+    , deepseq >=1.4 && <1.6
+    , exchangealgebra >=0.7 && <0.9
+    , random ==1.2.*
+    , text >=2.0 && <2.2
+    , vector ==0.13.*
+  default-language: Haskell2010
+
+test-suite simulation-doctest
+  type: exitcode-stdio-1.0
+  main-is: doctests.hs
+  other-modules:
+      Paths_exchangealgebra_simulation
   ghc-options: -Wall
   build-depends:
       base >=4.19 && <5
+    , containers >=0.6 && <0.8
+    , deepseq >=1.4 && <1.6
+    , doctest
     , exchangealgebra >=0.7 && <0.9
+    , exchangealgebra-simulation
+    , random ==1.2.*
+    , text >=2.0 && <2.2
+    , vector ==0.13.*
+  default-language: Haskell2010
+
+test-suite simulation-network
+  type: exitcode-stdio-1.0
+  main-is: Main.hs
+  other-modules:
+      Simulation.MarketSpec
+      Simulation.NetworkSpec
+      Support
+      Paths_exchangealgebra_simulation
+  hs-source-dirs:
+      test
+  ghc-options: -Wall -threaded -rtsopts -feager-blackholing -with-rtsopts=-N2
+  build-depends:
+      base >=4.19 && <5
+    , binary ==0.8.*
+    , containers >=0.6 && <0.8
+    , deepseq >=1.4 && <1.6
+    , directory ==1.3.*
+    , exchangealgebra >=0.7 && <0.9
+    , exchangealgebra-simulation
+    , random ==1.2.*
+    , text >=2.0 && <2.2
+    , unordered-containers >=0.2.19 && <0.3
+    , vector ==0.13.*
   default-language: Haskell2010

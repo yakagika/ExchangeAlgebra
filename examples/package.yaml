@@ -27,6 +27,13 @@ dependencies:
 - time                  >= 1.12    && < 1.15
 - deepseq               >= 1.4     && < 1.6
 
+# Standalone builds use the Network modules provided by Hackage 0.7.
+flags:
+  split-network:
+    manual: true
+    default: false
+    description: Use Network from the separate simulation package.
+
 _exe-defs: &exe-defaults
   ghc-options: [-O2
                ,-threaded
@@ -110,6 +117,11 @@ executables:
 
   sparse-trade-model:
     <<: *exe-defaults
+    when:
+    - condition: os(darwin)
+      ghc-options: ['-optl-Wl,-no_warn_duplicate_libraries']
+    - condition: flag(split-network)
+      dependencies: [exchangealgebra-simulation]
     main:                sparseTradeModel.hs
     source-dirs:         benchmark
     other-modules:       [Paths_exchangealgebra_examples]
@@ -128,6 +140,8 @@ benchmarks:
     - -O2
     - -rtsopts
     when:
+    - condition: flag(split-network)
+      dependencies: [exchangealgebra-simulation]
     - condition: os(darwin)
       ghc-options:
       - '-optl-Wl,-no_warn_duplicate_libraries'

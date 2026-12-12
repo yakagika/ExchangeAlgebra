@@ -15,7 +15,6 @@ ExchangeAlgebra.Render.Simulation	5
 ExchangeAlgebra.Simulate.Analysis	2
 ExchangeAlgebra.Simulate.Engine	49
 ExchangeAlgebra.Simulate.Lite	37
-ExchangeAlgebra.Simulate.Network	64
 ExchangeAlgebra.Simulate.Policy	16
 ExchangeAlgebra.Simulate.Random	3
 ExchangeAlgebra.Simulate.Spill	37

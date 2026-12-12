@@ -8,7 +8,7 @@ and attached to network edges. It does not establish matrix invertibility.
 Read a network with 'nodes' and its coefficients with 'coefficient' or
 'inputsOf'.
 
-@ 
+@
 Task                           Import
 Build and inspect networks     ExchangeAlgebra.Simulation.Network
 Generate industrial flows      ExchangeAlgebra.Simulation.Network.Flows

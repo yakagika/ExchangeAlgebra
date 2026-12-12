@@ -367,7 +367,8 @@ Simulation code lives under two module prefixes with different futures.
 
 Components (`Simulation.*`):
 
-- `ExchangeAlgebra.Simulation.Network` — separates sparse trade-network topology from input coefficients;
+- `ExchangeAlgebra.Simulation.Network` (in `exchangealgebra-simulation` on
+  the development branch, in `exchangealgebra` for 0.7) separates sparse trade-network topology from input coefficients;
   `.Flows`, `.Csv`, and `.Journal` generate industrial flows, read network CSV
   files, and sum flows into a `Journal`.
 - `ExchangeAlgebra.Simulation.Analysis` — computes a Leontief inverse and ripple effects.

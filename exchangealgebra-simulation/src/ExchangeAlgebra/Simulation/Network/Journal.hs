@@ -7,8 +7,8 @@ module ExchangeAlgebra.Simulation.Network.Journal (sigmaEdges) where
 import ExchangeAlgebra.Simulation.Network
 import ExchangeAlgebra.Journal.Core (Journal, Note)
 import qualified ExchangeAlgebra.Journal.Core as EJ
-import ExchangeAlgebra.Algebra.Base.Representation (HatBaseClass)
-import ExchangeAlgebra.Algebra.Value.Class (HatVal)
+import ExchangeAlgebra.Algebra.Base (HatBaseClass)
+import ExchangeAlgebra.Algebra.Value (HatVal)
 
 -- * Summation over edges
 ------------------------------------------------------------------

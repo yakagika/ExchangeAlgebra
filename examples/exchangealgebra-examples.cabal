@@ -16,6 +16,11 @@ copyright:      2019 Kaya Akagi
 license:        MIT
 build-type:     Simple
 
+flag split-network
+  description: Use Network from the separate simulation package.
+  manual: True
+  default: False
+
 executable ebex1
   main-is: elementaryBookkeepingEx1.hs
   other-modules:
@@ -366,6 +371,9 @@ executable sparse-trade-model
   default-language: Haskell2010
   if os(darwin)
     ghc-options: -optl-Wl,-no_warn_duplicate_libraries
+  if flag(split-network)
+    build-depends:
+        exchangealgebra-simulation
 
 benchmark bench-core
   type: exitcode-stdio-1.0
@@ -393,5 +401,8 @@ benchmark bench-core
     , time >=1.12 && <1.15
     , unordered-containers >=0.2.19 && <0.3
   default-language: Haskell2010
+  if flag(split-network)
+    build-depends:
+        exchangealgebra-simulation
   if os(darwin)
     ghc-options: -optl-Wl,-no_warn_duplicate_libraries

@@ -72,8 +72,9 @@
     * "ExchangeAlgebra.IO.Input" and "ExchangeAlgebra.IO.Input.Admission" —
       external input conversion and admission checks.
     * "ExchangeAlgebra.Simulate.Engine", "ExchangeAlgebra.Simulate.Lite",
-      "ExchangeAlgebra.Simulate.Policy" and "ExchangeAlgebra.Simulation.Network" —
-      simulation protocols, ledger policies and trade networks.
+      and "ExchangeAlgebra.Simulate.Policy" — simulation protocols and ledger policies.
+    * For trade networks, add @exchangealgebra-simulation@ and import
+      @ExchangeAlgebra.Simulation.Network@.
     * "ExchangeAlgebra.Simulation.Optimize" — optimization solvers.
 
     == Full examples

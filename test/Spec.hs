@@ -36,7 +36,6 @@ import qualified Accounting.ProcedureLawSpec as ProcedureLawSpec
 import qualified IO.InputOutputSpec as InputOutputSpec
 import qualified IO.AccountNamesSpec as AccountNamesSpec
 import qualified Simulate.SimulateSpec as SimulateSpec
-import qualified Simulation.NetworkSpec as NetworkSpec
 import qualified Simulation.OptimizeSpec as OptimizeSpec
 
 main :: IO ()
@@ -76,5 +75,4 @@ main = do
     InputOutputSpec.runTests
     AccountNamesSpec.runTests
     SimulateSpec.runTests
-    NetworkSpec.runTests
     OptimizeSpec.runTests

@@ -11,9 +11,8 @@ synopsis:            Simulation toolkit for exchange algebra models
 category:            Accounting, Finance
 
 description: >-
-  This toolkit will provide components for building accounting simulation models
-  with exchange algebra. This version contains the package skeleton. Later
-  versions will add the simulation modules.
+  Build accounting simulation models with trade networks, industrial flows,
+  CSV input and journal summation.
 
 extra-doc-files:
 - ChangeLog.md
@@ -22,11 +21,40 @@ dependencies:
 - base                  >= 4.19    && < 5
 # Lower bound is raised to 0.8 in the 0.8 release commit.
 - exchangealgebra       >= 0.7     && < 0.9
+- text                  >= 2.0     && < 2.2
+- containers            >= 0.6     && < 0.8
+- random                >= 1.2     && < 1.3
+- deepseq               >= 1.4     && < 1.6
+- vector                >= 0.13    && < 0.14
 
 ghc-options:
 - -Wall
 
 library:
+  # Preserve the evaluation policy for networks shared across parallel stages.
+  ghc-options: [-feager-blackholing]
   source-dirs: src
   exposed-modules:
   - ExchangeAlgebra.Simulation
+  - ExchangeAlgebra.Simulation.Network
+  - ExchangeAlgebra.Simulation.Network.Csv
+  - ExchangeAlgebra.Simulation.Network.Flows
+  - ExchangeAlgebra.Simulation.Network.Journal
+  other-modules:
+  - ExchangeAlgebra.Simulation.Network.Representation
+
+tests:
+  simulation-network:
+    main: Main.hs
+    source-dirs: test
+    ghc-options: [-threaded, -rtsopts, -feager-blackholing, -with-rtsopts=-N2]
+    dependencies:
+    - exchangealgebra-simulation
+    - binary >= 0.8 && < 0.9
+    - directory >= 1.3 && < 1.4
+    - unordered-containers >= 0.2.19 && < 0.3
+  simulation-doctest:
+    main: doctests.hs
+    dependencies:
+    - exchangealgebra-simulation
+    - doctest

@@ -2,8 +2,9 @@
 """Check ExchangeAlgebra module layers against module-layers.toml.
 
 Run `python3 tools/check-module-layers.py` from any directory. Runtime imports,
-doctest imports, and Haddock module links have separate results. An exception
-must name an observed runtime or doctest edge and its removal version.
+doctest imports, and Haddock module links have separate results. Check both
+libraries against their generated Cabal manifests. An exception must name an
+observed runtime or doctest edge and its removal version.
 """
 
 from __future__ import annotations
@@ -17,6 +18,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PREFIX = "ExchangeAlgebra."
+CORE = "exchangealgebra"
+SIMULATION = "exchangealgebra-simulation"
+PACKAGE_DIRS = {CORE: ROOT, SIMULATION: ROOT / SIMULATION}
 MODULE = re.compile(r"(?m)^\s*module\s+(ExchangeAlgebra(?:\.[A-Za-z][\w']*)*)\b")
 IMPORT = re.compile(
     r"(?m)^\s*import\s+(?:\{-#.*?#-\}\s*)?(?:(?:qualified|safe|unsafe)\s+)*"
@@ -118,6 +122,91 @@ def cycles(graph: dict[str, set[str]]) -> list[list[str]]:
     return found
 
 
+def cabal_fields(source: str, name: str) -> list[str]:
+    """Read a field and its continuations from hpack's Cabal layout."""
+    fields = []
+    indent = None
+    for line in source.splitlines():
+        line = line.split("--", 1)[0].rstrip()
+        if not line:
+            continue
+        content = line.lstrip()
+        width = len(line) - len(content)
+        if content.startswith(name + ":"):
+            fields.append(content.partition(":")[2])
+            indent = width
+        elif indent is not None and width > indent:
+            fields[-1] += "\n" + content
+        else:
+            indent = None
+    return fields
+
+
+def cabal_library(package: str, cabal: str) -> tuple[set[str], set[str]]:
+    library = re.search(r"(?m)^library[ \t]*\n(?:[ \t].*\n|\n)*", cabal)
+    if not library:
+        raise RuntimeError(f"Cannot read the library stanza from {package}.cabal")
+    module_name = r"\bExchangeAlgebra(?:\.[A-Za-z][\w']*)*\b"
+    exposed = "\n".join(cabal_fields(library.group(), "exposed-modules"))
+    hidden = "\n".join(cabal_fields(library.group(), "other-modules"))
+    return set(re.findall(module_name, exposed)), set(re.findall(module_name, hidden))
+
+
+def scan_libraries(config: dict, problems: dict):
+    owners = {}
+    exposed_modules = {}
+    runtime = defaultdict(set)
+    doctests = defaultdict(set)
+    warnings = []
+    for package, directory in PACKAGE_DIRS.items():
+        cabal = (directory / f"{package}.cabal").read_text(encoding="utf-8")
+        exposed, hidden = cabal_library(package, cabal)
+        exposed_modules[package] = exposed
+        listed = exposed | hidden
+        if package == CORE and any(
+            re.search(r"(?:^|,)\s*exchangealgebra-simulation(?=$|[\s:<>=^])", field)
+            for field in cabal_fields(cabal, "build-depends")
+        ):
+            problems["Modules"].append(f"{package}.cabal: depends on {SIMULATION}")
+
+        source_root = directory / "src"
+        modules = set()
+        for path in sorted(source_root.rglob("*.hs")):
+            code, comments = split_source(path.read_text(encoding="utf-8"))
+            declarations = MODULE.findall(code)
+            if len(declarations) != 1:
+                problems["Modules"].append(
+                    f"{path.relative_to(ROOT)}: expected one module declaration, found {len(declarations)}"
+                )
+                continue
+            name = declarations[0]
+            if name in owners:
+                problems["Modules"].append(f"duplicate module: {name} ({owners[name]}, {package})")
+            owners[name] = package
+            modules.add(name)
+            runtime[name].update(IMPORT.findall(code))
+            doctests[name].update(DOCTEST.findall(comments))
+            for target in sorted(set(HADDOCK.findall(comments))):
+                warnings.append(f"{relative(name)} -> {relative(target)}")
+
+        for name in sorted(exposed & hidden):
+            problems["Modules"].append(f"{package}: {name} is both exposed and hidden")
+        for name in sorted(modules - listed):
+            problems["Modules"].append(f"{package}: {name} is not listed in the library manifest")
+        for name in sorted(listed - modules):
+            problems["Modules"].append(f"{package}: {name} has no source in its package")
+        for name in config["removed"]:
+            if PREFIX + name in (modules | listed):
+                problems["Modules"].append(f"{package}: removed module {PREFIX + name} is present")
+        if package == SIMULATION:
+            for visibility, names in (("exposed", exposed), ("hidden", hidden)):
+                for name in config["simulation"][visibility]:
+                    if PREFIX + name not in modules or PREFIX + name not in names:
+                        problems["Modules"].append(f"{package}: {PREFIX + name} must be {visibility}")
+
+    return owners, exposed_modules, runtime, doctests, warnings
+
+
 def main() -> int:
     config = tomllib.loads((ROOT / "tools/module-layers.toml").read_text())
     layers = config["layers"]
@@ -127,34 +216,27 @@ def main() -> int:
     intra = {(PREFIX + item["from"], PREFIX + item["to"]) for item in config["intra"]}
     exceptions = {(PREFIX + item["from"], PREFIX + item["to"]): item for item in config.get("exceptions", [])}
     problems = defaultdict(list)
-    warnings = []
-    runtime = defaultdict(set)
-    doctests = defaultdict(set)
-    paths = {}
-    for path in sorted((ROOT / "src").rglob("*.hs")):
-        source = path.read_text(encoding="utf-8")
-        code, comments = split_source(source)
-        declarations = MODULE.findall(code)
-        if len(declarations) != 1:
-            problems["Modules"].append(f"{path.relative_to(ROOT)}: expected one module declaration, found {len(declarations)}")
-            continue
-        name = declarations[0]
-        if name in paths:
-            problems["Modules"].append(f"duplicate module: {name}")
-        paths[name] = path
-        runtime[name].update(IMPORT.findall(code))
-        doctests[name].update(DOCTEST.findall(comments))
-        for target in sorted(set(HADDOCK.findall(comments))):
-            warnings.append(f"{relative(name)} -> {relative(target)}")
+    owners, exposed, runtime, doctests, warnings = scan_libraries(config, problems)
 
+    for name in sorted(owners):
+        if name not in umbrella and layer(name, assign) is None:
+            problems["Modules"].append(f"unassigned: {name}")
     observed = set()
     for heading, graph in (("Runtime imports", runtime), ("Doctest imports", doctests)):
         for source, targets in sorted(graph.items()):
             source_layer = layer(source, assign)
-            if source not in umbrella and source_layer is None:
-                problems["Modules"].append(f"unassigned: {source}")
+            source_package = owners[source]
             for target in sorted(targets):
                 edge = (source, target)
+                dependency = f"{relative(source)} -> {relative(target)}"
+                target_package = owners.get(target)
+                if target_package is None:
+                    problems[heading].append(f"{dependency}: missing local module")
+                elif source_package == CORE and target_package == SIMULATION:
+                    problems[heading].append(f"{dependency}: {CORE} cannot import from {SIMULATION}")
+                elif source_package != target_package and target not in exposed[target_package]:
+                    problems[heading].append(f"{dependency}: hidden module in {target_package}")
+                # Layer exceptions must not waive package boundaries.
                 if edge in exceptions:
                     observed.add(edge)
                     continue
@@ -178,7 +260,7 @@ def main() -> int:
         if not item.get("reason") or not item.get("remove_by"):
             problems["Exceptions"].append(f"{relative(edge[0])} -> {relative(edge[1])}: reason and remove_by required")
 
-    actual = {name: {target for target in targets if target in paths} for name, targets in runtime.items()}
+    actual = {name: {target for target in targets if target in owners} for name, targets in runtime.items()}
     for cycle in cycles(actual):
         problems["Cycles"].append(" -> ".join(relative(name) for name in cycle))
 

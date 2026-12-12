@@ -117,11 +117,6 @@ library:
   - ExchangeAlgebra.Simulation.Output
   - ExchangeAlgebra.Simulate.Engine
   - ExchangeAlgebra.Simulate.Lite
-  - ExchangeAlgebra.Simulate.Network
-  - ExchangeAlgebra.Simulation.Network
-  - ExchangeAlgebra.Simulation.Network.Flows
-  - ExchangeAlgebra.Simulation.Network.Csv
-  - ExchangeAlgebra.Simulation.Network.Journal
   - ExchangeAlgebra.Simulate.Policy
   - ExchangeAlgebra.Simulate.Random
   - ExchangeAlgebra.Simulate.Spill
@@ -142,7 +137,6 @@ library:
   - ExchangeAlgebra.Accounting.Account.Vocabulary
   - ExchangeAlgebra.Accounting.Account.PostingPolicy
   - ExchangeAlgebra.Algebra.Transfer.Representation
-  - ExchangeAlgebra.Simulation.Network.Representation
   - ExchangeAlgebra.Simulation.Array
   - ExchangeAlgebra.IO.Input.Conversion
   - ExchangeAlgebra.IO.Input.Checked
@@ -232,7 +226,6 @@ tests:
     - IO.InputOutputSpec
     - IO.AccountNamesSpec
     - Simulate.SimulateSpec
-    - Simulation.NetworkSpec
     - Simulation.OptimizeSpec
     - Algebra.ExactSumSpec
     - Admission.Spec

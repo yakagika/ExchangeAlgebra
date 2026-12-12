@@ -3,7 +3,6 @@
 -- Start with 'runTests' for the suite's execution order.
 module Simulation.NetworkSpec (runTests) where
 
-import ExchangeAlgebra.Accounting.Account
 import ExchangeAlgebra.Journal hiding (map)
 import qualified ExchangeAlgebra.Journal  as EJ
 import ExchangeAlgebra.Algebra.Value (MoneyDecimal)
@@ -46,7 +45,6 @@ import ExchangeAlgebra.Simulation.Network.Flows (TaxRate(..)
 import ExchangeAlgebra.Simulation.Network.Csv (parseEdgeCsv, parseCoefCsv)
 import ExchangeAlgebra.Simulation.Network.Journal (sigmaEdges)
 import qualified Data.Map.Strict     as M
-import Data.List (foldl')
 import qualified Data.List           as L
 import qualified Data.Set            as S
 import qualified Data.Text           as T
@@ -54,10 +52,10 @@ import Control.Monad (forM_, when)
 import System.Random (StdGen, mkStdGen, randomR)
 import Control.Exception (try, evaluate, SomeException)
 import Control.DeepSeq (force)
-import Support (TestComparison(..), assertEqual, runTestComparison)
+import Support (assertEqual)
 
 -- ================================================================
--- Simulate.Network tests (Phase 3, feat/trade-network)
+-- Trade network tests
 --
 -- Property + unit tests for the TradeNetwork / InputCoefficients separation,
 -- the deterministic generators, the smart-constructor invariants, and the
@@ -108,8 +106,8 @@ testNetCsvRoundTrip = do
     assertEqual "Network: coef CSV parse . render == id"
         (Right cRows) (parseCoefCsv (renderCoefCsv cRows))
     -- ingestion helpers agree with the network/coefficient invariants
-    let Right (g, a) = coefficientsFromTable [(1,3,0.2),(2,3,0.5)]
-                         :: Either NetworkError (TradeNetwork Int, InputCoefficients Int Double)
+    (g, a) <- either (fail . show) pure (coefficientsFromTable [(1,3,0.2),(2,3,0.5)]
+                         :: Either NetworkError (TradeNetwork Int, InputCoefficients Int Double))
     assertEqual "Network: coefficientsFromTable edges" [(1,3),(2,3)] (edges g)
     assertEqual "Network: coefficientsFromTable inputsOf" [(1,0.2),(2,0.5)] (inputsOf a 3)
     -- fromCoefficientMatrix drops zero cells from the support
@@ -119,7 +117,7 @@ testNetCsvRoundTrip = do
         [(1,2),(1,3),(2,3)] (edges gm)
     assertEqual "Network: fromCoefficientMatrix coefficient" (Just 4.0) (coefficient am 1 3)
     -- networkFromTable derives nodes from rows
-    let Right gt = networkFromTable [(1,2),(2,3)] :: Either NetworkError (TradeNetwork Int)
+    gt <- either (fail . show) pure (networkFromTable [(1,2),(2,3)] :: Either NetworkError (TradeNetwork Int))
     assertEqual "Network: networkFromTable derives node set" [1,2,3] (nodes gt)
 
 
@@ -184,9 +182,9 @@ testIndustrialFlowEdgeCases = do
         zeroFlows = industrialFlowsWith (FlowOptions 10 0.5) rate economy
     assertEqual "Industrial flows: sub-denominator inputs permit z_ij=0"
         True (not (M.null (flowTrade zeroFlows)) && any (== 0) (M.elems (flowTrade zeroFlows)))
-    let Right badNetwork = tradeNetwork [1,2] [(2,1)]
-          :: Either NetworkError (TradeNetwork Int)
-        badEconomy = IndustrialEconomy
+    badNetwork <- either (fail . show) pure (tradeNetwork [1,2] [(2,1)]
+          :: Either NetworkError (TradeNetwork Int))
+    let badEconomy = IndustrialEconomy
           { ieNetwork = badNetwork
           , ieSector = M.fromList [(1,0),(2,0)]
           , ieSize = M.fromList [(1,1),(2,1)] }
@@ -207,17 +205,17 @@ testNetworkInvariants = do
                       Right graph -> graph
                       Left err -> error ("Invariant: network fixture rejected: " ++ show err)
               in
-                  [ EqualComparison "Network: self-loop rejected"
+                  [ assertEqual "Network: self-loop rejected"
                         (Left SelfLoop) (tradeNetwork [1,2] [(1,1)] :: Either NetworkError (TradeNetwork Int))
-                  , EqualComparison "Network: duplicate edge rejected"
+                  , assertEqual "Network: duplicate edge rejected"
                         (Left DuplicateEdge) (tradeNetwork [1,2] [(1,2),(1,2)] :: Either NetworkError (TradeNetwork Int))
-                  , EqualComparison "Network: coefficient outside network rejected"
+                  , assertEqual "Network: coefficient outside network rejected"
                         (Left CoefOutsideNetwork)
                         (inputCoefficients g [(2,3,0.5)] :: Either NetworkError (InputCoefficients Int Double))
-                  , EqualComparison "Network: negative coefficient rejected"
+                  , assertEqual "Network: negative coefficient rejected"
                         (Left NegativeCoefficient)
                         (inputCoefficients g [(1,3,-0.5)] :: Either NetworkError (InputCoefficients Int Double))
-                  , EqualComparison "Network: duplicate coefficient rejected"
+                  , assertEqual "Network: duplicate coefficient rejected"
                         (Left DuplicateCoefficient)
                         (inputCoefficients g [(1,3,0.2),(1,3,0.3)] :: Either NetworkError (InputCoefficients Int Double))
                   ]
@@ -227,15 +225,15 @@ testNetworkInvariants = do
                   n = length ks; m = 2
                   expected = (m * (m + 1) `div` 2) + (n - m - 1) * m
               in
-                  [ EqualComparison "Network: kRegular in-degree = min k (N-1)"
+                  [ assertEqual "Network: kRegular in-degree = min k (N-1)"
                         (replicate (length ks) 3)
                         (Prelude.map (length . suppliersOf kr) (nodes kr))
-                  , EqualComparison "Network: erdosRenyi p=1 == completeNetwork edges"
+                  , assertEqual "Network: erdosRenyi p=1 == completeNetwork edges"
                         (edges (completeNetwork ks))
                         (edges (erdosRenyi (mkStdGen 0) ks 1.0 :: TradeNetwork Int))
-                  , EqualComparison "Network: erdosRenyi p=0 has no edges"
+                  , assertEqual "Network: erdosRenyi p=0 has no edges"
                         0 (edgeCount (erdosRenyi (mkStdGen 0) ks 0.0 :: TradeNetwork Int))
-                  , EqualComparison "Network: scaleFree edge count matches preferential-attachment formula"
+                  , assertEqual "Network: scaleFree edge count matches preferential-attachment formula"
                         expected (edgeCount (scaleFree (mkStdGen 9) ks m :: TradeNetwork Int))
                   ]
             , let
@@ -247,16 +245,16 @@ testNetworkInvariants = do
                   viaSuppliers = L.sort [ (i, j) | j <- nodes g, i <- suppliersOf g j ]
                   viaBuyers    = L.sort [ (i, j) | i <- nodes g, j <- buyersOf g i ]
               in
-                  [ EqualComparison "Network: edges <=> suppliersOf (forward)" True fwd
-                  , EqualComparison
+                  [ assertEqual "Network: edges <=> suppliersOf (forward)" True fwd
+                  , assertEqual
                         "Network: edges == reconstruction from suppliersOf"
                         (L.sort es) viaSuppliers
-                  , EqualComparison
+                  , assertEqual
                         "Network: edges == reconstruction from buyersOf"
                         (L.sort es) viaBuyers
                   ]
             ]
-    forM_ cases runTestComparison
+    sequence_ cases
 
 -- | Pin edge counts, finite sizes, and DAG structure on the original economy inputs.
 testIndustrialNetworkCases :: IO ()
@@ -297,7 +295,7 @@ testIndustrialNetworkCases = do
 -- Copy of the 2026-11-24 implementation for checking output compatibility.
 kRegularReference :: Ord k => StdGen -> [k] -> Int -> TradeNetwork k
 kRegularReference gen ks k =
-    buildNetwork nodeSet (concat (snd (foldl' pick (gen, []) xs)))
+    buildNetwork nodeSet (concat (snd (L.foldl' pick (gen, []) xs)))
   where
     nodeSet = S.fromList ks
     xs      = S.toAscList nodeSet
@@ -321,7 +319,7 @@ scaleFreeReference gen ks m0 =
     -- degrees in O(log N), so the per-node weight list is built without ever
     -- touching @acc@. The weights produced are bit-for-bit identical to the
     -- rescan version, so the generated network is unchanged.
-    (_, builtEdges0, _) = foldl' addNode (gen, [], M.empty) (zip [0 ..] xs)
+    (_, builtEdges0, _) = L.foldl' addNode (gen, [], M.empty) (zip [0 ..] xs)
     builtEdges = reverse builtEdges0
 
     -- addNode :: (StdGen, [(k,k)], Map k Int)
@@ -334,14 +332,14 @@ scaleFreeReference gen ks m0 =
           in (g0, newEdges ++ acc, bumpEdges newEdges deg)
       | otherwise =                                      -- preferential attachment
           let present       = take ix xs                 -- nodes already added
-              degree i      = M.findWithDefault 0 i deg
+              degree i      = M.findWithDefault (0 :: Integer) i deg
               weighted      = [ (i, fromIntegral (1 + degree i) :: Double) | i <- present ]
               (chosen, g1)  = sampleWeightedWithoutReference g0 m weighted
               newEdges      = [ (i, j) | i <- chosen ]
           in (g1, newEdges ++ acc, bumpEdges newEdges deg)
 
     -- Increment both endpoints' degree counts for each newly added edge.
-    bumpEdges es d = foldl' (\d' (i, t) -> bump i (bump t d')) d es
+    bumpEdges es d = L.foldl' (\d' (i, t) -> bump i (bump t d')) d es
     bump k = M.insertWith (+) k 1
 
 sampleWithoutReference :: StdGen -> Int -> [a] -> ([a], StdGen)

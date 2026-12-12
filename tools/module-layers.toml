@@ -2,6 +2,7 @@
 layers = ["Algebra", "Journal", "Accounting", "IO", "Simulation"]
 umbrella = ["ExchangeAlgebra"]
 shims = []
+removed = ["Simulate.Network"]
 
 [assign]
 Algebra = "Algebra"
@@ -54,6 +55,15 @@ Simulation = "Simulation"
 "Simulation.Network.Flows" = "Simulation"
 "Simulation.Network.Csv" = "Simulation"
 "Simulation.Network.Journal" = "Simulation"
+
+[simulation]
+exposed = [
+  "Simulation.Network",
+  "Simulation.Network.Csv",
+  "Simulation.Network.Flows",
+  "Simulation.Network.Journal",
+]
+hidden = ["Simulation.Network.Representation"]
 
 [[intra]]
 from = "Simulation.Engine"

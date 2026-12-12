@@ -95,6 +95,9 @@ jobs:
       - name: Check P2 export surface
         run: STACK_ARGS="--system-ghc --no-install-ghc" python3 tools/check-export-surface.py
 
+      - name: Check simulation export surface
+        run: STACK_ARGS="--system-ghc --no-install-ghc" python3 tools/check-export-surface.py --package exchangealgebra-simulation
+
       - name: Check P2 compatibility clients
         run: STACK_ARGS="--system-ghc --no-install-ghc" bash test/compat-clients/check.sh
 
@@ -145,7 +148,7 @@ jobs:
         run: EA_VISUALIZE=0 STACK_ARGS="--system-ghc --no-install-ghc" python3 tools/check-export-surface.py
 
       - name: Check P2 compatibility clients (visualize flag off)
-        run: STACK_ARGS="--system-ghc --no-install-ghc" bash test/compat-clients/check.sh
+        run: EA_CORE_ONLY=1 STACK_ARGS="--system-ghc --no-install-ghc" bash test/compat-clients/check.sh
 
   # Orphan instances: every instance the library, the examples, the tests and
   # the benchmark define outside the module of its class or type must be in the

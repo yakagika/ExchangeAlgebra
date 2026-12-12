@@ -1,8 +1,6 @@
 module MixedPath where
 
 import qualified OldPath as Old
-import qualified ExchangeAlgebra.Simulate.Network as OldNetwork
-import qualified ExchangeAlgebra.Simulation.Network as Network
 import qualified ExchangeAlgebra.Simulate as OldSimulate
 import qualified ExchangeAlgebra.Simulation.Analysis as Analysis
 import qualified ExchangeAlgebra.Optimize as OldOptimize
@@ -80,9 +78,6 @@ mixedInput :: Core.Alg Double (HatBase Account.AccountTitles)
 mixedInput = Input.postingFromSide Account.Debit Cash 1
 
 mixedOutput = OutputStatements.accountLedgerRowsJournal [Cash] Old.journalClient
-
-mixedNetwork :: [Int]
-mixedNetwork = Network.nodes (OldNetwork.completeNetwork [1, 2])
 
 mixedAnalysis matrix = do
     inverse <- OldSimulate.leontiefInverse matrix

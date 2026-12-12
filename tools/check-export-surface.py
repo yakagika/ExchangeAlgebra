@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare GHC interface exports with the P2 public module snapshots."""
+"""Compare a package's GHC interface exports with its public module snapshots."""
 
 import argparse
 import difflib
@@ -14,45 +14,53 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "test/fixtures/export-surface-p2"
+CORE = "exchangealgebra"
+SIMULATION = "exchangealgebra-simulation"
+VISUAL_MODULE = "ExchangeAlgebra.Simulate.Visualize"
 
 
-def exposed_modules():
-    cabal = (ROOT / "exchangealgebra.cabal").read_text()
+def exposed_modules(package, package_dir):
+    cabal = (package_dir / f"{package}.cabal").read_text()
     block = re.search(
         r"(?ms)^library\n  exposed-modules:\n(.*?)(?=^  [a-z-]+:|^  other-modules:)",
         cabal,
     )
     if not block:
-        raise RuntimeError("Cannot read the library exposed-modules from exchangealgebra.cabal")
+        raise RuntimeError(f"Cannot read the library exposed-modules from {package}.cabal")
     modules = re.findall(r"^      (ExchangeAlgebra(?:\.[A-Za-z0-9_]+)*)$", block.group(1), re.M)
     visual_exposed = re.search(
         r"(?m)^  if flag\(visualize\)\n    exposed-modules:\n"
         r"        ExchangeAlgebra\.Simulate\.Visualize$", cabal)
-    if visual_exposed and os.environ.get("EA_VISUALIZE", "1") != "0":
-        modules.append("ExchangeAlgebra.Simulate.Visualize")
+    if package == CORE and visual_exposed and os.environ.get("EA_VISUALIZE", "1") != "0":
+        modules.append(VISUAL_MODULE)
     return modules
 
 
 COMPILER_VERSION = None
 
 
-def interface_path(module):
+def interface_paths(package_dir, module):
     # A checkout keeps one dist directory per platform and GHC that built it
     # (stack.yaml and stack-ghc98.yaml share .stack-work). `ghc --show-iface`
     # reads only interfaces of its own version, so take the directory of the
     # compiler in use; before it is known, take the newest interface.
     version_glob = f"ghc-{COMPILER_VERSION}" if COMPILER_VERSION else "ghc-*"
-    matches = list((ROOT / ".stack-work/dist").glob(
+    return list((package_dir / ".stack-work/dist").glob(
         f"*/{version_glob}/build/{module.replace('.', '/')}.hi"
     ))
+
+
+def interface_path(package_dir, module):
+    matches = interface_paths(package_dir, module)
     if not matches:
-        raise RuntimeError(f"Expected an interface for {module} built by {version_glob}, found none")
+        version = f"GHC {COMPILER_VERSION}" if COMPILER_VERSION else "GHC"
+        raise RuntimeError(f"Expected a {version} interface for {module} in {package_dir}, found none")
     return max(matches, key=lambda path: path.stat().st_mtime)
 
 
-def export_names(module):
+def export_names(package_dir, module):
     result = subprocess.run(
-        [COMPILER, "--show-iface", str(interface_path(module))],
+        [COMPILER, "--show-iface", str(interface_path(package_dir, module))],
         check=True, capture_output=True, text=True,
     )
     match = re.search(r"(?ms)^exports:\n(.*?)(?=^[^ \n][^\n]*:\s|^direct module dependencies:)",
@@ -88,6 +96,9 @@ def export_names(module):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--package", choices=(CORE, SIMULATION), default=CORE,
+        help="Package whose exposed modules and interfaces are checked (default: %(default)s)")
+    parser.add_argument(
         "--update", action="store_true", help="Rewrite the fixtures of the pinned modules")
     parser.add_argument(
         "--add", action="append", default=[], metavar="MODULE",
@@ -97,15 +108,20 @@ def main():
     parser.add_argument(
         "--suite", action="store_true", help="Skip visualize when its interface is absent")
     args = parser.parse_args()
+    core_package = args.package == CORE
+    package_dir = ROOT if core_package else ROOT / SIMULATION
+    fixtures_dir = FIXTURES if core_package else FIXTURES / "simulation"
+    visual_disabled = core_package and os.environ.get("EA_VISUALIZE", "1") == "0"
     if args.add and not args.update:
         parser.error("--add requires --update")
-    if args.update and os.environ.get("EA_VISUALIZE", "1") == "0":
+    if args.update and visual_disabled:
         raise RuntimeError("Refresh export fixtures with visualization enabled")
     global COMPILER
     if args.direct_ghc:
         COMPILER = shutil.which("ghc")
         if not COMPILER:
-            iface = interface_path("ExchangeAlgebra")
+            module = "ExchangeAlgebra" if core_package else "ExchangeAlgebra.Simulation"
+            iface = interface_path(package_dir, module)
             version_dir = next(part for part in iface.parts if part.startswith("ghc-"))
             candidates = list((pathlib.Path.home() / ".stack/programs").glob(
                 f"*/{version_dir}/bin/ghc"))
@@ -122,23 +138,26 @@ def main():
     COMPILER_VERSION = subprocess.run(
         [COMPILER, "--numeric-version"], check=True, capture_output=True, text=True,
     ).stdout.strip()
-    exposed = set(exposed_modules())
-    visual_disabled = os.environ.get("EA_VISUALIZE", "1") == "0"
-    if args.suite and "ExchangeAlgebra.Simulate.Visualize" in exposed:
-        visual_iface = list((ROOT / ".stack-work/dist").glob(
-            f"*/ghc-{COMPILER_VERSION}/build/ExchangeAlgebra/Simulate/Visualize.hi"))
-        if not visual_iface:
-            exposed.remove("ExchangeAlgebra.Simulate.Visualize")
+    exposed = set(exposed_modules(args.package, package_dir))
+    if args.suite and core_package and VISUAL_MODULE in exposed:
+        if not interface_paths(package_dir, VISUAL_MODULE):
+            exposed.remove(VISUAL_MODULE)
             visual_disabled = True
-    baseline = FIXTURES / "counts.tsv"
+    baseline = fixtures_dir / "counts.tsv"
     if not baseline.exists():
         raise RuntimeError(f"Missing module inventory: {baseline}")
     inventory = dict(line.split("\t", 1) for line in
                      baseline.read_text().splitlines()[1:])
     pinned = set(inventory)
-    fixtures = {path.stem for path in FIXTURES.glob("ExchangeAlgebra*.txt")}
+    fixtures = {path.stem for path in fixtures_dir.glob("ExchangeAlgebra*.txt")}
     if pinned != fixtures:
         raise RuntimeError("The module inventory and export fixtures differ")
+    # Core pins a historical subset. The simulation inventory starts with
+    # the complete package and must also catch missing snapshots.
+    if not core_package:
+        missing = exposed - pinned - (set(args.add) if args.update else set())
+        if missing:
+            raise RuntimeError(f"Missing simulation export snapshots: {sorted(missing)}")
     if args.update:
         absent = pinned - exposed
         if absent:
@@ -152,22 +171,21 @@ def main():
         modules = list(inventory) + sorted(pinned - set(inventory))
     else:
         for module, expected_count in inventory.items():
-            actual_count = len((FIXTURES / f"{module}.txt").read_text().splitlines())
+            actual_count = len((fixtures_dir / f"{module}.txt").read_text().splitlines())
             if actual_count != int(expected_count):
                 raise RuntimeError(f"The module inventory count differs for {module}")
-        optional = {"ExchangeAlgebra.Simulate.Visualize"} if visual_disabled else set()
+        optional = {VISUAL_MODULE} if visual_disabled else set()
         absent = pinned - exposed - optional
         if absent:
             raise RuntimeError(f"Previously exposed modules are missing: {sorted(absent)}")
-        if "ExchangeAlgebra.Simulate.Visualize" not in exposed:
-            pinned.discard("ExchangeAlgebra.Simulate.Visualize")
+        pinned.difference_update(optional)
         modules = sorted(pinned)
     failed = False
     counts = []
-    FIXTURES.mkdir(parents=True, exist_ok=True)
+    fixtures_dir.mkdir(parents=True, exist_ok=True)
     for module in modules:
-        current = [name + "\n" for name in export_names(module)]
-        fixture = FIXTURES / f"{module}.txt"
+        current = [name + "\n" for name in export_names(package_dir, module)]
+        fixture = fixtures_dir / f"{module}.txt"
         if args.update:
             fixture.write_text("".join(current))
         else:
@@ -179,7 +197,7 @@ def main():
         print(f"{module}: {len(current)} names")
         counts.append((module, len(current)))
     if args.update:
-        (FIXTURES / "counts.tsv").write_text(
+        baseline.write_text(
             "module\tnames\n" + "".join(
                 f"{module}\t{count}\n" for module, count in counts))
     return int(failed)

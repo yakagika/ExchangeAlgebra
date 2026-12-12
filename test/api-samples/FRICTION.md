@@ -49,7 +49,7 @@
 - したかったこと: 取引網と投入係数を一度定義し, その値から Leontief 逆行列と需要ショック後の産出を読む.
 - 起きたこと: `inputCoefficients` は `InputCoefficients` を返す一方, `leontiefInverse` は `IOArray (Int, Int) Double` を要求する. 公開 API に両者をつなぐ関数を見つけられなかった. `InputCoefficients` の定義と配列の係数を同じ数値で二重に書いた.
 - 回避: 2 × 2 の係数を `newListArray` に再記入し, 逆行列の行と需要ベクトルを `zipWith (*)` で掛けた. この利用者側の計算は係数変更時に不一致を生み得る.
-- API: `ExchangeAlgebra.Simulate.Network.inputCoefficients` / `inputsOf`, `ExchangeAlgebra.Simulate.Analysis.leontiefInverse`.
+- API: `ExchangeAlgebra.Simulation.Network.inputCoefficients` / `inputsOf`, `ExchangeAlgebra.Simulation.Analysis.leontiefInverse`.
 
 ## 8. `rippleEffect` は同じ 1 始まり配列で実行時に落ちた
 

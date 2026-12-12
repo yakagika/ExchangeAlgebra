@@ -8,10 +8,14 @@ read -r -a sample_stack_args <<< "${STACK_ARGS:-}"
 
 cd "$sample_tmp"
 for sample in Bookkeeping MultiPeriod Readout Admission Network CustomBase CustomAccount CustomValue ExactReadout Conversion Adjustment JournalSubmission NamedAdjustment GradeTwoClosing AuditCatalog Consolidation InvoiceJournal AccountNames ClosingTarget ConsolidationVocabulary JcciBookkeeping JcciMixedBookkeeping JcciQualifiedBookkeeping; do
+    packages=(-package base -package exchangealgebra)
+    if [[ $sample == Network ]]; then
+        packages+=(-package exchangealgebra-simulation)
+    fi
     stack ${sample_stack_args[@]+"${sample_stack_args[@]}"} \
         --stack-yaml "$sample_root/stack.yaml" exec -- ghc \
         -fforce-recomp -v0 -fdiagnostics-color=never -i \
-        -hide-all-packages -package base -package exchangealgebra \
+        -hide-all-packages "${packages[@]}" \
         -package array -package bytestring -package containers -package text -package time \
         -package hashable -package random \
         -outputdir "$sample_tmp" -o "$sample_tmp/$sample" \
