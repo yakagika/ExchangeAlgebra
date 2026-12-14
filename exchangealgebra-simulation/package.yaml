@@ -34,14 +34,53 @@ library:
   # Preserve the evaluation policy for networks shared across parallel stages.
   ghc-options: [-feager-blackholing]
   source-dirs: src
+  dependencies:
+  - binary                >= 0.8     && < 0.9
+  - bytestring            >= 0.11    && < 0.13
+  - hashable              >= 1.4     && < 1.6
+  - parallel              >= 3.2     && < 3.3
+  - splitmix              >= 0.1     && < 0.2
+  - unordered-containers  >= 0.2.19  && < 0.3
   exposed-modules:
   - ExchangeAlgebra.Simulation
+  - ExchangeAlgebra.Simulation.Cohort
+  - ExchangeAlgebra.Simulation.Context
+  - ExchangeAlgebra.Simulation.Eval
+  - ExchangeAlgebra.Simulation.Eval.Internal
+  - ExchangeAlgebra.Simulation.Internal
+  - ExchangeAlgebra.Simulation.Ledger
+  - ExchangeAlgebra.Simulation.Ledger.Indexed
+  - ExchangeAlgebra.Simulation.Model
   - ExchangeAlgebra.Simulation.Network
   - ExchangeAlgebra.Simulation.Network.Csv
   - ExchangeAlgebra.Simulation.Network.Flows
   - ExchangeAlgebra.Simulation.Network.Journal
+  - ExchangeAlgebra.Simulation.Posting
+  - ExchangeAlgebra.Simulation.Random
+  - ExchangeAlgebra.Simulation.Random.Internal
+  - ExchangeAlgebra.Simulation.Record
+  - ExchangeAlgebra.Simulation.Record.Internal
+  - ExchangeAlgebra.Simulation.Template.FixedPrice.Readout
+  - ExchangeAlgebra.Simulation.Template.FixedPrice.Valuation
+  - ExchangeAlgebra.Simulation.Template.FixedPriceIO
+  - ExchangeAlgebra.Simulation.Template.InputOutput.Capital
+  - ExchangeAlgebra.Simulation.Template.InputOutput.CoefficientTable
+  - ExchangeAlgebra.Simulation.Template.InputOutput.Network
+  - ExchangeAlgebra.Simulation.Template.InputOutput.Technology
+  - ExchangeAlgebra.Simulation.Template.Trade.Allocation
+  - ExchangeAlgebra.Simulation.Template.Trade.Contract
+  - ExchangeAlgebra.Simulation.Template.Trade.Demand
+  - ExchangeAlgebra.Simulation.Template.Trade.Inventory
+  - ExchangeAlgebra.Simulation.Template.Trade.Roles
+  - ExchangeAlgebra.Simulation.Template.Vocabulary.Axes
+  - ExchangeAlgebra.Simulation.Template.Vocabulary.Keys
+  - ExchangeAlgebra.Simulation.Template.Vocabulary.Product
+  - ExchangeAlgebra.Simulation.Types
   other-modules:
   - ExchangeAlgebra.Simulation.Network.Representation
+  - ExchangeAlgebra.Simulation.Template.FixedPrice.Market
+  - ExchangeAlgebra.Simulation.Template.FixedPrice.Transaction
+  - ExchangeAlgebra.Simulation.Types.Foundation
 
 tests:
   simulation-network:
