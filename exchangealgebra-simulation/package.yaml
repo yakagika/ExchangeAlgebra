@@ -97,3 +97,16 @@ tests:
     dependencies:
     - exchangealgebra-simulation
     - doctest
+  simulation-model:
+    main: Spec.hs
+    source-dirs: test-model
+    ghc-options: [-threaded, -with-rtsopts=-N4]
+    dependencies:
+    - exchangealgebra-simulation
+    - hspec >= 2.11 && < 2.12
+    - QuickCheck >= 2.14 && < 3
+    - binary >= 0.8 && < 0.9
+    - bytestring >= 0.11 && < 0.13
+    - hashable >= 1.4 && < 1.6
+    - parallel >= 3.2 && < 3.3
+    - unordered-containers >= 0.2.19 && < 0.3

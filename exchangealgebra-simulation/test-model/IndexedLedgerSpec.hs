@@ -1,0 +1,1427 @@
+{-# LANGUAGE BangPatterns #-}
+{-# LANGUAGE DeriveGeneric #-}
+{-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE TypeFamilies #-}
+{-# OPTIONS_GHC -Wno-orphans #-}
+
+-- | Index, flow, and exact-journal laws for the ledger evaluator.
+module IndexedLedgerSpec (indexedLedgerSpec) where
+
+import Control.DeepSeq (NFData, force)
+import Control.Exception (ErrorCall, evaluate)
+import Control.Monad (replicateM, unless)
+import Control.Parallel.Strategies (parListChunk, rdeepseq, using)
+import GHC.Conc (getNumCapabilities)
+import Data.Binary ( Binary(get, put)
+                   , Get
+                   , decode
+                   , encode)
+import Data.Binary.Get (runGet)
+import Data.Binary.Put (runPut)
+import qualified Data.ByteString.Lazy as Bytes
+import qualified Data.HashMap.Strict as HashMap
+import qualified Data.HashSet as HashSet
+import Data.List (isInfixOf, sort)
+import Data.Maybe (fromMaybe)
+import qualified Data.Map.Strict as Map
+import qualified Data.Set as Set
+import Data.Word (Word64)
+import GHC.Float (castDoubleToWord64)
+import Test.QuickCheck hiding (collect, label, sample, total)
+import Test.Hspec ( Spec
+                  , describe
+                  , expectationFailure
+                  , it
+                  , shouldThrow)
+
+import ExchangeAlgebra.Algebra hiding (map, filter)
+import ExchangeAlgebra.Accounting.Closing ( ClosingSide(..)
+                                             , SettleRule
+                                             , closingSide
+                                             , retainedEarningsRule
+                                             )
+import qualified ExchangeAlgebra.Accounting.Closing as Settle
+import ExchangeAlgebra.Simulation.Ledger.Indexed
+import ExchangeAlgebra.Algebra.Posting ( PostSide(..)
+                                       , Posted
+                                       , Posting
+                                       , entry
+                                       , posted
+                                       , postingAlg
+                                       , sideHat
+                                       )
+import qualified ExchangeAlgebra.Journal as Journal
+import ExchangeAlgebra.Accounting.Account (AccountTitles(..))
+import ExchangeAlgebra.Accounting.Exchange (ExBaseClass(..))
+import qualified ExchangeAlgebra.Algebra.Internal as Raw (Alg(Single))
+import qualified ExchangeAlgebra.Journal.Transfer.Rule as Carry
+import qualified Oracle as LegacyLedger
+
+-- | Three axes leave multiple bases in each partition component.
+type TestBase = HatBase (AccountTitles, CountUnit, CountUnit)
+
+-- | Coordinates without the posting side.
+type TestPart = (AccountTitles, CountUnit, CountUnit)
+
+-- | The first two coordinates identify a component.
+type TestKey = (AccountTitles, CountUnit)
+
+-- | Integer notes distinguish several postings in the same component.
+type TestLedger = Ledger Int TestBase
+
+-- | Fail a fixture immediately if the checked ledger operation fails.
+requireLedger :: Either (LedgerError TestBase) TestLedger -> TestLedger
+requireLedger result = case result of
+    Right ledger -> ledger
+    Left failure -> error ("indexed ledger fixture: " ++ show failure)
+
+-- | Apply a carry in fixtures whose sums are within range.
+carryOk :: (Int -> Bool) -> Int -> TestLedger -> TestLedger
+carryOk selected note = requireLedger . carryBefore selected note
+
+-- | Apply a settlement in fixtures whose sums are within range.
+settleOk :: SettleRule -> (Int -> Bool) -> HashSet.HashSet TestPart
+         -> Int -> TestLedger -> TestLedger
+settleOk rule selected parts note = requireLedger
+    . settle rule
+             selected
+             parts
+             note
+
+-- | A local axis with an NFData instance for the populated Liner fixture.
+data Tiny
+    = First
+    | Second
+    | Any
+    deriving (Eq, Ord, Show, Enum, Generic)
+
+instance Hashable Tiny where
+    hashWithSalt salt = hashWithSalt salt . fromEnum
+
+instance NFData Tiny
+
+instance Element Tiny where
+    wildcard = Any
+
+-- | This independent base gives the NFData fixture fully strict axes.
+type ForceBase = HatBase (Tiny, Tiny, Tiny)
+
+instance Partition ForceBase where
+    type PartKey ForceBase = (Tiny, Tiny)
+    partKey _ (first, second, _) = (first, second)
+    type Group ForceBase = Tiny
+    groupOf _ = fst
+
+instance Partition TestBase where
+    type PartKey TestBase = TestKey
+    partKey _ (title, unit, _) = (title, unit)
+    type Group TestBase = AccountTitles
+    groupOf _ = fst
+
+-- | Settlement fixtures use the same three-axis base as the index laws.
+instance ExBaseClass TestBase where
+    getAccountTitle (_ :< (title, _, _)) = title
+    setAccountTitle (side :< (_, unit, axis)) title = side :< (title, unit, axis)
+
+-- | Each input posting may have several entries and a distinct note.
+data LedgerCase = LedgerCase [(Int, [(PostSide, Double, TestPart)])] TestBase
+    deriving (Show)
+
+-- | Reject a malformed fixed or generated test amount immediately.
+checked :: Double -> Posted Double
+checked value = case posted value of
+    Right result -> result
+    Left failure -> error ("invalid ledger test amount: " ++ show failure)
+
+-- | Combine checked entries through the posting monoid.
+makePosting :: [(PostSide, Double, TestPart)] -> Posting Double TestBase
+makePosting = foldMap (\(side, value, part) -> entry side (checked value) part)
+
+-- | Post each generated record in list order.
+build :: LedgerCase -> TestLedger
+build (LedgerCase records _) = foldl step emptyLedger records
+  where
+    step ledger (note, entries) = post note (makePosting entries) ledger
+
+-- | Include stored wildcards in every coordinate axis.
+genPart :: Gen TestPart
+genPart = (,,) <$> elements [Cash, Products, Sales, wildcard]
+                  <*> elements [Yen, Amount, Dollar, wildcard]
+                  <*> elements [Yen, Amount, Dollar, wildcard]
+
+-- | Independently sample the three query hats.
+genQuery :: Gen TestBase
+genQuery = (:<) <$> elements [Hat, Not, HatNot] <*> genPart
+
+-- | Generate several notes and posting lists, including empty lists.
+genCaseWith :: Gen Double -> Gen LedgerCase
+genCaseWith genValue = do
+    count <- chooseInt (0, 12)
+    records <- vectorOf count $ do
+        note <- chooseInt (0, 3)
+        entryCount <- chooseInt (0, 5)
+        entries <- vectorOf entryCount $ do
+            side <- elements [HatSide, NotSide]
+            value <- genValue
+            part <- genPart
+            pure (side, value, part)
+        pure (note, entries)
+    LedgerCase records <$> genQuery
+
+-- | Integer inputs include values near 2^50; IX-1 applies below 2^53.
+genIntegerCase :: Gen LedgerCase
+genIntegerCase = genCaseWith $ frequency
+    [ (8, fromIntegral <$> chooseInt (0, 1000))
+    , (2, fromIntegral <$> chooseInteger (2 ^ (50 :: Int) - 1000, 2 ^ (50 :: Int) + 1000))
+    ]
+
+-- | Mix ordinary integer cases with a fresh base whose positive postings cancel.
+-- At most 60 generated entries leave a free base among the 64 possible coordinates.
+genComponentCase :: Gen LedgerCase
+genComponentCase = frequency [(1, genIntegerCase), (1, cancellationCase)]
+  where
+    -- A base absent from the other records makes the injected pair exactly zero.
+    cancellationCase :: Gen LedgerCase
+    cancellationCase = do
+        LedgerCase records query <- genIntegerCase
+
+        let occupied = [part | (_, entries) <- records, (_, _, part) <- entries]
+
+        part   <- genPart `suchThat` (`notElem` occupied)
+        amount <- fromIntegral <$> chooseInt (1, 1000)
+
+        pure $ LedgerCase (records ++ [(1, [(NotSide, amount, part)]),
+                                      (2, [(HatSide, amount, part)])]) query
+
+-- | Decimal fractions and a large value expose floating-point order.
+genFractionalCase :: Gen LedgerCase
+genFractionalCase = genCaseWith $ elements
+    [0, 0.1, 0.2, 0.3, 0.5, 1, 1.25, 2.5, 1000000000000000]
+
+-- | Enumerate the scalar sequence in exactly the order used by post.
+scalars :: LedgerCase -> [(Int, PostSide, Double, TestPart)]
+scalars (LedgerCase records _) = concatMap expand records
+  where
+    -- Recover the scalar fold order used by the implementation.
+    expand (note, entries) = reverse $ foldEntries collect [] (postingAlg (makePosting entries))
+      where
+        collect previous value postingBase =
+            (note, concreteSide (hat postingBase), value, base postingBase) : previous
+        concreteSide Hat = HatSide
+        concreteSide Not = NotSide
+        concreteSide HatNot = error "scalars: Posting concrete-side invariant violated"
+
+-- | Project one base part to its component key.
+keyOf :: TestPart -> TestKey
+keyOf (title, unit, _) = (title, unit)
+
+-- | Give a scalar its Not-minus-Hat sign without aggregating it.
+signedScalar :: PostSide -> Double -> Double
+signedScalar NotSide value = value
+signedScalar HatSide value = negate value
+
+-- | Read an exact net from all journal components.
+exactAt :: TestPart -> Journal.Journal Int Double TestBase -> Double
+exactAt = exactAtWith Just
+
+-- | Read an exact net using an explicit component selection.
+exactAtWith :: (TestPart -> Maybe TestPart)
+            -> TestPart -> Journal.Journal Int Double TestBase
+            -> Double
+exactAtWith select part source = Map.findWithDefault 0 part
+    (balanceMapBy select (Journal.toAlg source))
+
+-- | Compute n*u*sum(abs input), u=2^-53, without rounding the test bound.
+errorBound :: [Double] -> Rational
+errorBound values = fromIntegral (length values) / (2 ^ (53 :: Int))
+                  * sum (map toRational values)
+
+-- | Compare one sequential index value with the E1 bound.
+nearExact :: [Double] -> Double -> Double -> Bool
+nearExact values actual expected =
+    not (isNaN actual || isInfinite actual)
+    && abs (toRational actual - toRational expected) <= errorBound values
+
+-- | IX-1: bounded integer postings have exact signed addition per base.
+propIntegerNet :: Property
+propIntegerNet = forAll genIntegerCase $ \sample@(LedgerCase records _) ->
+    forAll genPart $ \part ->
+        forAll (chooseInt (0, 3)) $ \note ->
+            forAll (listOf $ (,,) <$> elements [HatSide, NotSide]
+                                  <*> frequency
+                                      [ (8, fromIntegral <$> chooseInt (0, 1000))
+                                      , (2, fromIntegral <$> chooseInteger
+                                          (2 ^ (50 :: Int) - 1000, 2 ^ (50 :: Int) + 1000)) ]
+                                  <*> genPart) $ \entries ->
+                let ledger = build sample
+                    next = post note (makePosting entries) ledger
+                    delta = sum [signedScalar side value
+                                | (side, value, item) <- entries, item == part]
+                    bounded = sum [value | (_, _, value, _) <- scalars sample]
+                            + sum [value | (_, value, _) <- entries] < 2 ^ (53 :: Int)
+                in bounded ==> counterexample (show (records, part, entries)) $
+                    netAt next part == netAt ledger part + Signed delta
+
+-- | IX-2: the sequential index stays within E1 of the exact journal net.
+propExactNet :: Property
+propExactNet = forAll genFractionalCase $ \sample ->
+    let ledger = build sample
+        parts = Set.toList $ Set.fromList [part | (_, _, _, part) <- scalars sample]
+        agrees part =
+                let expected = exactAt part (journal ledger)
+                    values = [value | (_, _, value, item) <- scalars sample, item == part]
+                in counterexample (show (part, values, netAt ledger part, expected)) $
+                    nearExact values (getSigned (netAt ledger part)) expected
+    in conjoin (map agrees parts)
+
+-- | IX-3: components partition posted bases until carryover drops zero balances.
+propComponents :: Property
+propComponents = checkCoverage $ forAll genComponentCase $ \sample ->
+    let before = build sample
+        after  = carryOk (< 2) 7 before
+
+        parts :: Set.Set TestPart
+        parts = Set.fromList [part | (_, _, _, part) <- scalars sample]
+
+        -- Carry filters the domain using sequential balances, not journal recomputation.
+        retained :: Set.Set TestPart
+        retained = Set.filter ((/= 0) . netAt before) parts
+
+        -- Check each partition against its expected domain and exact net readout.
+        check :: TestLedger -> Set.Set TestPart -> Bool
+        check ledger expected = actual == expected && disjoint && values
+          where
+            keys = Set.toList (Set.map keyOf parts)
+
+            members :: TestKey -> Set.Set TestPart
+            members = Set.fromList . HashMap.keys . component ledger
+
+            actual = Set.unions (map members keys)
+
+            disjoint = and [left == right || Set.disjoint (members left) (members right)
+                           | left <- keys, right <- keys]
+
+            values = and [value == netAt ledger part
+                         | key <- keys, (part, value) <- HashMap.toList (component ledger key)]
+    in cover 30 (Set.size retained < Set.size parts) "zero balance before carry"
+     $ counterexample (show sample)
+     $ conjoin [property (check before parts), property (check after retained)]
+
+-- | IX-3/IX-1/IX-10: cancellation remains selectable before carry, then reposting
+-- restores the dropped base with exact bounded integer addition and group membership.
+propSettledReposting :: Property
+propSettledReposting = forAll genPart $ \part ->
+    forAll (chooseInt (1, 1000)) $ \amount ->
+        forAll (chooseInt (1, 1000)) $ \nextAmount ->
+            forAll (elements [NotSide, HatSide]) $ \side ->
+                let key   = keyOf part
+                    group = fst key
+
+                    value :: Double
+                    value = fromIntegral amount
+
+                    nextValue :: Double
+                    nextValue = fromIntegral nextAmount
+
+                    -- Separate notes model cancellation in the current period.
+                    cancelled :: TestLedger
+                    cancelled = post 2 (makePosting [(HatSide, value, part)])
+                              $ post 1 (makePosting [(NotSide, value, part)]) emptyLedger
+
+                    carried = carryOk (const True) 3 cancelled
+                    later   = post 4 (makePosting [(side, nextValue, part)]) carried
+                in counterexample (show (part, amount, nextAmount, side)) $ conjoin
+                    [ HashMap.lookup part (component cancelled key) === Just 0
+                    , property (HashMap.null (component carried key))
+                    , castDoubleToWord64 (getSigned (netAt cancelled part))
+                      === castDoubleToWord64 (getSigned (netAt carried part))
+                    , HashMap.lookup part (component later key) === Just (netAt later part)
+                    , netAt later part === netAt carried part + Signed (signedScalar side nextValue)
+                    , componentsOf carried group === componentsOf cancelled group
+                    , componentsOf later group === componentsOf cancelled group
+                    ]
+
+-- | Observe each note's posting multiset, ignoring notes with no entries.
+sameJournal :: Journal.Journal Int Double TestBase
+            -> Journal.Journal Int Double TestBase -> Bool
+sameJournal left right = observations left == observations right
+  where
+    -- Ignore empty note buckets when comparing posting multisets.
+    observations = HashMap.filter (not . null) . HashMap.map toASCList . Journal.toMap
+
+-- | Sequential flow accumulation deliberately uses old + new.
+expectedFlow :: LedgerCase
+             -> Int
+             -> TestKey
+             -> PostSide
+             -> TestBase
+             -> Map.Map TestPart Double
+expectedFlow sample note key side query = foldl add Map.empty (scalars sample)
+  where
+    -- Only selected note, component, side, and query matches contribute.
+    add totals (entryNote, entrySide, value, part)
+        | entryNote == note && entrySide == side && keyOf part == key
+          && ignoreWildcard part (base query) == part =
+            Map.alter (Just . maybe value (+ value)) part totals
+        | otherwise = totals
+
+-- | The two gross sides are accumulated separately in posting order.
+expectedSides :: LedgerCase -> TestKey -> Map.Map TestPart (Double, Double)
+expectedSides sample key = foldl add Map.empty (scalars sample)
+  where
+    -- Each posting advances exactly one gross side in source order.
+    add totals (_, side, value, part)
+        | keyOf part == key = Map.alter (Just . advance . maybe (0, 0) id) part totals
+        | otherwise = totals
+      where
+        advance (notTotal, hatTotal) = case side of
+            NotSide -> (notTotal + value, hatTotal)
+            HatSide -> (notTotal, hatTotal + value)
+
+-- | IX-4: note/side flow has the same scalar addition order as foldEntries.
+propFlows :: Property
+propFlows = forAll genFractionalCase $ \sample@(LedgerCase _ query) ->
+    let ledger = build sample
+        keys = Set.toList $ Set.fromList [keyOf part | (_, _, _, part) <- scalars sample]
+        check note key side =
+            let expected = expectedFlow sample note key side query
+                actual = flowIn ledger note key side query
+            in counterexample (show (note, key, side, query, expected, actual))
+                (actual == Map.toAscList expected)
+        checkSides key =
+            let expected = expectedSides sample key
+                actual = Map.fromList (HashMap.toList (sidesIn ledger key))
+            in counterexample (show (key, expected, actual)) (actual == expected)
+        cleared = clearFlows ledger
+        clearCheck = all (\note -> all (\key -> all (\side ->
+            null (flowIn cleared note key side query)) [HatSide, NotSide]) keys) [0..3]
+        reposted = post 1 (makePosting [(NotSide, 0.3, (Cash, Yen, Amount))]) cleared
+        fresh = expectedFlow (LedgerCase [(1, [(NotSide, 0.3, (Cash, Yen, Amount))])] query)
+                             1 (Cash, Yen) NotSide query
+    in conjoin [conjoin [check note key side | note <- [0..3], key <- keys,
+                                              side <- [HatSide, NotSide]],
+                conjoin (map checkSides keys),
+                property clearCheck,
+                property (sameJournal (journal ledger) (journal cleared)),
+                property (all (\part -> netAt ledger part == netAt cleared part)
+                              [part | (_, _, _, part) <- scalars sample]),
+                property (all (\key -> sidesIn ledger key == sidesIn cleared key) keys),
+                property (all (\key -> component ledger key == component cleared key) keys),
+                property (all (\group -> componentsOf ledger group
+                                       == componentsOf cleared group)
+                              [Cash, Products, Sales, wildcard]),
+                property (flowIn reposted 1 (Cash, Yen) NotSide query
+                          == Map.toAscList fresh)]
+
+-- | IX-8b: query index agrees with exact projection within E1 per base.
+propQuery :: Property
+propQuery = forAll genFractionalCase $ \sample@(LedgerCase _ query) ->
+    let ledger = build sample
+        keys = keyOf (base query) :
+            Set.toList (Set.fromList [keyOf part | (_, _, _, part) <- scalars sample])
+    in forAll (elements keys) $ \key ->
+        let selected = [part | (_, _, _, part) <- scalars sample,
+                               keyOf part == key,
+                               ignoreWildcard part (base query) == part]
+            projected = Journal.projWithBase
+                [merge HatNot (base query)] (journal ledger)
+            actualList = queryIn ledger key query
+            actual = Map.fromList actualList
+            expectedParts = Set.fromList selected
+            selectPart part
+                | keyOf part == key = Just part
+                | otherwise = Nothing
+            check part =
+                    let expected = exactAtWith selectPart part projected
+                        values = [value | (_, _, value, item) <- scalars sample, item == part]
+                    in counterexample (show (part, actual, expected)) $
+                        maybe False (\observed ->
+                            nearExact values (getSigned observed) expected)
+                            (Map.lookup part actual)
+        in counterexample (show (sample, key)) $
+            actualList == Map.toAscList actual
+            && Set.fromList (Map.keys actual) == expectedParts
+            .&&. conjoin (map check (Set.toList expectedParts))
+
+-- | The journal contains the multiset of raw scalar entries under each note.
+propJournal :: Property
+propJournal = forAll genFractionalCase $ \sample@(LedgerCase records _) ->
+    let observed = journal (build sample)
+        oracle = foldMap (\(note, entries) -> fromList (map raw entries) Journal..| note)
+                         records
+        raw (side, value, part) =
+            value .@ merge (sideHat side) part
+    in counterexample (show sample) (sameJournal observed oracle)
+
+-- | IX-10: only posted components are listed, sorted within their group.
+propGroup :: Property
+propGroup = forAll genIntegerCase $ \sample ->
+    let ledger = build sample
+        keys = Set.toList $ Set.fromList [keyOf part | (_, _, _, part) <- scalars sample]
+        groups = [Cash, Products, Sales, wildcard]
+    in counterexample (show sample) $ all (\group ->
+        componentsOf ledger group == sort [key | key <- keys, fst key == group]) groups
+
+-- | Report a fixed assertion failure through the executable's exit status.
+assertTest :: String -> Bool -> IO ()
+assertTest label success = unless success $
+    expectationFailure ("indexed ledger: " ++ label)
+
+-- | Run 200 generated cases and fail the executable on a counterexample.
+quickProperty :: Testable property => String -> property -> IO ()
+quickProperty label proposition = do
+    result <- quickCheckWithResult stdArgs { maxSuccess = 200, chatty = False } proposition
+    unless (isSuccess result) $
+        expectationFailure ("indexed ledger: " ++ label ++ ": " ++ output result)
+
+-- | Fixed cases pin wildcard direction, empty and zero-only postings, and clear.
+testRegressions :: IO ()
+testRegressions = do
+    let wild = (Cash, Yen, wildcard)
+        concrete = (Cash, Yen, Amount)
+        key = (Cash, Yen)
+        query side part = side :< part
+        empty = emptyLedger :: TestLedger
+        ledger = post 1 (makePosting [(NotSide, 2, wild), (HatSide, 2, concrete)]) empty
+        zeroOnly = post 1 (makePosting [(NotSide, 0, concrete)]) empty
+    assertTest "stored wildcard is a value" $
+        queryIn ledger key (query HatNot concrete) == [(concrete, Signed (-2))]
+    assertTest "query wildcard selects stored wildcard" $
+        Map.fromList (queryIn ledger key (query HatNot wild))
+            == Map.fromList [(wild, Signed 2), (concrete, Signed (-2))]
+    assertTest "query hat is ignored" $
+        all (\side -> queryIn ledger key (query side wild)
+                   == queryIn ledger key (query HatNot wild)) [Hat, Not]
+    assertTest "flow stored wildcard is a value" $
+        null (flowIn ledger 1 key NotSide (query HatNot concrete))
+        && flowIn ledger 1 key NotSide (query HatNot wild) == [(wild, 2)]
+    assertTest "flow query hat is ignored" $
+        all (\side -> flowIn ledger 1 key NotSide (query side wild)
+                   == flowIn ledger 1 key NotSide (query HatNot wild)) [Hat, Not]
+    assertTest "absent and empty components" $
+        HashMap.null (component empty key) && null (componentsOf empty Cash)
+        && null (queryIn empty key (query HatNot wild))
+        && netAt empty concrete == Signed 0
+        && netAt ledger (Products, Yen, Amount) == Signed 0
+        && HashMap.null (sidesIn ledger (Products, Yen))
+        && null (flowIn ledger 99 key NotSide (query HatNot wild))
+    assertTest "zero-only posting is not indexed" $
+        HashMap.null (component zeroOnly key) && null (componentsOf zeroOnly Cash)
+        && null (flowIn zeroOnly 1 key NotSide (query HatNot concrete))
+    let cancelled = post 1 (makePosting [(NotSide, 0.1, concrete),
+                                          (HatSide, 0.1, concrete)]) empty
+    assertTest "cancelled component remains listed" $
+        componentsOf cancelled Cash == [key]
+        && HashMap.member concrete (component cancelled key)
+    let ordered = post 1 (makePosting [(NotSide, 1e16, concrete),
+                                        (NotSide, 1, concrete),
+                                        (NotSide, 1, concrete)]) empty
+        observed = Map.fromList (flowIn ordered 1 key NotSide (query HatNot concrete))
+        oracle = foldEntries (\sumSoFar value _ -> sumSoFar + value) 0
+                    (postingAlg (makePosting [(NotSide, 1e16, concrete),
+                                         (NotSide, 1, concrete),
+                                         (NotSide, 1, concrete)]))
+    assertTest "flow uses foldEntries scalar order" (observed == Map.singleton concrete oracle)
+    let mixed = makePosting [(NotSide, 1e16, concrete), (NotSide, 1, concrete),
+                             (HatSide, 1e16, concrete), (HatSide, 0.3, concrete)]
+        initial = post 1 (makePosting [(NotSide, 0.2, concrete)]) empty
+        accumulated = post 1 mixed initial
+        netStep total value postingBase = case hat postingBase of
+            Not -> total + value
+            Hat -> total - value
+            HatNot -> error "netStep: Posting concrete-side invariant violated"
+        sequentialNet = foldEntries netStep 0.2 (postingAlg mixed)
+    assertTest "net uses each scalar in foldEntries order" $
+        getSigned (netAt accumulated concrete) == sequentialNet
+    let large = 2 ^ (53 :: Int)
+        rounded = post 3 (makePosting [(HatSide, large, concrete)]) $
+            post 2 (makePosting [(NotSide, 1, concrete)]) $
+            post 1 (makePosting [(NotSide, large, concrete)]) empty
+    assertTest "sequential net differs from exact cancellation within E1" $
+        getSigned (netAt rounded concrete) == 0
+        && exactAt concrete (journal rounded) == 1
+        && nearExact [large, 1, large] (getSigned (netAt rounded concrete)) 1
+
+-- | Forcing a populated Liner also forces the ledger indexes and key list.
+testNFData :: IO ()
+testNFData = do
+    let forcePosting :: [(PostSide, Double, (Tiny, Tiny, Tiny))]
+                     -> Posting Double ForceBase
+        forcePosting = foldMap (\(side, value, part) ->
+            entry side (checked value) part)
+        ledger = post 1 (forcePosting
+            [(NotSide, 2, (First, First, Second)),
+             (HatSide, 1, (First, First, First)),
+             (NotSide, 3, (Second, First, First))]) emptyLedger
+            :: Ledger Int ForceBase
+    forced <- evaluate (force ledger)
+    assertTest "NFData Liner fixture" $
+        length (componentsOf forced First) == 1
+        && length (componentsOf forced Second) == 1
+
+-- | Decode without access to the private ledger constructor.
+roundTrip :: TestLedger -> TestLedger
+roundTrip = decode . encode
+
+-- | Observe every fixture index with IEEE bits, including signed zeros.
+indexBits :: TestLedger -> Bytes.ByteString
+indexBits ledger = encode (nets, sides, flows, groups)
+  where
+    -- Enumerate every group used by the fixed and generated fixtures.
+    titles = [Cash, Products, Sales, SalesCost, RetainedEarnings, NetIncome, wildcard]
+    -- Preserve the indexed component order within those groups.
+    keys = concatMap (componentsOf ledger) titles
+    query = HatNot :< (wildcard, wildcard, wildcard) :: TestBase
+    ordered = Map.toAscList . Map.fromList . HashMap.toList
+    bits = castDoubleToWord64
+    -- Encode all index views independently of the ledger's Binary instance.
+    nets = [(key, [(part, bits (getSigned value))
+                  | (part, value) <- ordered (component ledger key)]) | key <- keys]
+    sides = [(key, [(part, (bits nots, bits hats))
+                   | (part, (nots, hats)) <- ordered (sidesIn ledger key)]) | key <- keys]
+    flows = [(note, key, side, [(part, bits value)
+                             | (part, value) <- flowIn ledger note key side query])
+            | note <- [0..9], key <- keys, side <- [NotSide, HatSide]]
+    groups = [(title, componentsOf ledger title) | title <- titles]
+
+-- | Sum stored entries as rationals, keeping both sides before any rounding.
+rationalSides :: Journal.Journal Int Double TestBase -> Map.Map TestPart (Rational, Rational)
+rationalSides = foldEntries add Map.empty . Journal.toAlg
+  where
+    -- Keep the two sides distinct before any subtraction or rounding.
+    add totals value postingBase = Map.insertWith combine (base postingBase) pair totals
+      where
+        pair = case hat postingBase of
+            Not -> (toRational value, 0)
+            Hat -> (0, toRational value)
+            HatNot -> error "rationalSides: concrete-side invariant violated"
+    -- Add exact contributions for a repeated base.
+    combine (nots, hats) (oldNots, oldHats) = (nots + oldNots, hats + oldHats)
+
+-- | Read the mathematical balance without rounding the oracle.
+rationalNet :: TestPart -> Journal.Journal Int Double TestBase -> Rational
+rationalNet part recorded = uncurry (-) (Map.findWithDefault (0, 0) part (rationalSides recorded))
+
+-- | Independent one-rounding carry oracle built from rational entry sums.
+carryOracle :: (Int -> Bool) -> Int -> TestLedger -> Journal.Journal Int Double TestBase
+carryOracle expired note ledger = retained <> carried
+  where
+    original = journal ledger
+    -- Retain unselected entries with their original notes and sides.
+    retained = Journal.filterWithNote (\key _ -> not (expired key)) original
+    old = Journal.filterWithNote (\key _ -> expired key) original
+    -- Round one signed net for each expired base.
+    carried = Map.foldlWithKey' append mempty (rationalSides old)
+    append recorded part (nots, hats)
+        | amount == 0 = recorded
+        | amount > 0 = recorded <> ((fromRational amount .@ merge Not part) Journal..| note)
+        | otherwise = recorded <> ((fromRational (negate amount) .@ merge Hat part) Journal..| note)
+      where
+        amount = nots - hats
+
+-- | Exact size of the single rounding allowed for an expired base balance.
+carryRounding :: (Int -> Bool) -> TestPart -> TestLedger -> Rational
+carryRounding expired part ledger = abs (toRational rounded - exact)
+  where
+    -- Compare the exact expired net with its single Double rounding.
+    exact = rationalNet part (Journal.filterWithNote (\note _ -> expired note) (journal ledger))
+    rounded = fromRational exact :: Double
+
+-- | Compare side totals with exact current entries rounded once per side.
+exactSidesMatch :: TestLedger -> TestKey -> Bool
+exactSidesMatch ledger key = observed == expected
+  where
+    pairBits (nots, hats) = (castDoubleToWord64 nots, castDoubleToWord64 hats)
+    -- Observe the current side index without changing its floating-point bits.
+    observed = Map.map pairBits (Map.fromList (HashMap.toList (sidesIn ledger key)))
+    -- Round each exact journal-side sum only once.
+    expected = Map.map (pairBits . roundPair) $
+        Map.filterWithKey (\part _ -> keyOf part == key) (rationalSides (journal ledger))
+    roundPair (nots, hats) = (fromRational nots, fromRational hats)
+
+-- | IX-3/IX-5/IX-9/IX-10: carry drops zero net bases, preserves net/flow bits
+-- and group membership, and rebuilds all side components.
+propCarry :: Property
+propCarry = forAll genFractionalCase $ \sample ->
+    forAll (chooseInt (0, 4)) $ \cutoff ->
+        let before = build sample
+            expired = (< cutoff)
+            after = carryOk expired 7 before
+            parts = Set.toList (Set.fromList [part | (_, _, _, part) <- scalars sample])
+            keys = Set.toList (Set.fromList (map keyOf parts))
+            query = HatNot :< (wildcard, wildcard, wildcard) :: TestBase
+            netMatches part = castDoubleToWord64 (getSigned (netAt before part))
+                            == castDoubleToWord64 (getSigned (netAt after part))
+            balanceMatches part = abs (rationalNet part (journal after)
+                                      - rationalNet part (journal before))
+                                <= carryRounding expired part before
+            sidesMatch key = exactSidesMatch after key
+            flowMatches note key side =
+                [(part, castDoubleToWord64 value)
+                | (part, value) <- flowIn before note key side query]
+                == [(part, castDoubleToWord64 value)
+                   | (part, value) <- flowIn after note key side query]
+        in counterexample (show (sample, cutoff)) $ conjoin
+            [ property (sameJournal (journal after) (carryOracle expired 7 before))
+            , property (all netMatches parts)
+            , property (all (all (/= 0) . HashMap.elems . component after) keys)
+            , property (all balanceMatches parts)
+            , property (all sidesMatch keys)
+            , property (and [flowMatches note key side
+                            | note <- [0..7], key <- keys, side <- [NotSide, HatSide]])
+            , property (all (\title -> componentsOf before title == componentsOf after title)
+                            [Cash, Products, Sales, wildcard])
+            , property (indexBits after == indexBits (roundTrip after))
+            , property (sameJournal (journal after) (journal (roundTrip after)))
+            ]
+
+-- | IX-2 and IX-8b: interleave two carries with fractional postings. Compare
+-- against original postings for E1 and the current journal for E1 + E2.
+propCarrySequence :: Property
+propCarrySequence = forAll genFractionalCase $ \sample@(LedgerCase records query) ->
+    let (first, rest) = splitAt (length records `div` 3) records
+        (second, third) = splitAt (length rest `div` 2) rest
+        beforeFirst = build (LedgerCase first query)
+        afterFirst = carryOk (< 2) 7 beforeFirst
+        append ledger entries = foldl (\current (note, items) ->
+            post note (makePosting items) current) ledger entries
+        beforeSecond = append afterFirst second
+        afterSecond = carryOk (< 8) 8 beforeSecond
+        final = append afterSecond third
+        original = build sample
+        parts = Set.toList (Set.fromList [part | (_, _, _, part) <- scalars sample])
+        check part =
+            let values = [value | (_, _, value, item) <- scalars sample, item == part]
+                e1 = errorBound values
+                e2 = carryRounding (< 2) part beforeFirst + carryRounding (< 8) part beforeSecond
+                actual = toRational (getSigned (netAt final part))
+                queryResult = lookup part (queryIn final (keyOf part) query)
+                queryMatches = case queryResult of
+                    Nothing    -> ignoreWildcard part (base query) /= part
+                               || (not (HashMap.member part (component final (keyOf part)))
+                                   && netAt final part == 0
+                                   && abs (rationalNet part (journal final)) <= e1 + e2)
+                    Just value ->
+                        let observed = toRational (getSigned value)
+                            projected = Journal.projWithBase [merge HatNot (base query)]
+                                (journal final)
+                            roundedMatches =
+                                abs (observed - toRational (exactAt part projected)) <= e1 + e2
+                        in abs (observed - rationalNet part (journal final)) <= e1 + e2
+                           && roundedMatches
+                exactOracle = abs (actual - toRational (exactAt part (journal original))) <= e1
+            in counterexample (show (part, actual, e1, e2)) $ conjoin
+                [ property (abs (actual - rationalNet part (journal original)) <= e1)
+                , property exactOracle
+                , property queryMatches
+                ]
+    in counterexample (show sample) (conjoin (map check parts))
+
+-- | IX-6: all readouts and journal entries survive serialization before and
+-- after carryover, including clearFlows and subsequent updates.
+propLedgerBinary :: Property
+propLedgerBinary = forAll genFractionalCase $ \sample ->
+    let original = build sample
+        carried = carryOk (< 2) 7 original
+        states = [original, carried, clearFlows carried]
+        append ledger = post 9 (makePosting [(NotSide, 0.1, (Cash, Yen, Amount))]) ledger
+        check ledger = indexBits ledger == indexBits (roundTrip ledger)
+                    && sameJournal (journal ledger) (journal (roundTrip ledger))
+                    && indexBits (append ledger) == indexBits (append (roundTrip ledger))
+    in counterexample (show sample) (all check states)
+
+-- | Integer settlement inputs include both directions, ineligible accounts,
+-- multiple notes, and distinct bases sharing the same destination.
+genSettlement :: Gen LedgerCase
+genSettlement = genSettlementWith (fromIntegral <$> chooseInt (0, 10000))
+
+genSettlementFractional :: Gen LedgerCase
+genSettlementFractional = genSettlementWith $ elements [0, 0.1, 0.2, 0.3, 1.25, 2.5]
+
+genSettlementWith :: Gen Double -> Gen LedgerCase
+genSettlementWith genValue = do
+    count <- chooseInt (1, 30)
+    records <- vectorOf count $ do
+        note <- chooseInt (0, 3)
+        side <- elements [NotSide, HatSide]
+        value <- genValue
+        title <- elements [Sales, SalesCost, Cash, RetainedEarnings, NetIncome]
+        unit <- elements [Yen, Dollar]
+        axis <- elements [Amount, Yen]
+        pure (note, [(side, value, (title, unit, axis))])
+    pure (LedgerCase records (HatNot :< (wildcard, wildcard, wildcard)))
+
+-- | IX-11 compares generated entries, never differences of accumulated indexes.
+-- Selected flows come from the pre-call snapshot, also when output note 1 is selected.
+propSettle :: Property
+propSettle = forAll genSettlement $ \sample@(LedgerCase _ query) ->
+    forAll (sublistOf (Set.toList (Set.fromList [part | (_, _, _, part) <- scalars sample]))) $
+        \requested -> forAll (shuffle requested) $ \permuted ->
+            let before = build sample
+                wanted = HashSet.fromList requested
+                selected = odd
+                after = settleOk retainedEarningsRule
+                                 selected
+                                 wanted
+                                 1
+                                 before
+                other = settleOk retainedEarningsRule
+                                 selected
+                                 (HashSet.fromList permuted)
+                                 1
+                                 before
+                -- Entry multisets distinguish additions even if the output note already exists.
+                entries recorded = Map.fromListWith (+)
+                    [((note, hat postingBase, base postingBase, value), 1 :: Int)
+                    | (note, algebra) <- HashMap.toList (Journal.toMap recorded)
+                    , (value, postingBase) <- foldEntries (\xs v b -> (v, b) : xs) [] algebra]
+                additions = Map.filter (/= 0) $ Map.unionWith (+)
+                    (entries (journal after)) (Map.map negate (entries (journal before)))
+                generated part = sum [fromIntegral count * signedScalar side value
+                    | ((_, entryHat, item, value), count) <- Map.toList additions
+                    , item == part
+                    , let side = case entryHat of
+                              Not    -> NotSide
+                              Hat    -> HatSide
+                              HatNot -> error "propSettle: concrete-side invariant violated"]
+                eligible part@(title, _, _) = title /= RetainedEarnings
+                    && closingSide title /= Nothing && HashSet.member part wanted
+                sources = filter eligible requested
+                flow part = sum [signedScalar side value
+                                | (note, side, value, item) <- scalars sample
+                                , selected note, item == part]
+                target (_, unit, axis) = (RetainedEarnings, unit, axis)
+                direction (title, _, _) = case closingSide title of
+                    Just ClosingKeep -> 1
+                    Just ClosingFlip -> -1
+                    Nothing          -> 0
+                destinations = Set.toList (Set.fromList (map target sources))
+                sourceCheck part = castDoubleToWord64 (flow part + generated part)
+                                == castDoubleToWord64 0
+                targetCheck part = generated part == sum
+                    [direction source * flow source | source <- sort sources, target source == part]
+                unchanged = [part | (_, _, _, part) <- scalars sample
+                                  , not (eligible part), part `notElem` destinations]
+                newFlows = flowIn after
+                                  1
+                                  (Sales, Yen)
+                                  NotSide
+                                  query
+            in counterexample (show (sample, requested, additions)) $ conjoin
+                [ property (all sourceCheck sources)
+                , property (all targetCheck destinations)
+                , property (all (\part -> generated part == 0) unchanged)
+                , property (all (> 0) (Map.elems additions))
+                , property (Set.null (Set.intersection (Set.fromList sources)
+                                                      (Set.fromList destinations)))
+                , property (sameJournal (journal after) (journal other))
+                , property (indexBits after == indexBits other)
+                , property (indexBits after == indexBits (roundTrip after))
+                , property (newFlows == flowIn (roundTrip after)
+                                                 1
+                                                 (Sales, Yen)
+                                                 NotSide
+                                                 query)
+                ]
+
+-- | IX-11: each selected source closes within E1 of its exact scalar sum.
+propSettleFractional :: Property
+propSettleFractional = forAll genSettlementFractional $ \sample ->
+    let before = build sample
+        selected = odd
+        sources = Set.toList $ Set.fromList
+            [part | (_, _, _, part@(title, _, _)) <- scalars sample
+                  , title /= RetainedEarnings, closingSide title /= Nothing]
+        after = settleOk retainedEarningsRule
+                         selected
+                         (HashSet.fromList sources)
+                         31
+                         before
+        generated part =
+            [signedScalar side value
+            | (value, postingBase) <- foldEntries (\xs v b -> (v, b) : xs) []
+                (HashMap.lookupDefault mempty 31 (Journal.toMap (journal after)))
+            , base postingBase == part
+            , let side = case hat postingBase of
+                    Not -> NotSide
+                    Hat -> HatSide
+                    HatNot -> error "propSettleFractional: concrete-side invariant violated"]
+        check part =
+            let inputs = [signedScalar side value
+                         | (note, side, value, item) <- scalars sample
+                         , selected note, item == part]
+                -- The output note is fresh, so its entries are exactly the reversal.
+                exact = sum (map toRational (inputs ++ generated part))
+                bound = fromIntegral (length inputs) / (2 ^ (53 :: Int))
+                      * sum (map (abs . toRational) (inputs ++ generated part))
+            in abs exact <= bound
+        target (_, unit, axis) = (RetainedEarnings, unit, axis)
+        sign :: TestPart -> Rational
+        sign (title, _, _) = case closingSide title of
+            Just ClosingKeep -> 1
+            Just ClosingFlip -> -1
+            Nothing          -> 0
+        targets = Set.toList (Set.fromList (map target sources))
+        targetCheck destination =
+            let expected = sum
+                    [ sign source * toRational (signedScalar side value)
+                    | source <- sort sources
+                    , target source == destination
+                    , (note, side, value, item) <- scalars sample
+                    , selected note
+                    , item == source]
+                observed = sum (map toRational (generated destination))
+                inputs = [value | (note, _, value, item) <- scalars sample
+                                , selected note, item `elem` sources
+                                , target item == destination]
+                bound = errorBound inputs
+            in abs (observed - expected) <= bound
+    in counterexample (show sample) $
+        all check sources && all targetCheck targets
+
+-- | Sequential settlement pairs preserve T, 1, -T at the shared destination.
+testSettlementPairOrder :: IO ()
+testSettlementPairOrder = do
+    let titles = sort [Sales, InterestEarned, RentalIncome]
+        source title = (title, Yen, Amount)
+        retained = (RetainedEarnings, Yen, Amount)
+        large = 2 ^ (53 :: Int)
+        signedEntry (title, value)
+            | value < 0 = (HatSide, abs value, source title)
+            | otherwise = (NotSide, value, source title)
+        entries = map signedEntry (zip titles [large, 1, negate large])
+        before = post 1 (makePosting entries) emptyLedger
+        after = settleOk retainedEarningsRule (== 1)
+            (HashSet.fromList (map source titles)) 9 before
+    assertTest "settlement pairs retain T, 1, -T order" $
+        castDoubleToWord64 (getSigned (netAt after retained))
+        == castDoubleToWord64 0
+
+-- | Exercise concurrent readout of one fully evaluated shared ledger.
+testParallelReads :: IO ()
+testParallelReads = do
+    capabilities <- getNumCapabilities
+    unless (capabilities >= 4) $ fail "parallel ledger readout needs at least four capabilities"
+    let amount i = checked (fromIntegral (i `mod` 11 + 1))
+        shared = foldl (\ledger i -> post (i `mod` 7)
+            (entry NotSide (amount i)
+                (if even i then First else Second, First, Second)) ledger)
+            emptyLedger [1 .. 100] :: Ledger Int ForceBase
+    ledger <- evaluate (force shared)
+    let part = (First, First, Second)
+        key = (First, First)
+        queryBase = HatNot :< (First, First, Any)
+        readOne i = case i `mod` 5 of
+            0 -> show (netAt ledger part)
+            1 -> show (component ledger key)
+            2 -> show (queryIn ledger key queryBase)
+            3 -> show (sidesIn ledger key)
+            _ -> show (flowIn ledger
+                              (i `mod` 7)
+                              key
+                              NotSide
+                              queryBase)
+        jobs repetition = [repetition .. repetition + 999]
+    let repeatCheck 0 = pure ()
+        repeatCheck n = do
+            expected <- evaluate (force (map readOne (jobs n)))
+            actual <- evaluate (force
+                (map readOne (jobs n) `using` parListChunk 8 rdeepseq))
+            unless (actual == expected) $ fail "parallel ledger readout differs from sequential"
+            repeatCheck (n - 1)
+    repeatCheck (1000 :: Int)
+
+-- | Compare finite journals by exact normalization.
+sameBaseNet :: Journal.Journal Int Double TestBase
+            -> Journal.Journal Int Double TestBase
+            -> Bool
+sameBaseNet left right = case bar
+    (Journal.toAlg left .+ (.^) (Journal.toAlg right)) of
+        Zero -> True
+        _    -> False
+
+-- | S0-5: exact normalization matches the legacy Rational comparison in range.
+propSameBaseNet :: Property
+propSameBaseNet = checkCoverage $ forAll (chooseInt (0, 8)) $ \kind ->
+    forAll (chooseInt (1, 1000000)) $ \integer ->
+        let partA = (Sales, Yen, Amount)
+            partB = (Sales, Yen, Dollar)
+            value = fromIntegral integer
+            one note side amount part = fromList [amount .@ merge side part] Journal..| note
+            baseJournal = one 1 Not value partA
+            subnormal = encodeFloat 1 (-1074) :: Double
+            (left, right) = case kind of
+                0 -> (baseJournal, baseJournal)
+                1 -> (baseJournal <> one 2 Hat 0.5 partA,
+                      one 3 Hat 0.5 partA <> one 4 Not value partA)
+                2 -> (baseJournal,
+                      baseJournal <> one 3 Not 0.5 partA <> one 4 Hat 0.5 partA)
+                3 -> (baseJournal,
+                      one 2 Not (value + encodeFloat 1 (exponent value - 53)) partA)
+                4 -> (baseJournal, baseJournal <> one 3 Not subnormal partA)
+                5 -> (baseJournal, one 2 Not value partB)
+                6 -> (baseJournal <> one 2 Hat 0.25 partB,
+                      one 3 Hat 0.25 partB <> one 4 Not value partA)
+                7 -> (one 1 Not 0.1 partA <> one 2 Not 0.2 partA,
+                      one 3 Not 0.3 partA)
+                _ -> (one 1 Not 0.25 partA <> one 2 Not 0.5 partA,
+                      one 3 Not 0.75 partA)
+            expected = kind `elem` [0, 1, 2, 6, 8]
+        in cover 5 (kind == 0) "identical" $
+           cover 5 (kind == 1) "new note" $
+           cover 5 (kind == 2) "balanced sides" $
+           cover 5 (kind == 3) "one ulp" $
+           cover 5 (kind == 4) "subnormal" $
+           cover 5 (kind == 5) "distinct bases" $
+           cover 5 (kind == 6) "multiple bases equal" $
+           cover 5 (kind == 7) "decimal rounded equal" $
+           cover 5 (kind == 8) "binary decimal equal" $
+               let result = sameBaseNet left right
+               in counterexample (show (kind, integer, result)) $
+                   result == expected
+                   && LegacyLedger.balanceEq left right == Right result
+
+-- | The public core operations expose their original failure constructors.
+testCoreFailures :: IO ()
+testCoreFailures = do
+    let part = (Sales, Yen, Amount)
+        huge = encodeFloat 1 1023 :: Double
+        oversized :: Journal.Journal Int Double TestBase
+        oversized = fromList [huge .@ merge Not part, huge .@ merge Not part]
+            Journal..| (1 :: Int)
+    case Carry.carryBefore (const True) 2 oversized of
+        Left Carry.ResultOutOfRange -> pure ()
+        Left failure -> fail ("core carry returned wrong error: " ++ show failure)
+        Right _ -> fail "core carry must reject a side sum outside Double range"
+    let nonFiniteNet = Map.singleton part (1 / 0) :: Map.Map TestPart Settle.SignedNet
+        settlement = Settle.settleEntries Settle.retainedEarningsRule nonFiniteNet
+            :: Either (Settle.SettleError TestBase) (Settle.SettlementBatch TestBase)
+    case settlement of
+        Left (Settle.NonFiniteNet item) -> assertTest "core SettleError" (item == part)
+        Left other                      -> expectationFailure (show other)
+        Right _                         -> fail "core settle must reject a non-finite net"
+
+-- | Decode deliberately invalid fixtures to exercise unreachable range failures.
+testLedgerFailurePropagation :: IO ()
+testLedgerFailurePropagation = do
+    let part = (Sales, Yen, Amount)
+        key = (Sales, Yen)
+        huge = encodeFloat 1 1023 :: Double
+        oversized :: Journal.Journal Int Double TestBase
+        oversized = fromList [huge .@ merge Not part, huge .@ merge Not part]
+            Journal..| (1 :: Int)
+        -- The five fields follow the ledger's public Binary encoding.
+        withJournal :: TestLedger
+        withJournal = decode $ runPut $ do
+            put oversized
+            mapM_ put ([0, 0, 0, 0] :: [Int])
+        withInfiniteFlow :: TestLedger
+        withInfiniteFlow = decode $ runPut $ do
+            put (mempty :: Journal.Journal Int Double TestBase)
+            put (0 :: Int)
+            put (0 :: Int)
+            put (1 :: Int)
+            put (1 :: Int)
+            put (1 :: Int)
+            put key
+            put (1 :: Int)
+            put NotSide
+            put (1 :: Int)
+            put part
+            put (1 / 0 :: Double)
+            put (0 :: Int)
+        expectCarry :: Either (LedgerError TestBase) TestLedger -> IO ()
+        expectCarry result = case result of
+            Left (CarryFailed Carry.ResultOutOfRange) -> pure ()
+            Left failure -> fail ("kit carry returned wrong error: " ++ show failure)
+            Right _ -> fail "kit carry must preserve CarryError"
+    expectCarry (carryBefore (const True) 2 withJournal)
+    expectCarry (carryBefore (const False) 2 withJournal)
+    case settle retainedEarningsRule (== 1) (HashSet.singleton part) 2 withInfiniteFlow of
+        Left (SettleFailed (Settle.NonFiniteNet item)) ->
+            assertTest "kit SettleFailed keeps base" (item == part)
+        _ -> fail "kit settle must preserve SettleError"
+
+-- | Fixed counterexamples expose recomputation, component deletion, note-order
+-- changes, and side rebuilding at component rather than expired-base granularity.
+testCarrySettleRegressions :: IO ()
+testCarrySettleRegressions = do
+    let part = (Cash, Yen, Amount)
+        otherPart = (Cash, Yen, Dollar)
+        large = 2 ^ (53 :: Int)
+        one :: Int -> PostSide -> Double -> TestPart -> TestLedger -> TestLedger
+        one note side value coordinates = post note (makePosting [(side, value, coordinates)])
+        rounded = one 3 NotSide 1 part $ one 2 NotSide 1 part $ one 1 NotSide large part emptyLedger
+        restored = roundTrip rounded
+    assertTest "IX-6 preserves sequential net, side, and flow bits" $
+        indexBits rounded == indexBits restored
+        && getSigned (netAt restored part) == large
+        && exactAt part (journal restored) == large + 2
+    let sameNote = one 1 NotSide 1 part $ one 1 NotSide 1 part $
+            one 1 NotSide large part emptyLedger
+    assertTest "IX-6 flow is restored rather than exact-recomputed" $
+        flowIn (roundTrip sameNote) 1 (Cash, Yen) NotSide (merge Not part) == [(part, large)]
+        && exactAt part (journal (roundTrip sameNote)) == large + 2
+    let cancelled = one 4 NotSide 1 part $ one 3 HatSide (2 * large) part $
+            one 2 HatSide 1 part $ one 1 NotSide (2 * large) part emptyLedger
+        carried = carryOk (const True) 7 cancelled
+    assertTest "IX-10 empty carried journal retains nonzero net and component" $
+        sameJournal (journal carried) mempty
+        && getSigned (netAt carried part) == 1
+        && componentsOf carried Cash == [(Cash, Yen)]
+        && indexBits carried == indexBits (roundTrip carried)
+    let componentCase = one 3 NotSide 1 otherPart $ one 3 NotSide 1 otherPart $
+            one 3 NotSide large otherPart $ one 1 NotSide 2 part emptyLedger
+        rebuilt = carryOk (< 2) 7 componentCase
+    assertTest "IX-9 retained bases in affected component are rounded exactly once" $
+        HashMap.lookup otherPart (sidesIn rebuilt (Cash, Yen)) == Just (large + 2, 0)
+    let independent = one 5 NotSide 1 part $ one 5 NotSide 1 part $
+            one 5 NotSide large part $ one 1 NotSide 3 (Products, Yen, Amount) emptyLedger
+        independentCarry = carryOk (< 2) 7 independent
+    assertTest "IX-9 unaffected component is rounded exactly once" $
+        HashMap.lookup part (sidesIn independentCarry (Cash, Yen)) == Just (large + 2, 0)
+    let updated = one 9 NotSide 1 otherPart rebuilt
+    assertTest "IX-9 post resumes sequential side addition after carry" $
+        HashMap.lookup otherPart (sidesIn updated (Cash, Yen)) == Just ((large + 2) + 1, 0)
+    let sales = (Sales, Yen, Amount)
+        cost = (SalesCost, Yen, Amount)
+        retained = (RetainedEarnings, Yen, Amount)
+        initial = one 1 NotSide 10 cost $ one 1 NotSide 20 sales emptyLedger
+        settled = settleOk retainedEarningsRule (== 1)
+            (HashSet.fromList [sales, cost, retained]) 9 initial
+    assertTest "IX-11 Sales 20 and SalesCost 10 transfer retained earnings 10" $
+        getSigned (netAt settled sales) == 0 && getSigned (netAt settled cost) == 0
+        && getSigned (netAt settled retained) == 10
+        && flowIn settled 9 (RetainedEarnings, Yen) NotSide (merge Not retained) == [(retained, 20)]
+        && flowIn settled 9 (RetainedEarnings, Yen) HatSide (merge Hat retained) == [(retained, 10)]
+    let orderCase = one 3 HatSide large sales $ one 2 NotSide 1 sales $
+            one 1 NotSide large sales emptyLedger
+        orderResult = settleOk retainedEarningsRule (const True)
+            (HashSet.singleton sales) 9 orderCase
+    assertTest "settleOk combines note nets in ascending order" $
+        sameJournal (journal orderCase) (journal orderResult)
+    let noteCase = one 2 NotSide 1 sales $ one 1 HatSide large sales $
+            one 1 NotSide large sales emptyLedger
+        noteResult = settleOk retainedEarningsRule (const True) (HashSet.singleton sales) 9 noteCase
+    assertTest "settleOk subtracts sides within each note before summing notes" $
+        getSigned (netAt noteResult retained) == 1
+    let orderedSources = sort [(Sales, Yen, Amount), (InterestEarned, Yen, Amount),
+                               (RentalIncome, Yen, Amount)]
+        orderedInput = foldl (\ledger (source, value) -> one 1 NotSide value source ledger)
+            emptyLedger (zip orderedSources [large, 1, 1])
+        closeSources sources = settleOk retainedEarningsRule (== 1)
+            (HashSet.fromList sources) 9 orderedInput
+        ascendingResult = closeSources orderedSources
+        descendingResult = closeSources (reverse orderedSources)
+    -- Both requests construct the same HashSet, so this checks repeatability.
+    assertTest "settleOk target addition is repeatable for the same HashSet" $
+        getSigned (netAt ascendingResult retained) == large
+        && encode ascendingResult == encode descendingResult
+    assertTest "settleOk uses ascending source order" $
+        let ascendingOracle = foldl (+) 0 [large, 1, 1]
+            descendingOracle = foldl (+) 0 [1, 1, large]
+        in ascendingOracle /= descendingOracle
+           && getSigned (netAt ascendingResult retained) == ascendingOracle
+    assertTest "settleOk uses flow index after clearFlows, not journal" $
+        sameJournal (journal initial) (journal (settleOk retainedEarningsRule (const True)
+            (HashSet.fromList [sales, cost]) 9 (clearFlows initial)))
+    let carriedInitial = carryOk (const True) 7 initial
+        settledCarry = settleOk retainedEarningsRule (== 1)
+            (HashSet.fromList [sales, cost]) 9 carriedInitial
+    assertTest "settleOk can read preserved flows after carry" $
+        getSigned (netAt settledCarry retained) == 10
+        && flowIn settledCarry 9 (RetainedEarnings, Yen) NotSide (merge Not retained)
+           == flowIn settled 9 (RetainedEarnings, Yen) NotSide (merge Not retained)
+
+-- | Check the public journal and index views across pending posts, Binary,
+-- carry into an existing note, and settlement from preserved flows.
+testPendingJournalSequence :: IO ()
+testPendingJournalSequence = do
+    let sales = (Sales, Yen, Amount)
+        cost = (SalesCost, Yen, Amount)
+        cash = (Cash, Yen, Amount)
+        retained = (RetainedEarnings, Yen, Amount)
+        one note side value part = post note (makePosting [(side, value, part)])
+        initial = one 7 NotSide 4 cash $ one 1 NotSide 20 sales emptyLedger
+        decoded = roundTrip initial
+        pending = one 2 NotSide 3 sales $ one 2 NotSide 5 cost $
+            one 7 HatSide 1 cash decoded
+        pendingOracle = journal initial <>
+            (fromList [1 .@ merge Hat cash] Journal..| 7) <>
+            (fromList [5 .@ merge Not cost, 3 .@ merge Not sales] Journal..| 2)
+        emptyPost = post 6 (makePosting []) pending
+        zeroPost = one 6 NotSide 0 cash emptyPost
+        carried = carryOk (< 3) 7 (roundTrip zeroPost)
+        appended = one 2 NotSide 3 sales carried
+        settled = settleOk retainedEarningsRule (< 3)
+            (HashSet.fromList [sales, cost]) 7 appended
+        generated = fromList
+            [ 26 .@ merge Hat sales
+            , 26 .@ merge Not retained
+            , 5 .@ merge Hat cost
+            , 5 .@ merge Hat retained
+            ] Journal..| 7
+        stable ledger = encode ledger == encode (roundTrip ledger)
+                     && indexBits ledger == indexBits (roundTrip ledger)
+                     && sameJournal (journal ledger) (journal (roundTrip ledger))
+    bytesBeforeRead <- evaluate (force (encode pending))
+    firstRead <- evaluate (force (journal pending))
+    secondRead <- evaluate (force (journal pending))
+    bytesAfterRead <- evaluate (force (encode pending))
+    assertTest "pending journal merges notes after Binary and repeats reads" $
+        sameJournal firstRead pendingOracle
+        && sameJournal firstRead secondRead
+        && bytesBeforeRead == bytesAfterRead
+        && stable pending
+    assertTest "empty and zero posts create no pending note" $
+        not (HashMap.member 6 (Journal.toMap (journal zeroPost)))
+        && sameJournal (journal pending) (journal zeroPost)
+        && indexBits pending == indexBits zeroPost
+        && stable zeroPost
+    assertTest "carry merges with an existing note after Binary" $
+        sameJournal (journal carried) (carryOracle (< 3) 7 zeroPost)
+        && indexBits zeroPost == indexBits carried
+        && stable carried
+    assertTest "post and settleOk retain note entries and index bits after carry" $
+        sameJournal (journal settled) (journal appended <> generated)
+        && flowIn settled 7 (RetainedEarnings, Yen) NotSide (merge Not retained)
+           == [(retained, 26)]
+        && flowIn settled 7 (RetainedEarnings, Yen) HatSide (merge Hat retained)
+           == [(retained, 5)]
+        && stable appended
+        && stable settled
+
+-- | The stored side index, including empty components, decoded without recomputation.
+type StoredSides = Map.Map TestKey (Map.Map TestPart (Double, Double))
+
+-- | Read a length-prefixed ascending map in the ledger's Binary representation.
+getStoredMap :: forall key value. (Ord key, Binary key) => Get value -> Get (Map.Map key value)
+getStoredMap getValue = do
+    count <- get :: Get Int
+    pairs <- replicateM count ((,) <$> get <*> getValue)
+    pure (Map.fromList pairs)
+
+-- | Decode all five fields, retaining the side index rather than public readout defaults.
+storedSides :: TestLedger -> StoredSides
+storedSides = runGet readFields . encode
+  where
+    readFields :: Get StoredSides
+    readFields = do
+        _ <- get :: Get (Journal.Journal Int Double TestBase)
+
+        _ <- getStoredMap (getStoredMap (get :: Get Signed)) :: Get (Map.Map TestKey
+            (Map.Map TestPart Signed))
+
+        sides <- getStoredMap (getStoredMap get)
+
+        _ <- getStoredMap (getStoredMap (getStoredMap (getStoredMap (get :: Get Double))))
+            :: Get (Map.Map Int (Map.Map TestKey (Map.Map PostSide (Map.Map TestPart Double))))
+
+        _ <- getStoredMap (getStoredMap (get :: Get ()))
+            :: Get (Map.Map AccountTitles (Map.Map TestKey ()))
+
+        pure sides
+
+-- | The old rebuildSides from base Indexed.hs:452-485, specialized to test axes.
+-- Accumulation, component union, and round-once behavior are copied independently.
+-- Invariant: every posting has a concrete side.
+oldRebuildSides :: Journal.Journal Int Double TestBase
+                -> Set.Set TestKey
+                -> Either Carry.CarryError StoredSides
+oldRebuildSides recorded previous = HashSet.foldl' replace (Right HashMap.empty) allKeys
+    >>= pure . Map.fromList . map innerMap . HashMap.toList
+  where
+    innerMap :: (TestKey, HashMap.HashMap TestPart (Double, Double))
+             -> (TestKey, Map.Map TestPart (Double, Double))
+    innerMap (key, values) = (key, Map.fromList (HashMap.toList values))
+
+    -- Keep components even when carry removes all their journal entries.
+    allKeys :: HashSet.HashSet TestKey
+    allKeys = HashSet.union (HashSet.fromList (Set.toList previous))
+        (HashSet.fromList (HashMap.keys states))
+
+    -- Accumulate each current base and side before rounding either total.
+    states :: HashMap.HashMap TestKey
+        (HashMap.HashMap TestPart (Rational, Rational))
+    states = foldEntries collect HashMap.empty (Journal.toAlg recorded)
+
+    collect :: HashMap.HashMap TestKey
+                   (HashMap.HashMap TestPart (Rational, Rational))
+            -> Double
+            -> TestBase
+            -> HashMap.HashMap TestKey
+                   (HashMap.HashMap TestPart (Rational, Rational))
+    collect totals value postingBase = HashMap.alter
+        (Just . HashMap.alter (Just . accumulate
+            . fromMaybe (0, 0)) (base postingBase)
+            . fromMaybe HashMap.empty) key totals
+      where
+        key :: TestKey
+        key = case base postingBase of (title, unit, _) -> (title, unit)
+
+        accumulate :: (Rational, Rational)
+                   -> (Rational, Rational)
+        accumulate (nots, hats) = case hat postingBase of
+            Not    -> let !next = toRational value + nots in (next, hats)
+            Hat    -> let !next = toRational value + hats in (nots, next)
+            HatNot -> error "oldRebuildSides: concrete-side invariant violated"
+
+    -- Preserve the deleted Exact API's strict range check for this historical oracle.
+    oldRoundAccum :: Rational -> Either Carry.CarryError Double
+    oldRoundAccum total
+      | abs total > toRational maximumFinite = Left Carry.ResultOutOfRange
+      | otherwise = Right (fromRational total)
+      where
+        maximumFinite :: Double
+        maximumFinite = encodeFloat (2 ^ (53 :: Int) - 1) (1024 - 53)
+
+    rounded :: (Rational, Rational)
+            -> Either Carry.CarryError (Double, Double)
+    rounded (nots, hats) = do
+        !notTotal <- oldRoundAccum nots
+        !hatTotal <- oldRoundAccum hats
+        pure (notTotal, hatTotal)
+
+    replace :: Either Carry.CarryError
+                   (HashMap.HashMap TestKey (HashMap.HashMap TestPart (Double, Double)))
+            -> TestKey
+            -> Either Carry.CarryError
+                   (HashMap.HashMap TestKey (HashMap.HashMap TestPart (Double, Double)))
+    replace totals key = do
+        prior <- totals
+        values <- traverse rounded (HashMap.lookupDefault HashMap.empty key states)
+        pure (HashMap.insert key values prior)
+
+-- | Restore a journal with deliberately absent indexes using the public Binary contract.
+ledgerWithoutIndexes :: Journal.Journal Int Double TestBase -> TestLedger
+ledgerWithoutIndexes recorded = decode $ runPut $ do
+    put recorded
+    mapM_ put ([0, 0, 0, 0] :: [Int])
+
+-- | Observe both map domains and the sign and rounded bits of every side.
+sideBits :: StoredSides -> Map.Map TestKey (Map.Map TestPart (Word64, Word64))
+sideBits = fmap (fmap bits)
+  where
+    bits :: (Double, Double) -> (Word64, Word64)
+    bits (notTotal, hatTotal) = (castDoubleToWord64 notTotal, castDoubleToWord64 hatTotal)
+
+-- | R4c law 7: exact side sums stay below maximum finite Double.
+-- The fixed ledger witnesses unequal sides, a deleted component, and changed totals;
+-- the indexless ledger witnesses journal bases absent from the previous side index.
+propRebuildSides :: LedgerCase -> Property
+propRebuildSides generated = conjoin
+    [ check selected ledger
+    | selected <- [const False, const True, (< 2)]
+    , ledger <- [fixture, ledgerWithoutIndexes (journal fixture), build generated]
+    ]
+  where
+    fixture :: TestLedger
+    fixture = post 3 (makePosting [(NotSide, 2, (Cash, Yen, Dollar))])
+        $ post 1 (makePosting
+            [(NotSide, 10, (Cash, Yen, Amount)), (HatSide, 3, (Cash, Yen, Amount)),
+             (NotSide, 7, (Products, Yen, Amount)), (HatSide, 7, (Products, Yen, Amount))])
+            emptyLedger
+
+    check :: (Int -> Bool) -> TestLedger -> Property
+    check selected ledger = case Carry.carryBefore selected 9 (journal ledger) of
+        Left failure -> counterexample (show failure) False
+        Right recorded -> case (oldRebuildSides recorded (Map.keysSet (storedSides ledger)),
+                                carryBefore selected 9 ledger) of
+            (Right expected, Right carried) -> counterexample
+                ("side index mismatch: " ++ show (expected, storedSides carried))
+                (sideBits (storedSides carried) === sideBits expected)
+            (Left expected, Left (CarryFailed actual)) -> expected === actual
+            _ -> counterexample "carry success/failure differs from old side oracle" False
+
+-- | R4c law 7a(i): M + least positive subnormal rounds back to M.
+-- The old oracle rejects this exact sum, outside law 7's bounded-sum premise.
+testSideMaximumBoundary :: IO ()
+testSideMaximumBoundary = do
+    let maximumFinite :: Double
+        maximumFinite = 1.7976931348623157e308
+
+        epsilon :: Double
+        epsilon = encodeFloat 1 (-1074)
+
+        part = (Cash, Yen, Amount)
+
+        recorded :: Journal.Journal Int Double TestBase
+        recorded = fromList [maximumFinite .@ merge Not part, epsilon .@ merge Not part]
+            Journal..| 1
+
+        ledger = ledgerWithoutIndexes recorded
+
+    case oldRebuildSides recorded Set.empty of
+        Left Carry.ResultOutOfRange -> pure ()
+        _ -> fail "old oracle must reject exact M + epsilon"
+
+    case carryBefore (const False) 9 ledger of
+        Left failure -> fail ("M + epsilon must round to finite M: " ++ show failure)
+        Right carried -> assertTest "R4c law 7a(i) rounds once to M with positive-zero Hat" $
+            sideBits (storedSides carried) == Map.singleton (Cash, Yen)
+                (Map.singleton part (castDoubleToWord64 maximumFinite, castDoubleToWord64 0))
+
+-- | Malformed raw postings preserve core diagnostics and are rejected at the Binary boundary.
+-- Invariant: only this negative test bypasses the concrete-side posting contract.
+testMalformedSideEntries :: IO ()
+testMalformedSideEntries = do
+    let part = (Cash, Yen, Amount)
+
+        malformed :: Double -> Hat -> Journal.Journal Int Double TestBase
+        malformed value side = Raw.Single value (merge side part) Journal..| (1 :: Int)
+
+        expectSideFailure :: Carry.CarryError -> Double -> Hat -> IO ()
+        expectSideFailure expected value side = do
+            let recorded = malformed value side
+            assertTest "R4c raw side failure preserves cause" $
+                case Carry.sideTotalsBy id recorded of
+                    Left actual -> actual == expected
+                    Right _     -> False
+            evaluate (ledgerWithoutIndexes recorded) `shouldThrow` decodeError expected
+
+        decodeError :: Carry.CarryError -> ErrorCall -> Bool
+        decodeError Carry.WildcardSide = isInfixOf "Alg: HatNot posting" . show
+        decodeError cause = isInfixOf ("Alg: " <> show cause) . show
+
+    expectSideFailure Carry.NonFiniteValue (0 / 0) Not
+    expectSideFailure Carry.NegativeValue (-1) Not
+    expectSideFailure Carry.WildcardSide 1 HatNot
+
+-- | Register indexed-ledger laws and fixed regressions with Hspec.
+indexedLedgerSpec :: Spec
+indexedLedgerSpec = describe "indexed ledger" $ do
+    it "IX-1 integer net" $ quickProperty "IX-1 integer net" propIntegerNet
+    it "IX-2 exact net E1" $ quickProperty "IX-2 exact net E1" propExactNet
+    it "IX-3 component partition" $ quickProperty "IX-3 component partition" propComponents
+    it "IX-3/IX-1 settled base reposting and IX-10 membership" $
+        quickProperty "IX-3/IX-1 settled base reposting" propSettledReposting
+    it "IX-4 flows and clear" $ quickProperty "IX-4 flows and clear" propFlows
+    it "IX-8b query exact E1" $ quickProperty "IX-8b query exact E1" propQuery
+    it "IX-10 component listing" $ quickProperty "IX-10 component listing" propGroup
+    it "journal posting multiset" $ quickProperty "journal posting multiset" propJournal
+    it "fixed readout regressions" testRegressions
+    it "NFData forces a populated ledger" testNFData
+    it "IX-5/IX-9 carry exact rounding" $
+        quickProperty "IX-5/IX-9 carry exact rounding" propCarry
+    it "IX-2/IX-8b interleaved carry" $
+        quickProperty "IX-2/IX-8b interleaved carry" propCarrySequence
+    it "IX-6 ledger Binary" $ quickProperty "IX-6 ledger Binary" propLedgerBinary
+    it "IX-11 settlement and determinism" $
+        quickProperty "IX-11 settlement and determinism" propSettle
+    it "IX-11 fractional close E1" $
+        quickProperty "IX-11 fractional close E1" propSettleFractional
+    it "IX-11 sequential settlement pair order" testSettlementPairOrder
+    it "S0-5 sameBaseNet equals balanceEq" $
+        quickProperty "S0-5 sameBaseNet equals balanceEq" propSameBaseNet
+    it "core carry and settlement report Left" testCoreFailures
+    it "kit carry and settlement propagate Left" testLedgerFailurePropagation
+    it "parallel shared-ledger readout" testParallelReads
+    it "carry and settlement regressions" testCarrySettleRegressions
+    it "pending journal sequence" testPendingJournalSequence
+    it "R4c law 7 side sums below maximum finite match old oracle bits and keys" $
+        quickProperty "R4c law 7" $ forAll genFractionalCase propRebuildSides
+    it "R4c law 7a(i) exact M plus epsilon rounds to finite M" testSideMaximumBoundary
+    it
+      "R4c malformed side entries keep their core diagnosis and are rejected at the Binary boundary"
+      testMalformedSideEntries

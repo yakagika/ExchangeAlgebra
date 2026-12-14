@@ -1,0 +1,33 @@
+module Main (main) where
+
+import Test.Hspec (hspec)
+
+import CapitalValidationSpec (capitalValidationSpec)
+import IndexedLedgerSpec (indexedLedgerSpec)
+import SubRecordSpec (subRecordSpec)
+import CoefficientTableSpec (coefficientTableSpec)
+import ComponentsKitSpec (componentsKitSpec)
+import ContractEconomySpec (contractEconomySpec)
+import ContractSpec (contractSpec)
+import FixedPriceIOSpec (fixedPriceIOSpec)
+import SampleModelSpec (sampleModelSpec)
+import TemplatePolySpec (templatePolySpec)
+import qualified TermPurposeSpec
+import TradersSpec (tradersSpec)
+import U14TemplateSpec (u14TemplateSpec)
+
+main :: IO ()
+main = hspec $ do
+  capitalValidationSpec
+  indexedLedgerSpec
+  subRecordSpec
+  coefficientTableSpec
+  componentsKitSpec
+  contractEconomySpec
+  contractSpec
+  fixedPriceIOSpec
+  sampleModelSpec
+  templatePolySpec
+  TermPurposeSpec.spec
+  tradersSpec
+  u14TemplateSpec

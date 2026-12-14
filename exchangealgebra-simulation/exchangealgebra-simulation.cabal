@@ -102,6 +102,50 @@ test-suite simulation-doctest
     , vector ==0.13.*
   default-language: Haskell2010
 
+test-suite simulation-model
+  type: exitcode-stdio-1.0
+  main-is: Spec.hs
+  other-modules:
+      BoundaryFixture
+      CapitalValidationSpec
+      CoefficientTableSpec
+      ComponentsKitSpec
+      ContractEconomy
+      ContractEconomySpec
+      ContractSpec
+      FixedPriceIOSpec
+      IndexedLedgerSpec
+      KitFixture
+      Oracle
+      SampleModelSpec
+      SubRecordCompileFailures
+      SubRecordSpec
+      TemplatePolySpec
+      TermPurposeSpec
+      TradersSpec
+      U14TemplateSpec
+      Paths_exchangealgebra_simulation
+  hs-source-dirs:
+      test-model
+  ghc-options: -Wall -threaded -with-rtsopts=-N4
+  build-depends:
+      QuickCheck >=2.14 && <3
+    , base >=4.19 && <5
+    , binary ==0.8.*
+    , bytestring >=0.11 && <0.13
+    , containers >=0.6 && <0.8
+    , deepseq >=1.4 && <1.6
+    , exchangealgebra >=0.7 && <0.9
+    , exchangealgebra-simulation
+    , hashable >=1.4 && <1.6
+    , hspec ==2.11.*
+    , parallel ==3.2.*
+    , random ==1.2.*
+    , text >=2.0 && <2.2
+    , unordered-containers >=0.2.19 && <0.3
+    , vector ==0.13.*
+  default-language: Haskell2010
+
 test-suite simulation-network
   type: exitcode-stdio-1.0
   main-is: Main.hs
