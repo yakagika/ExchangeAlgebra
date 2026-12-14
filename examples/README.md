@@ -189,6 +189,16 @@ rather than `stack run`.
 
 **Notes:** Run bench-core with stack bench; an optional Criterion HTML report can be written under the gitignored result directory.
 
+### `simulation/` — This example uses `ExchangeAlgebra.Simulation.Model` and the fixed-price input-output template from the separate `exchangealgebra-simulation` package to model a small economy in which firms trade under contracts. The example builds only when the `split-network` flag is enabled.
+
+| executable | main | kind | notes |
+|---|---|---|---|
+| `contract-economy` | `simulation/runContractEconomy.hs` | executable | Runs the closed economy first and then the open economy for terms 0 through 3, passing 1729 as the seed for each run. Prints stock levels and the number of distinct notes in each journal to standard output. Pass `closed` or `open` to run just one economy. |
+
+**Papers:** None.
+
+**Ownership:** `in-tree-educational`. **Methods:** deterministic
+
 <!-- CATALOGUE-END -->
 
 ## Python visualization
@@ -249,6 +259,7 @@ uv run --script examples/basic/visualize_fixedPriceIO.py
 examples/
 ├── basic/ [family]
 ├── benchmark/ [bench]
+├── simulation/ [family]
 └── **/result/ [runtime output, gitignored]
 ```
 
