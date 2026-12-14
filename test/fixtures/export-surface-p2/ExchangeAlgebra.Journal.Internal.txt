@@ -1,0 +1,16 @@
+Query
+Selection
+bar
+collect
+collectAlg
+everything
+norm
+normOf
+pair
+run
+runAlg
+runJournal
+runWith
+withBase
+withNote
+withNoteBase

@@ -97,6 +97,9 @@ module ExchangeAlgebra.Algebra.Internal
     , toList
     , foldEntries
     , sigma
+    , normPostings
+    , barPostings
+    , normBarPostings
     , sigma2When
     , sigmaFromMap
     , toASCList

@@ -50,6 +50,7 @@ import ExchangeAlgebra.Algebra.Value (MoneyDecimal, moneyDecimalFromText)
 import qualified ExchangeAlgebra.Journal as EJ
 import ExchangeAlgebra.Journal.Core.Representation (columnarJournalCounts)
 import qualified ExchangeAlgebra.Journal.Core.Representation as JournalCore
+import qualified Journal.FusionSpec as Fusion
 import GHC.Float (castDoubleToWord64, castWord64ToDouble)
 import GHC.Generics (Generic)
 import Support (assertEqual)
@@ -467,6 +468,9 @@ checkDecimalColumns = do
         expected = I.unionsMerge [value .@ basis | (left, right) <- rows, value <- [left, right]]
         encodings = map (Binary.encode . fst) . foldPostings
         decoded = Binary.decode (Binary.encode actual) :: Alg MoneyDecimal Basis
+    let (gross, residual) = I.normBarPostings rows (\(l,r) -> [(l,basis),(r,basis)])
+    check "decimal generated gross scale" (Binary.encode (EA.norm actual)) (Binary.encode gross)
+    check "decimal generated residual scale" (Binary.encode (EA.bar actual)) (Binary.encode residual)
     check "decimal columns preserve each scale during folding" (encodings expected)
         (encodings actual)
     check "decimal columns preserve each scale in Binary" (Binary.encode expected)
@@ -543,6 +547,7 @@ checkCoverageOfResults = do
         checkCoverage $ forAll genRows $ \rows ->
             let actual = EA.sigma rows row
                 expected = mapReference rows
+                (gross, residual) = I.normBarPostings rows id
                 kind = case actual of
                     I.Zero -> "Zero"
                     I.Single _ _ -> "Single"
@@ -553,6 +558,8 @@ checkCoverageOfResults = do
                 $ cover 25 (count > 1) "expected multiple postings"
                 $ conjoin
                     [ grouped (foldPostings actual) === grouped (foldPostings expected)
+                    , gross === EA.norm expected
+                    , residual === EA.bar expected
                     , kind === case count of
                         0 -> "Zero"
                         1 -> "Single"
@@ -2550,8 +2557,95 @@ checkStorageOrder = do
                 same "foldPreparedGroups" (C.foldPreparedGroups mode (Just [q]) (\_ -> Just)
                     (flip (:)) [] groupedEntry [])
 
+-- Compare all three consumers with the checked public constructors. In
+-- particular, rounding the first row before the second loses the unit.
+checkGeneratedPostings :: IO ()
+checkGeneratedPostings = do
+    let p v h = posting v h Cash 1
+        patterns = [HatNot :< (Cash, wildcard, 1, Yen)]
+        cases = [ [], [[]], [[p 0 Hat]], [[p 2 Not]], [[p 0 Hat,p 2 Not],[]]
+                , [[p (2^(53::Int)) Not, p 1 Not], [p 1 Hat]]
+                , [[p (2^(53::Int)) Not, p 1 Not], [p (2^(53::Int)) Hat]]
+                , [[p 1 Hat, p 1 Not], [], [p 0 Not]]
+                , [[p 1 Not,p 2 Not,p 3 Hat], [p 4 Not], [p 5 Hat,p 6 Not]]
+                , [[(3, Not :< (Cash, wildcard, 1, Yen))], [p 1 Hat]]
+                , [[posting 1 Not Cash k, posting 2 Hat Sales k] | k <- [1..150]]
+                , [[posting 3 Not Cash k, posting 5 Hat Cash (k+1)] | k <- [1..300]]
+                , [[p 1e308 Not, p 1e308 Not]]
+                , [[p 1e308 Hat, p 1e308 Hat], [p 1e308 Not, p 1e308 Not, p 1 Not]]
+                , [take n (cycle [p 1 Hat,p 2 Not,p 3 Not]) | n <- [0..32]] ]
+    let singletonShape (I.Single _ _) = True
+        singletonShape _ = False
+    forM_ cases $ \rows -> do
+        let reference = EA.sigma rows row
+            built = Core.buildPostings rows id
+        check "generated sequences" (grouped (concat rows >>= nonzero)) (grouped (foldPostings built))
+        check "generated ledger" reference built
+        check "generated singleton" (singletonShape reference) (singletonShape built)
+        check "generated bar singleton" (singletonShape (EA.bar reference))
+            (singletonShape (I.barPostings rows id))
+        check "generated projection" (EA.proj patterns reference) (EA.proj patterns built)
+        check "generated norm" (EA.norm reference) (I.normPostings rows id)
+        let expected = EA.bar reference
+            actual = I.barPostings rows id
+            (gross, residual) = I.normBarPostings rows id
+        check "generated gross before cancellation" (EA.norm reference) gross
+        check "generated combined residual" expected residual
+        check "generated combined terms" (listPostings expected) (listPostings residual)
+        check "generated combined singleton" (singletonShape expected) (singletonShape residual)
+        check "generated bar" expected actual
+        check "generated bar ordered terms" (listPostings expected) (listPostings actual)
+        check "generated bar projection" (EA.proj patterns expected) (EA.proj patterns actual)
+        let decodeResult ledger = case Binary.decodeOrFail (Binary.encode ledger) of
+                Left (_,_,err) -> Left err
+                Right (_,_,result) -> Right (result :: Ledger)
+        check "generated bar binary validation" (decodeResult expected) (decodeResult actual)
+        case decodeResult actual of
+            Right decoded -> check "generated bar roundtrip" actual decoded
+            Left decodeError -> check "only rounded overflow is rejected" True
+                ("NonFiniteValue" `isInfixOf` decodeError && any (isInfinite . fst) (foldPostings actual))
+    -- All Tagged keys hash identically. Collapsing them after bar exposes
+    -- the term order within the target base, including at the packing boundary.
+    forM_ [63,64,65] $ \n -> do
+        let rows = [[posting (fromIntegral k) Not Cash k | k <- [i..min n (i+2)]]
+                   | i <- [1,4..n]]
+            expected = EA.bar (EA.sigma rows row)
+            (_,actual) = I.normBarPostings rows id
+            collapse :: Ledger -> Ledger
+            collapse = EA.mapBasePart (const (Cash, Tagged 1 "", 1, Yen))
+        check "generated collision collapse" (grouped (foldPostings (collapse expected)))
+            (grouped (foldPostings (collapse actual)))
+    let labelledTerm k label v h = (v, h :< (Cash, Tagged k label, 1, Yen)) :: Posting
+        inputs = [[labelledTerm 2 "first" 7 Not, labelledTerm 1 "" 4 Hat],
+                  [labelledTerm 2 "other" 3 Hat, labelledTerm 3 "" 2 Not]]
+        (gross, net) = I.normBarPostings inputs id
+    check "generated labelled gross" 16 gross
+    check "generated survivor encounter order"
+        (show [labelledTerm 2 "first" 4 Not, labelledTerm 1 "" 4 Hat, labelledTerm 3 "" 2 Not])
+        (show (foldPostings net))
+    let oneLeft = [[p 2 Not, posting 7 Hat Cash 2], [p 2 Hat]]
+    check "generated single survivor" (EA.bar (EA.sigma oneLeft row))
+        (snd (I.normBarPostings oneLeft id))
+    forM_ [p (-1) Not, p (0/0) Hat, p (1/0) Not, p 0 HatNot] $ \bad -> do
+      forM_ [[[p 3 Not], [bad]], [[p 1 Hat, p 2 Not, bad]]] $ \rows -> do
+        let rejects value = do
+                result <- try (evaluate value) :: IO (Either ErrorCall Double)
+                case result of
+                    Left err -> pure (takeWhile (/= '\n') (displayException err))
+                    Right _ -> fail "invalid generated posting accepted"
+        message <- rejects (EA.norm (EA.sigma rows row))
+        forM_ [EA.norm (Core.buildPostings rows id), I.normPostings rows id,
+               EA.norm (I.barPostings rows id), fst (I.normBarPostings rows id),
+               EA.norm (snd (I.normBarPostings rows id))] $ \value ->
+            rejects value >>= check "generated posting validation" message
+  where
+    nonzero term@(v,_) = [term | v /= 0]
+
+
 runTests :: IO ()
 runTests = do
+    Fusion.runTests
+    checkGeneratedPostings
     checkPublicFoldOrder
     checkHashBuckets
     checkIndexDirectories

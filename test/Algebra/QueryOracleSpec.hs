@@ -7,7 +7,7 @@
 -- both sides. 'runTests' checks fixed counterexamples and generated ledgers.
 module Algebra.QueryOracleSpec (runTests) where
 
-import Control.Monad (unless)
+import Control.Monad (forM_, unless)
 import Data.Binary (Binary, encode)
 import qualified Data.Foldable as F
 import qualified Data.HashMap.Strict as H
@@ -24,6 +24,8 @@ import qualified ExchangeAlgebra.Algebra.Internal as I
 import qualified ExchangeAlgebra.Algebra.Transfer as T
 import ExchangeAlgebra.Algebra.Value (MoneyDecimal)
 import qualified ExchangeAlgebra.Journal as J
+import qualified ExchangeAlgebra.Algebra.Stream as AStream
+import qualified ExchangeAlgebra.Journal.Stream as JStream
 import Support (assertEqual)
 
 -- | 714b2bf, Algebra/Core/Representation.hs:754-780,806-815,1823-1939.
@@ -419,6 +421,40 @@ keyCases = do
         expect title = assertEqual ("query oracle: " ++ title)
         exact = Not :< key 1 1 9
         wild = Not :< wildcardKey
+    -- A sole candidate can come from a larger algebra. Preserve the
+    -- original singleton/indexed distinction independently per note.
+    let single = 1 .@ Not :< k :: Alg Double (HatBase Key)
+        inputs = [single, proj [wild] (mkInput k), bar (single .+ single),
+                  mkInput k, mkInput (Key (n 1) (n 1) Omitted),
+                  mkInput (Key (n 1) (n 1) (Flag (n True)))]
+        book = J.fromList (zipWith (J..|) inputs [0 :: Int ..])
+    forM_ [query, [exact], [wild], [wild,exact], [exact,wild]] $ \qs -> do
+        forM_ inputs $ \a -> do
+            let selected = AStream.sigma [a] id (AStream.proj qs)
+                ordinary = proj qs (sigma [a] id)
+            expect "stream index amounts" (vals ordinary) (vals selected)
+            expect "stream index labels" (map (tag . base) (bases ordinary))
+                (map (tag . base) (bases selected))
+        let splitRows = [single, 1 .@ Not :< key 2 2 9]
+            byNote = [x J..| (0::Int) | x <- splitRows]
+        expect "stream index across rows" (proj qs (sigma splitRows id))
+            (AStream.sigma splitRows id (AStream.proj qs))
+        expect "stream index across journal rows"
+            (J.toMap (J.projWithBase qs (J.sigma byNote id)))
+            (J.toMap (JStream.sigma byNote id (JStream.projWithBase qs)))
+        let indexed = bar (single .+ single)
+            zero = 0 .@ Not :< k
+        forM_ [[single,indexed], [indexed,single], [zero,single], [zero,indexed]] $ \parts -> do
+            let same = [x J..| (0::Int) | x <- parts]
+                ref = J.sigma same id
+                (onlyBase, both) = JStream.sigma same id $
+                    (,) <$> JStream.projWithBase qs <*> JStream.projWithNoteBase [0] qs
+            expect "mixed representations on one note"
+                (J.toMap (J.projWithBase qs ref)) (J.toMap onlyBase)
+            expect "mixed representations with note restriction"
+                (J.toMap (J.projWithNoteBase [0] qs ref)) (J.toMap both)
+        let projected = JStream.sigma [book] id (JStream.projWithBase qs)
+        expect "stream index per note" (J.toMap (J.projWithBase qs (J.sigma [book] id))) (J.toMap projected)
     expect "whole equality and conflicting coordinate" [] (tags query (mkInput k))
     expect "single uses whole equality" [Number (n 7)]
         (tags query (1 .@ Not :< k :: Alg Double (HatBase Key)))

@@ -41,10 +41,13 @@ extra-source-files:
     test/fixtures/export-surface-p2/ExchangeAlgebra.Algebra.Base.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Algebra.Element.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Algebra.Internal.txt
+    test/fixtures/export-surface-p2/ExchangeAlgebra.Algebra.Stream.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Algebra.Transfer.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Algebra.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Algebra.Value.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.IO.Input.Admission.txt
+    test/fixtures/export-surface-p2/ExchangeAlgebra.Journal.Internal.txt
+    test/fixtures/export-surface-p2/ExchangeAlgebra.Journal.Stream.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Journal.Transfer.Rule.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Journal.Transfer.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Journal.txt
@@ -129,6 +132,8 @@ extra-source-files:
     test/compile-fail/PublicExplicitImportClient.hs
     test/compile-fail/RawDerivation.hs
     test/compile-fail/RecordUpdate.hs
+    test/compile-fail/StreamDependent.hs
+    test/compile-fail/StreamMix.hs
     test/compile-fail/check.sh
     test/compat-clients/CompatInstance.hs
     test/compat-clients/InstanceMain.hs
@@ -173,6 +178,7 @@ library
       ExchangeAlgebra.Algebra.Core
       ExchangeAlgebra.Algebra.Element
       ExchangeAlgebra.Algebra.Internal
+      ExchangeAlgebra.Algebra.Stream
       ExchangeAlgebra.Algebra.Posting
       ExchangeAlgebra.Algebra.Transfer
       ExchangeAlgebra.Algebra.Value
@@ -189,6 +195,8 @@ library
       ExchangeAlgebra.Accounting.Audit
       ExchangeAlgebra.Journal
       ExchangeAlgebra.Journal.Core
+      ExchangeAlgebra.Journal.Internal
+      ExchangeAlgebra.Journal.Stream
       ExchangeAlgebra.Journal.Transfer
       ExchangeAlgebra.Journal.Transfer.Rule
       ExchangeAlgebra.Optimize
@@ -216,6 +224,7 @@ library
       ExchangeAlgebra.Algebra.Value.Accum
       ExchangeAlgebra.Algebra.Core.Columnar
       ExchangeAlgebra.Algebra.Core.Representation
+      ExchangeAlgebra.Algebra.Stream.Fold
       ExchangeAlgebra.Journal.Core.Representation
       ExchangeAlgebra.Accounting.Account.Title
       ExchangeAlgebra.Accounting.Account.Classification
@@ -288,9 +297,11 @@ test-suite ExchangeAlgebra-columnar
       ExchangeAlgebra.Algebra.Core
       ExchangeAlgebra.Algebra.Core.Columnar
       ExchangeAlgebra.Algebra.Core.Representation
+      ExchangeAlgebra.Algebra.Stream.Fold
       ExchangeAlgebra.Algebra.Element
       ExchangeAlgebra.Algebra.Element.Representation
       ExchangeAlgebra.Algebra.Internal
+      ExchangeAlgebra.Algebra.Stream
       ExchangeAlgebra.Algebra.Transfer
       ExchangeAlgebra.Algebra.Transfer.Representation
       ExchangeAlgebra.Algebra.Value
@@ -299,6 +310,9 @@ test-suite ExchangeAlgebra-columnar
       ExchangeAlgebra.Journal
       ExchangeAlgebra.Journal.Core
       ExchangeAlgebra.Journal.Core.Representation
+      ExchangeAlgebra.Journal.Internal
+      ExchangeAlgebra.Journal.Stream
+      Journal.FusionSpec
       ExchangeAlgebra.Simulate
       ExchangeAlgebra.Simulate.Spill
       ExchangeAlgebra.Simulation.Analysis

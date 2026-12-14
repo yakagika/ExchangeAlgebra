@@ -14,6 +14,8 @@ main = doctest  [ "-isrc"
                 , "src/ExchangeAlgebra/Accounting/Exchange.hs"
                 , "src/ExchangeAlgebra/Algebra/Transfer/Representation.hs"
                 , "src/ExchangeAlgebra/Accounting/Closing.hs"
+                , "src/ExchangeAlgebra/Algebra/Stream.hs"
+                , "src/ExchangeAlgebra/Journal/Stream.hs"
                 , "src/ExchangeAlgebra/Journal/Core/Representation.hs"
                   -- reporting modules have their own examples;
                   -- explicit roots keep them covered independently of umbrellas.

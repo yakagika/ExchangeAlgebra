@@ -1,0 +1,7 @@
+Query
+bar
+norm
+projWithBase
+projWithNote
+projWithNoteBase
+sigma

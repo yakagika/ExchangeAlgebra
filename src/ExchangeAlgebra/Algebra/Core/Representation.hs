@@ -32,6 +32,8 @@ module ExchangeAlgebra.Algebra.Core.Representation
     , Alg(.., Single)
     , materialize
     , pattern AsMap
+    , buildPostings, normPostings, barPostings, normBarPostings
+    , checkedNonzero, withPostingBar
     , sigmaMap
     , columnarBatches
     , columnarCounts
@@ -926,19 +928,153 @@ isZero :: Alg v b -> Bool
 isZero Zero = True
 isZero _    = False
 
+-- | Each input produces a finite row in encounter order. Keep the sequence
+-- within each base and side, with no guarantee about order across bases or
+-- labels of equal keys. A multi-term row uses one temporary vector.
+{-# INLINE buildPostings #-}
+buildPostings :: (HatVal v, HatBaseClass b) => [a] -> (a -> [(v,b)]) -> Alg v b
+buildPostings xs generate = case rows xs of
+    C.End () -> Zero
+    C.Scalar (h,k,v) (C.End ()) -> Single v (merge h k)
+    C.Scalar term rest -> pack (Just C.Leaf) (V.singleton term) rest
+    C.Row origin terms rest -> pack origin terms rest
+  where
+    pack origin terms rest = Blocks (Packed (fst (C.buildBatch origin terms rest)))
+    rows [] = C.End ()
+    rows (x:more) = case generate x of
+        [] -> rows more
+        [(v,b)] | checkedNonzero v b -> C.Scalar (entry v b) (rows more)
+                | otherwise -> rows more
+        terms -> case [(entry v b) | (v,b) <- terms, checkedNonzero v b] of
+            [] -> rows more
+            [term] -> C.Scalar term (rows more)
+            valid -> C.Row Nothing (V.fromList valid) (rows more)
+    entry v b = let !h = hat b
+                    !k = base b
+                in (h,k,v)
+
+-- | Fold generated postings without retaining a ledger or rounding per row.
+{-# INLINE foldPostings #-}
+foldPostings :: (HatVal v, HatBaseClass b)
+             => (s -> Hat -> BasePart b -> v -> s) -> s -> [a] -> (a -> [(v,b)]) -> s
+foldPostings step start xs generate = L.foldl' row start xs
+  where
+    row acc x = L.foldl' consume acc (generate x)
+    consume acc (v,b)
+        | checkedNonzero v b = step acc (hat b) (base b) v
+        | otherwise = acc
+
+-- | Sum generated amounts before cancellation. The generator supplies zero
+-- or more (amount, basis) pairs per input. Each pair has the checks of
+-- '(.@)'. Zero amounts are skipped. No posting history is retained.
+{-# INLINE normPostings #-}
+normPostings :: (HatVal v, HatBaseClass b) => [a] -> (a -> [(v,b)]) -> v
+normPostings xs generate = roundAccum $
+    foldPostings (\acc _ _ v -> addAccum v acc) emptyAccum xs generate
+
+-- | Explicit bar over checked rows. Look ahead only far enough to preserve
+-- the observable singleton shape. Feed all other terms to the same mutable
+-- residual table as columnar bar. No per-row rounding or implicit netting.
+{-# INLINABLE barPostings #-}
+barPostings :: (HatVal v, HatBaseClass b) => [a] -> (a -> [(v,b)]) -> Alg v b
+barPostings = reducePostings (\() _ -> ()) () (\() residual -> residual)
+
+-- | Compute the gross norm and the explicitly cancelled algebra in one
+-- traversal. Both results are computed together. Use 'normPostings' or
+-- 'barPostings' when only one is needed. The norm includes both sides
+-- even when they cancel completely. Only the residuals retain bases.
+{-# INLINABLE normBarPostings #-}
+normBarPostings :: (HatVal v, HatBaseClass b) => [a] -> (a -> [(v,b)]) -> (v, Alg v b)
+normBarPostings = reducePostings (flip addAccum) emptyAccum finish
+  where
+    finish total residual = let !gross = roundAccum total in (gross, residual)
+
+-- The unit accumulator in barPostings avoids doing any gross arithmetic.
+{-# INLINE reducePostings #-}
+reducePostings :: (HatVal v, HatBaseClass b)
+               => (t -> v -> t) -> t -> (t -> Alg v b -> r)
+               -> [a] -> (a -> [(v,b)]) -> r
+reducePostings step initial done xs generate =
+    case [(v,b) | x <- xs, (v,b) <- generate x, checkedNonzero v b] of
+        [] -> done initial Zero
+        [(v,b)] -> done (step initial v) (Single v b)
+        terms -> runST $ foldGenerated done $ \push ->
+            let consume !total [] = pure total
+                consume !total ((v,b):rest) = do
+                    push v b
+                    consume (step total v) rest
+            in consume initial terms
+
+-- | Consume checked, nonzero postings in the caller's ST thread.  Only
+-- the first posting can require special treatment: a singleton keeps its
+-- original decimal scale and representation.  Never replay an effect.
+{-# INLINE withPostingBar #-}
+withPostingBar :: (HatVal v, HatBaseClass b)
+               => ((v -> b -> ST s ()) -> ST s t) -> ST s (t, Alg v b)
+withPostingBar feed = foldGenerated finish $ \push -> do
+    seen <- newSTRef NoPosting
+    result <- feed $ \v b -> do
+        state <- readSTRef seen
+        case state of
+            NoPosting -> writeSTRef seen (FirstPosting v b)
+            FirstPosting first key -> do
+                writeSTRef seen ManyPostings
+                push first key
+                push v b
+            ManyPostings -> push v b
+    state <- readSTRef seen
+    pure (result, state)
+  where
+    finish (result, FirstPosting v b) _ = (result, Single v b)
+    finish (result, _) remainder = (result, remainder)
+
+data PostingCount v b = NoPosting | FirstPosting !v !b | ManyPostings
+
+{-# INLINE foldGenerated #-}
+foldGenerated :: (HatVal v, HatBaseClass b)
+              => (t -> Alg v b -> r) -> ((v -> b -> ST s ()) -> ST s t) -> ST s r
+foldGenerated done feed = foldBarGroups emit [] (\t route used pairs -> done t (finish route used pairs))
+    (GeneratedTerms feed)
+  where
+    -- The table already has one slot per base. Preserve first encounter
+    -- order among survivors, without hashing every base a second time.
+    finish _ _ [] = Zero
+    finish _ _ reversed
+        | V.any invalid terms = linerFromMap (V.foldl' add Map.empty terms)
+        | otherwise = Blocks (Packed (C.buildResidualBatch terms))
+      where
+        terms = V.reverse (V.fromList reversed)
+        invalid (_,_,v) = isErrorValue v
+        -- A finite sum can overflow when rounded. Keep this exceptional
+        -- result in the same representation as ordinary bar.
+        add m (h,k,v) = Map.insert k (sidePair h v) m
+    emit acc key amount = case signAccum amount of
+        Just EQ -> acc
+        Just LT -> keep Hat (roundAccum (negateAccum amount))
+        _       -> keep Not (roundAccum amount)
+      where
+        keep side v | isZeroValue v = acc
+                    | otherwise = (side,key,v) : acc
+
 {-# INLINE singleton #-}
 -- | The checked singleton behind '(.@)'; see its contract.
 --
 -- Complexity: O(1)
 singleton :: (HatVal v, HatBaseClass b) => v -> b -> Alg v b
-singleton v b | hat b == HatNot = error $ "errorValue at (.@): HatNot side val: "
+singleton v b | checkedNonzero v b = Checked v b
+              | otherwise = Zero
+
+{-# INLINE checkedNonzero #-}
+checkedNonzero :: (HatVal v, HatBaseClass b) => v -> b -> Bool
+checkedNonzero v b
+              | hat b == HatNot = error $ "errorValue at (.@): HatNot side val: "
                                ++ show v ++ show ":@" ++ show b
-              | isZeroValue v = Zero
+              | isZeroValue v = False
               | Just reason <- valueError v = error $ "errorValue at (.@): "
                                ++ show reason ++ " val: " ++ show v
                                ++ show ":@"
                                ++ show b
-              | otherwise = Checked v b
+              | otherwise = True
 
 {-# INLINE (.@) #-}
 -- | Smart constructor that builds a term from a value and a hat base.
@@ -1471,7 +1607,7 @@ barWithRoute a = ((OrdinaryBar, 0), bar a)
 barColumnsWith :: (HatVal v, HatBaseClass b)
                => (BarRoute -> Int -> Alg v b -> r) -> Alg v b -> r
 barColumnsWith report algebra = case algebra of
-    Blocks parts -> foldBarGroups keep [] finish parts
+    Blocks parts -> runST (foldBarGroups keep [] (\() -> finish) (StoredParts parts ()))
     _ -> finish OrdinaryBar 0 $ foldResiduals keep [] $
         foldColumnGroups Nothing (\_ _ -> True) (flip addAccum) emptyAccum residualGroup [] algebra
   where
@@ -1549,12 +1685,21 @@ writeBarAmount (FloatingAmounts Coercion slots) _ i amount = F.writeFloatingSlot
 
 -- | Net local groups in the residual table for bar. The result callback
 -- drops zero residuals, so an exact zero may also be skipped in storage.
+-- Only stored operands can use opposite-stream cancellation and replay.
+-- Generated terms are consumed once, without constructing a batch.
+data BarInput s v b t
+    = StoredParts !(Part v b) !t
+    | GeneratedTerms !((v -> b -> ST s ()) -> ST s t)
+
 {-# INLINE foldBarGroups #-}
 foldBarGroups :: (HatBaseClass b, HatVal v)
-              => (a -> BasePart b -> Accum v -> a) -> a -> (BarRoute -> Int -> a -> r) -> Part v b -> r
-foldBarGroups emit start report parts = runST $ do
-    let known = foldParts const const (\n (IndexedPairs pairs _) -> max n (Map.size pairs)) 0 parts
-        largest = foldParts (\n batch -> max n (C.largestPosition batch)) const const 0 parts
+              => (a -> BasePart b -> Accum v -> a) -> a -> (t -> BarRoute -> Int -> a -> r) -> BarInput s v b t -> ST s r
+foldBarGroups emit start report source = do
+    let (known, largest) = case source of
+            GeneratedTerms _ -> (0, 0)
+            StoredParts parts _ ->
+                ( foldParts const const (\n (IndexedPairs pairs _) -> max n (Map.size pairs)) 0 parts
+                , foldParts (\n batch -> max n (C.largestPosition batch)) const const 0 parts )
         seed = max 32 (known + known `quot` 2 + 1)
         -- Allow for overlap between positions and cap a sparse dictionary's
         -- contribution by the largest observed map. Aim for 60% occupancy
@@ -1569,9 +1714,9 @@ foldBarGroups emit start report parts = runST $ do
         pageNumber i = i `unsafeShiftR` pageBits
         pageOffset i = i .&. (pageSize - 1)
         pageCount n = 1 + pageNumber (n - 1)
-    initial <- BarTable (barOrdinalMask initialCapacity) <$> UM.replicate initialCapacity (-1)
+    initialTable <- BarTable (barOrdinalMask initialCapacity) <$> UM.replicate initialCapacity (-1)
         <*> MV.new (pageCount initialCapacity)
-    tableRef <- newSTRef initial
+    tableRef <- newSTRef initialTable
     usedSlots <- UM.replicate 1 (0 :: Int)
     let {-# INLINE pageAt #-}
         pageAt pages ordinal = MV.read pages (pageNumber ordinal)
@@ -1666,7 +1811,9 @@ foldBarGroups emit start report parts = runST $ do
         group h k s = insert k (if h == Hat then negateAccum s else s)
         -- Prepending operands gives the newest representative priority.
         -- Keep the positions within each operand in their original order.
-        steps = foldParts packed short mapped [] parts
+        steps = case source of
+            StoredParts parts _ -> foldParts packed short mapped [] parts
+            GeneratedTerms _ -> []
         packed rest batch = C.barSteps addAccum emptyAccum group row batch ++ rest
         short rest xs = (Nothing, V.mapM_ writeTerm xs) : rest
         writeTerm (C.Term v b) = group (hat b) (base b) (addAccum v emptyAccum)
@@ -1679,7 +1826,7 @@ foldBarGroups emit start report parts = runST $ do
             residual (NotOne v) = addAccum v emptyAccum
             residual p = netPairState p
         complete = mapM_ snd steps
-    let flush ~route = do
+    let flush !gross ~route = do
             BarTable _ _ pages <- readSTRef tableRef
             used <- UM.read usedSlots 0
             let flushPage page remaining !z
@@ -1701,20 +1848,25 @@ foldBarGroups emit start report parts = runST $ do
                                             flushSlot (offset+1) (emit acc key total)
                         flushSlot 0 z
             pairs <- flushPage 0 used start
-            pure (report route used pairs)
-    C.withoutOppositeStreams steps (complete >> flush OrdinaryBar) $ \remaining verify -> do
-        remaining
-        table@(BarTable _ slots _) <- readSTRef tableRef
-        let absent key = probe table key (\_ _ -> pure True) (\_ _ -> pure False)
-        disjoint <- verify absent
-        -- A later overlap, unequal row or nonfinite value invalidates the
-        -- whole shortcut. Replay in operand order to retain representatives.
-        unless disjoint $ do
-            UM.set slots (-1)
-            UM.write usedSlots 0 0
-            complete
-        let ~grew = UM.length slots > initialCapacity
-        flush (if disjoint then CancelledStreams grew else ReplayedStreams grew)
+            pure (report gross route used pairs)
+    case source of
+        GeneratedTerms feed -> do
+            result <- feed (\v b -> row (hat b) (base b) v)
+            flush result OrdinaryBar
+        StoredParts _ initial ->
+            C.withoutOppositeStreams steps (complete >> flush initial OrdinaryBar) $ \remaining verify -> do
+                remaining
+                table@(BarTable _ slots _) <- readSTRef tableRef
+                let absent key = probe table key (\_ _ -> pure True) (\_ _ -> pure False)
+                disjoint <- verify absent
+                -- A later overlap, unequal row or nonfinite value invalidates the
+                -- whole shortcut. Replay in operand order to retain representatives.
+                unless disjoint $ do
+                    UM.set slots (-1)
+                    UM.write usedSlots 0 0
+                    complete
+                let ~grew = UM.length slots > initialCapacity
+                flush initial (if disjoint then CancelledStreams grew else ReplayedStreams grew)
 
 -- | Visit full-base pairs without rebuilding every posting's base.
 -- The fold visits keys with the same hash in 'Ord' order.

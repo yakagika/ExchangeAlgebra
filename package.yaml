@@ -86,6 +86,7 @@ library:
   - ExchangeAlgebra.Algebra.Core
   - ExchangeAlgebra.Algebra.Element
   - ExchangeAlgebra.Algebra.Internal
+  - ExchangeAlgebra.Algebra.Stream
   - ExchangeAlgebra.Algebra.Posting
   - ExchangeAlgebra.Algebra.Transfer
   - ExchangeAlgebra.Algebra.Value
@@ -102,6 +103,8 @@ library:
   - ExchangeAlgebra.Accounting.Audit
   - ExchangeAlgebra.Journal
   - ExchangeAlgebra.Journal.Core
+  - ExchangeAlgebra.Journal.Internal
+  - ExchangeAlgebra.Journal.Stream
   - ExchangeAlgebra.Journal.Transfer
   - ExchangeAlgebra.Journal.Transfer.Rule
   - ExchangeAlgebra.Optimize
@@ -129,6 +132,7 @@ library:
   - ExchangeAlgebra.Algebra.Value.Accum
   - ExchangeAlgebra.Algebra.Core.Columnar
   - ExchangeAlgebra.Algebra.Core.Representation
+  - ExchangeAlgebra.Algebra.Stream.Fold
   - ExchangeAlgebra.Journal.Core.Representation
   - ExchangeAlgebra.Accounting.Account.Title
   - ExchangeAlgebra.Accounting.Account.Classification
@@ -291,9 +295,11 @@ tests:
     - ExchangeAlgebra.Algebra.Core
     - ExchangeAlgebra.Algebra.Core.Columnar
     - ExchangeAlgebra.Algebra.Core.Representation
+    - ExchangeAlgebra.Algebra.Stream.Fold
     - ExchangeAlgebra.Algebra.Element
     - ExchangeAlgebra.Algebra.Element.Representation
     - ExchangeAlgebra.Algebra.Internal
+    - ExchangeAlgebra.Algebra.Stream
     - ExchangeAlgebra.Algebra.Transfer
     - ExchangeAlgebra.Algebra.Transfer.Representation
     - ExchangeAlgebra.Algebra.Value
@@ -302,6 +308,9 @@ tests:
     - ExchangeAlgebra.Journal
     - ExchangeAlgebra.Journal.Core
     - ExchangeAlgebra.Journal.Core.Representation
+    - ExchangeAlgebra.Journal.Internal
+    - ExchangeAlgebra.Journal.Stream
+    - Journal.FusionSpec
     - ExchangeAlgebra.Simulate
     - ExchangeAlgebra.Simulate.Spill
     - ExchangeAlgebra.Simulation.Analysis

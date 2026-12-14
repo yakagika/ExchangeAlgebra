@@ -61,6 +61,7 @@ addAccum
 balanceBy
 balanceMapBy
 bar
+barPostings
 barWithin
 base
 bases
@@ -103,6 +104,8 @@ minElement
 negateAccum
 netPairMapBy
 norm
+normBarPostings
+normPostings
 postFromNetBy
 postingUpperBound
 proj

@@ -4,6 +4,11 @@
 
 ### Added
 
+- Added `ExchangeAlgebra.Algebra.Stream` and `ExchangeAlgebra.Journal.Stream`.
+  Pass the same inputs and generator as for `sigma`, then specify the totals,
+  balances, and original terms to return in one pass. Existing calls to
+  `sigma` keep their behavior.
+
 - Added default implementations of `getAccountTitle` and `setAccountTitle`.
   Use an empty `ExBaseClass` instance for a tuple or `Generic` record with
   one direct `AccountTitles` field, or set `TitleOf` for a custom vocabulary.

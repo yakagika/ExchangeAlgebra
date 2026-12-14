@@ -1,10 +1,11 @@
 module	names
 ExchangeAlgebra.Accounting	366
 ExchangeAlgebra.Algebra.Base	56
-ExchangeAlgebra.Algebra.Internal	128
+ExchangeAlgebra.Algebra.Internal	131
 ExchangeAlgebra.Algebra.Transfer	17
 ExchangeAlgebra.Algebra	130
 ExchangeAlgebra.IO.Input.Admission	19
+ExchangeAlgebra.Journal.Internal	16
 ExchangeAlgebra.Journal.Transfer.Rule	12
 ExchangeAlgebra.Journal.Transfer	12
 ExchangeAlgebra.Journal	115
@@ -24,3 +25,5 @@ ExchangeAlgebra	662
 ExchangeAlgebra.Accounting.Account.Jcci	235
 ExchangeAlgebra.Algebra.Element	35
 ExchangeAlgebra.Algebra.Value	48
+ExchangeAlgebra.Algebra.Stream	5
+ExchangeAlgebra.Journal.Stream	7

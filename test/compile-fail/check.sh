@@ -63,6 +63,9 @@ if ! grep -Fq 'ExchangeAlgebra.IO.Input.Admission.Representation' "$admission_tm
     exit 1
 fi
 
+reject StreamDependent 'No instance for .*Monad'
+reject StreamMix 'Couldn.t match|Could not match'
+
 reject AlgConstructor 'non-bidirectional pattern synonym|not bidirectional'
 reject AlgRecordUpdate 'non-bidirectional pattern synonym|not a record selector|not a record field'
 reject AlgHiddenConstructor 'does not export any children|does not export.*(Single|Liner)'
