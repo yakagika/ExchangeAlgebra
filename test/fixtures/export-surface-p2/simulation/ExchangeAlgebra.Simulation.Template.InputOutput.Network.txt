@@ -1,0 +1,5 @@
+NetworkError
+SupportOutsideNetwork
+TradeNetwork
+mkNetworkWithCoefficients
+mkNetworkWithSuppliers

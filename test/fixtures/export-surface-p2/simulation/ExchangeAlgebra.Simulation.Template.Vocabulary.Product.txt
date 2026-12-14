@@ -1,0 +1,16 @@
+MultipleProducers
+NegativeGoodIdentifier
+NegativeSectorIdentifier
+NoProducer
+ProductDomainMismatch
+ProductError
+ProductMap
+identityProducts
+mkProductMap
+ownerOf
+producedGoods
+producersOf
+productEntries
+productOf
+productSectors
+soleProducer

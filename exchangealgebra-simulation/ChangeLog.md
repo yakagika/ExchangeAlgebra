@@ -8,3 +8,15 @@
   coefficients. Its `.Flows`, `.Csv` and `.Journal` modules provide industrial
   flows, CSV input and journal summation. These modules retain their names
   from `exchangealgebra` 0.7.
+- Import `ExchangeAlgebra.Simulation.Model` to define a `ModelSig` instance
+  and run it with `runModel`. Use `ExchangeAlgebra.Simulation.Eval` to
+  advance the model one term at a time with `runTerm`.
+- Import `ExchangeAlgebra.Simulation.Template.FixedPriceIO` to build a
+  fixed-price input-output model. Choose how to allocate supply with
+  `ExchangeAlgebra.Simulation.Template.Trade.Allocation` and track outstanding
+  contracts with `ExchangeAlgebra.Simulation.Template.Trade.Contract`.
+- The four modules under `ExchangeAlgebra.Simulation` whose names end in
+  `.Internal` fall outside the package's API stability guarantee.
+- See `examples/simulation` for a contract economy with two sets of inputs.
+  One includes an outside supplier for imports and the other uses only
+  domestic producers.

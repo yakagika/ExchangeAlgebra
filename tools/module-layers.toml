@@ -1,5 +1,5 @@
 # Prefixes are relative to ExchangeAlgebra. The longest matching prefix wins.
-layers = ["Algebra", "Journal", "Accounting", "IO", "Simulation"]
+layers = ["Algebra", "Journal", "Accounting", "IO", "Simulation", "SimulationTemplate"]
 umbrella = ["ExchangeAlgebra"]
 shims = []
 removed = ["Simulate.Network"]
@@ -58,15 +58,50 @@ Simulation = "Simulation"
 "Simulation.Network.Flows" = "Simulation"
 "Simulation.Network.Csv" = "Simulation"
 "Simulation.Network.Journal" = "Simulation"
+"Simulation.Template" = "SimulationTemplate"
 
 [simulation]
 exposed = [
+  "Simulation.Cohort",
+  "Simulation.Context",
+  "Simulation.Eval",
+  "Simulation.Eval.Internal",
+  "Simulation.Internal",
+  "Simulation.Ledger",
+  "Simulation.Ledger.Indexed",
+  "Simulation.Model",
   "Simulation.Network",
   "Simulation.Network.Csv",
   "Simulation.Network.Flows",
   "Simulation.Network.Journal",
+  "Simulation.Posting",
+  "Simulation.Random",
+  "Simulation.Random.Internal",
+  "Simulation.Record",
+  "Simulation.Record.Internal",
+  "Simulation.Template.FixedPrice.Readout",
+  "Simulation.Template.FixedPrice.Valuation",
+  "Simulation.Template.FixedPriceIO",
+  "Simulation.Template.InputOutput.Capital",
+  "Simulation.Template.InputOutput.CoefficientTable",
+  "Simulation.Template.InputOutput.Network",
+  "Simulation.Template.InputOutput.Technology",
+  "Simulation.Template.Trade.Allocation",
+  "Simulation.Template.Trade.Contract",
+  "Simulation.Template.Trade.Demand",
+  "Simulation.Template.Trade.Inventory",
+  "Simulation.Template.Trade.Roles",
+  "Simulation.Template.Vocabulary.Axes",
+  "Simulation.Template.Vocabulary.Keys",
+  "Simulation.Template.Vocabulary.Product",
+  "Simulation.Types",
 ]
-hidden = ["Simulation.Network.Representation"]
+hidden = [
+  "Simulation.Network.Representation",
+  "Simulation.Template.FixedPrice.Market",
+  "Simulation.Template.FixedPrice.Transaction",
+  "Simulation.Types.Foundation",
+]
 
 [[intra]]
 from = "Simulation.Engine"

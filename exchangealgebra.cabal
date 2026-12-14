@@ -67,11 +67,40 @@ extra-source-files:
     test/fixtures/export-surface-p2/orphans.txt
     test/fixtures/export-surface-p2/README.md
     test/fixtures/export-surface-p2/simulation/counts.tsv
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Cohort.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Context.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Eval.Internal.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Eval.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Internal.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Ledger.Indexed.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Ledger.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Model.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Network.Csv.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Network.Flows.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Network.Journal.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Network.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Posting.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Random.Internal.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Random.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Record.Internal.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Record.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Template.FixedPrice.Readout.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Template.FixedPrice.Valuation.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Template.FixedPriceIO.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Template.InputOutput.Capital.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Template.InputOutput.CoefficientTable.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Template.InputOutput.Network.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Template.InputOutput.Technology.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Template.Trade.Allocation.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Template.Trade.Contract.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Template.Trade.Demand.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Template.Trade.Inventory.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Template.Trade.Roles.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Template.Vocabulary.Axes.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Template.Vocabulary.Keys.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Template.Vocabulary.Product.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Types.txt
     test/fixtures/jcci-2022/queries.tsv
     test/fixtures/jcci-2022/README.md
     test/fixtures/jcci-2022/source.tsv

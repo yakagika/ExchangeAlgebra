@@ -80,11 +80,26 @@ jobs:
       - name: Check ci-local reader
         run: python3 tools/test_ci_local.py
 
+      - name: Check simulation example against test copy
+        run: cmp examples/simulation/ContractEconomy.hs exchangealgebra-simulation/test-model/ContractEconomy.hs
+
       # Builds the library, examples and the bench harness; runs the unit test
       # suite (incl. the QuickCheck axiom properties) and the doctests. The
       # benchmark is built but not run (--no-run-benchmarks) to keep CI fast.
       - name: Build + test + doctest (bench build-only)
         run: stack build --system-ghc --no-install-ghc --test --bench --no-run-benchmarks --ghc-options=-j4
+
+      - name: Build simulation with -Werror
+        run: |
+          set -e
+          # Scope -Werror to simulation and rebuild even with cached objects.
+          config=$(mktemp ./stack-simulation.XXXXXX)
+          trap 'rm -f "$config" "$config.lock"' EXIT
+          cp stack.yaml "$config"
+          cp stack.yaml.lock "$config.lock"
+          printf '\nghc-options: {exchangealgebra-simulation: "-Werror"}\n' >> "$config"
+          stack clean exchangealgebra-simulation --system-ghc --no-install-ghc
+          stack --stack-yaml "$config" build exchangealgebra-simulation --system-ghc --no-install-ghc --test --no-run-tests
 
       - name: Build source distributions
         run: stack sdist --system-ghc --no-install-ghc . exchangealgebra-einvoice exchangealgebra-simulation
