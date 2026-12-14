@@ -19,12 +19,12 @@
 -- Writing a model is writing one 'ModelSig' instance; this module exports the class with its
 -- assembly methods ('setup', 'checkRun', 'stageOf', 'initialState', 'records', 'settlement',
 -- 'sharedUpdate', 'retention'), so a module that writes an instance imports it.
--- 'mkModel', the only public way to build a 'Model', runs the instance's 'setup' and fills the
+-- 'mkModel', the only public way to build a t'Model', runs the instance's 'setup' and fills the
 -- rest from its methods; 'withParallel' and 'withRetention' change how to run on the model value.
 -- Observations are values composed with '<>' ('observeAgents', 'observeTotal', 'observeFields',
 -- the checked 'observeAgentsChecked', and the choice 'finalJournals'), written as rows of a fixed
--- long format ('Obs'). 'runModel' builds and runs any model from its input; 'streamModel' hands
--- each term's rows (and, when chosen, entries) to a driver's sink. A model that
+-- long format (type t'Obs'). 'runModel' builds and runs any model from its input;
+-- 'streamModel' hands each term's rows (and, when chosen, entries) to a driver's sink. A model that
 -- needs another output shape folds snapshots through 'simulate'. Drivers that step terms
 -- themselves reach the evaluator's entrances through 'specOf' and 'startModel'.
 --
@@ -42,8 +42,8 @@
 -- entries and the initial states, then the terms ('SimulationFailed' with 'RunFailed', or
 -- 'ObservationFailed' at the first failed checked row). The first failure wins.
 --
--- Reading order: 'Model' and 'mkModel', 'specOf' and 'startModel', 'simulate', then 'Obs',
--- 'Observation' and its combinators, 'runModel', and 'streamModel'.
+-- Reading order: t'Model' and 'mkModel', 'specOf' and 'startModel', 'simulate', then t'Obs',
+-- t'Observation' and its combinators, 'runModel', and 'streamModel'.
 module ExchangeAlgebra.Simulation.Model
   ( -- * Model signature (with the assembly methods)
     ModelSig(..)
@@ -201,7 +201,7 @@ data Model m = Model
 
 -- | Builds a model from its raw input: runs the model's 'setup', then fills every field from the
 -- instance's methods ('stageOf' applied once to the setup's parameters, 'checkRun' applied to
--- the input). The only public way to build a 'Model', so every model value went through its own
+-- the input). The only public way to build a t'Model', so every model value went through its own
 -- 'setup': the guarantee is that the model's user cannot bypass it, not that 'setup' checks
 -- enough. Execution is sequential until 'withParallel' changes it.
 --
@@ -287,7 +287,7 @@ specOf built = Eval.mkSpec description
 startModel :: Sig m => Model m -> Run (TermT m) -> Either (RunError m) (Spec m, Boundary m)
 startModel built = startModelOf built . plainRun
 
--- | 'startModel' under a whole run setting: the library's 'Run' and the source of draws given from
+-- | 'startModel' under a whole run setting: the library's t'Run' and the source of draws given from
 -- outside the model (the type t'ExchangeAlgebra.Simulation.Types.RunSettingT'). The checks and
 -- their order are those of 'startModel', with the model's 'checkRunWith' in place of 'checkRun';
 -- the boundary carries the setting, so every later term of the run reads it.
@@ -373,7 +373,7 @@ deriving anyclass instance (Binary (EventT m), Binary (TermT m), Binary (KeyT m)
 -- Laws. Object: 'toObsValues'. Premise: none. Relations:
 --
 -- * @toObsValues x = [("", x)]@ for 'Double'; the same after 'fromIntegral' for 'Int' and after
---   'getSigned' for 'Signed'.
+--   'getSigned' for t'Signed'.
 -- * @toObsValues Nothing = []@ and @toObsValues (Just x) = toObsValues x@.
 -- * @toObsValues table = [(keySuffix k <> s, v) | (k, x) <- Map.toAscList table,
 --   (s, v) <- toObsValues x]@ with @keySuffix k = "[" <> show k <> "]"@: entries in ascending key
@@ -454,7 +454,7 @@ type ObservableRecord m = GObsFields (Rep (RecordT m Val))
 -- | What a standard run returns: rows of the library's format, and the choice of the last journals
 -- ('finalJournals'). Built from 'observeAgents', 'observeTotal', 'observeFields', their contract
 -- and checked forms, and the choice, composed with '<>'. Abstract: rows are read only through
--- 'Report' and 'TermChunk'. Whether a chunk carries its term's entries is an argument of
+-- t'Report' and t'TermChunk'. Whether a chunk carries its term's entries is an argument of
 -- 'streamModel' ('ChunkContent'), since only a stream has chunks.
 --
 -- Laws. Object: the rows and the choice of an observation. Premise: none. Relations: the 'Monoid'
@@ -685,7 +685,7 @@ deriving anyclass instance ( Binary (Journal (NoteT m) Double (BaseT m))
 
 -- | What 'runModel' returns.
 data Report m = Report
-  { reportRows     :: [Obs m]            -- ^ Every row, in the order of 'Observation'.
+  { reportRows     :: [Obs m]            -- ^ Every row, in the order of t'Observation'.
   , reportJournals :: Maybe (Journals m) -- ^ The last journals, when 'finalJournals' is chosen.
   }
 
@@ -790,7 +790,7 @@ data ChunkContent
 -- chunks it wrote.
 data TermChunk m = TermChunk
   { chunkTerm     :: TermT m            -- ^ The completed term.
-  , chunkRows     :: [Obs m]            -- ^ The term's rows, in the order of 'Observation'.
+  , chunkRows     :: [Obs m]            -- ^ The term's rows, in the order of t'Observation'.
   , chunkJournals :: Maybe (Journals m) -- ^ The term's entries, with 'RowsAndEntries'.
   }
   deriving stock (Generic)
@@ -833,7 +833,7 @@ streamModelWith :: forall m. Sig m
                 -> IO (Either (RunError m) (Maybe (Journals m)))
 streamModelWith change input = streamModelWithOf change input . plainRun
 
--- | 'streamModelWith' under a whole run setting ('startModelOf'): the library's 'Run' and the
+-- | 'streamModelWith' under a whole run setting ('startModelOf'): the library's t'Run' and the
 -- source of draws given from outside the model (the type
 -- t'ExchangeAlgebra.Simulation.Types.RunSettingT'). The checks, the chunks, and the contract with
 -- the driver are those of 'streamModelWith'. @'streamModelWith' change input run@ is

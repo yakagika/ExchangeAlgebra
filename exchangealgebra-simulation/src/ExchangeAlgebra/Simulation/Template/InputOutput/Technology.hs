@@ -9,9 +9,9 @@
 
 -- | Production coefficients, unit technologies, capacity, and named technology policies with the
 -- template's two standard values. This fixed-price input-output template layer uses template axes
--- and journals and is consumed by model production stages. Read 'Coefficients' first, then
--- 'Technology' and 'produce', then 'Capacity' and 'saturatingCapacity', and finish with
--- 'SelfInputStock' with 'inputTitle', then 'TechnologyPolicy' and its standard values
+-- and journals and is consumed by model production stages. Read t'Coefficients' first, then
+-- t'Technology' and 'produce', then 'Capacity' and 'saturatingCapacity', and finish with
+-- 'SelfInputStock' with 'inputTitle', then t'TechnologyPolicy' and its standard values
 -- 'unconstrained' and 'leontief' over the shared 'unitRecipe'. Definitions 6.3.1--6.3.3 and
 -- 6.17.2 and Laws 6.3.1--6.3.2 define the contracts.
 --
@@ -334,7 +334,7 @@ inputTitle stock good ownGood
   | otherwise                                       = RawMaterials
 
 -- | Production policy with coefficients, a unit recipe, and a capacity rule
--- (Definition 6.3.2). The model builds each sector's 'Technology' from 'recipe' once at
+-- (Definition 6.3.2). The model builds each sector's t'Technology' from 'recipe' once at
 -- construction. Policy authors must construct recipe bases from validated nonnegative model
 -- identifiers.
 data TechnologyPolicy a = TechnologyPolicy

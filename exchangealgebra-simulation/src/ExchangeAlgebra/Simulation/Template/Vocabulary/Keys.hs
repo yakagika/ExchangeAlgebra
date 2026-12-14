@@ -7,11 +7,11 @@
 
 -- | The coordinates that input-output accounts and contracts share across models.
 -- Models define the axis and ledger instances for their custom keys. Use 'located' when a sector
--- owns its accounts at one place, or construct a 'Party' with an owner and a place per account.
+-- owns its accounts at one place, or construct a t'Party' with an owner and a place per account.
 -- The template constructs posting keys and query keys from those choices.
 --
 -- Layer: template vocabulary. Uses the template axes and core partitions.
--- Reading order: 'AccountAxes' and 'Party', then 'ContractAxes' and the route constraints.
+-- Reading order: 'AccountAxes' and t'Party', then 'ContractAxes' and the route constraints.
 module ExchangeAlgebra.Simulation.Template.Vocabulary.Keys
   ( -- * Accounting keys
     AccountAxes(..)

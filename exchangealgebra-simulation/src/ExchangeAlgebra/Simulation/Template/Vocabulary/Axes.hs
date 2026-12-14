@@ -9,11 +9,11 @@
 -- with its ExchangeAlgebra and ledger-partition instances (Definition 3.2), and the names
 -- of physical and monetary quantities in a fixed-price input-output model
 -- (Definitions 1.3, 6.3.1, 6.4.4, 6.5.1, 6.9.6, and 6.15.7). A model on the template keys its
--- agents by 'SectorId' and posts on 'AccountBase'.
+-- agents by t'SectorId' and posts on 'AccountBase'.
 --
 -- Layer: template (fixed-price input-output). This module defines the quantity
 -- names, axes, and their instances over the generic core and ExchangeAlgebra.
--- This module defines the 'AccountBase' instances because their heads name 'Good' and 'Owner',
+-- This module defines the 'AccountBase' instances because their heads name t'Good' and t'Owner',
 -- avoiding orphan instances.
 --
 -- Reading order: the quantity names, then the identifiers, then the account base.

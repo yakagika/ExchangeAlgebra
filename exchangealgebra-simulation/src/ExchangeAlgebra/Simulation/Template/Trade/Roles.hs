@@ -5,7 +5,7 @@
 -- routes: the producers (from a validated product map), the final-demand sectors, and the outside
 -- supplier with the imported goods it alone supplies (Definitions 6.8.1, 6.9, and 6.14.1).
 -- 'mkRoles' checks the declaration once; the other inputs that name sectors and goods (the
--- coefficient table, the trade network, a route) are checked against the checked 'Roles', and a
+-- coefficient table, the trade network, a route) are checked against the checked t'Roles', and a
 -- route is classified as domestic, self, or imported supply.
 --
 -- Layer: template (fixed-price input-output). It uses the axes, the product map
@@ -13,14 +13,14 @@
 -- "ExchangeAlgebra.Simulation.Template.InputOutput.Technology", the trade network of
 -- "ExchangeAlgebra.Simulation.Template.InputOutput.Network", and the purpose of
 -- "ExchangeAlgebra.Simulation.Template.Trade.Contract". A model checks its input at setup. A stage
--- reads 'Roles' among its parameters (supplier resolution, the receiving account). Final-demand
+-- reads t'Roles' among its parameters (supplier resolution, the receiving account). Final-demand
 -- quantities and the opening contracts are not here: the model owns them.
 --
 -- A model declares each role once: the producers are the product map's sectors, the final-demand
--- sectors and the outside supplier come from the model's input. 'Roles' only holds what was
+-- sectors and the outside supplier come from the model's input. t'Roles' only holds what was
 -- checked; its constructor is not exported.
 --
--- Reading order: 'ForeignSupply', 'Roles' and 'RoleError', 'mkRoles', the queries, the checks of
+-- Reading order: t'ForeignSupply', t'Roles' and 'RoleError', 'mkRoles', the queries, the checks of
 -- the other inputs, then 'Supply', 'RouteError', 'classifyRoute', and 'receivingAccount'.
 module ExchangeAlgebra.Simulation.Template.Trade.Roles
   ( -- * Declared roles

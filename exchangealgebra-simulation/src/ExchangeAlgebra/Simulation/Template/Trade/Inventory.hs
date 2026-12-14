@@ -4,7 +4,8 @@
 
 -- | Demand history, estimators, forecast values, and inventory policies. This fixed-price
 -- input-output template layer uses template quantities; model planning and order stages consume it.
--- Read 'DemandWindow' and 'SdEstimator', then 'ForecastValues', and finish with 'InventoryPolicy'.
+-- Read t'DemandWindow' and t'SdEstimator', then t'ForecastValues', and finish
+-- with t'InventoryPolicy'.
 -- Definitions 6.4.1--6.4.8, 6.15.2--6.15.4, 6.15.7, and 6.17.2 and Laws 6.4.1--6.4.2 give the
 -- contracts.
 --

@@ -258,10 +258,10 @@ producers products = Map.fromList (productEntries products)
 -- * Reading a frozen view
 ------------------------------------------------------------------
 
--- | The 'Reading' of the frozen view the action reads: the model's price table and the events of
+-- | The t'Reading' of the frozen view the action reads: the model's price table and the events of
 -- its standard flows, with the context's term and both ledgers' readouts
 -- ('ExchangeAlgebra.Simulation.Context.now', 'ExchangeAlgebra.Simulation.Context.accounts',
--- 'ExchangeAlgebra.Simulation.Context.contracts'). It builds the existing 'Reading' and adds
+-- 'ExchangeAlgebra.Simulation.Context.contracts'). It builds the existing t'Reading' and adds
 -- nothing to it; a model whose prices change in a run reads them where it keeps them and passes
 -- them here.
 --
@@ -294,7 +294,7 @@ readingOf prices events = do
 -- >                  (own good: Products or RawMaterials by 'SelfInputStock', others: RawMaterials)
 -- > computes  q = min(plan, PV_i),  PV_i = capacity(M_.i)   policy mouth 'TechnologyPolicy'
 --
--- The first argument resolves the acting sector to the 'Party' whose accounts hold its inputs.
+-- The first argument resolves the acting sector to the t'Party' whose accounts hold its inputs.
 -- The party selects the owner and the extra coordinates for each account. The model also passes
 -- the agent's own good and its choice of self-input account. Read time: the view the action
 -- reads (see "ExchangeAlgebra.Simulation.Context"). Failure: a readout outside the numeric domain

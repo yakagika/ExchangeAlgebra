@@ -88,7 +88,7 @@ mkProductMap expected forward
 
 -- | Builds the conventional mapping from @SectorId n@ to @Good n@ for every sector, through
 -- 'mkProductMap': a negative sector is rejected with 'NegativeSectorIdentifier' (the smallest
--- first), so every 'ProductMap' has passed the same checks.
+-- first), so every t'ProductMap' has passed the same checks.
 identityProducts :: Set SectorId -> Either ProductError ProductMap
 identityProducts sectors = mkProductMap sectors (Map.fromSet identityGood sectors)
   where

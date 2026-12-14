@@ -23,8 +23,8 @@
 -- "ExchangeAlgebra.Simulation.Record", and "ExchangeAlgebra.Simulation.Ledger"; used by every model
 -- and driver.
 --
--- Reading order: 'ModelSpec' (what a model author fills in, with 'modelSpec' defaults), 'mkSpec'
--- (validation), 'Run' and 'runAll' (execution), then the term phases
+-- Reading order: t'ModelSpec' (what a model author fills in, with 'modelSpec' defaults), 'mkSpec'
+-- (validation), t'Run' and 'runAll' (execution), then the term phases
 -- 'initialWorld', 'startTerm', 'runStages', and 'endTerm'.
 module ExchangeAlgebra.Simulation.Eval.Internal
   ( -- * Constraints and stage callbacks
@@ -177,7 +177,7 @@ scheduleLength input = length (activeEvents (msBehavior input)) + 1
 -- | A model as data: schedule, record lifecycle, shared-state update, retention, initial
 -- world, parameters, and population (Definitions 2.2 and 4.3). 'modelSpec' fills every field
 -- that has a sensible default; record update overrides them. Run bounds and the seed are not part
--- of the model: they arrive as a 'Run' at execution time.
+-- of the model: they arrive as a t'Run' at execution time.
 data ModelSpec m = ModelSpec
   { -- | Behavior for each event in the model's bounded enumeration (Definition 4.3).
     msBehavior :: !(EventT m -> Behavior m)
@@ -233,8 +233,8 @@ modelSpec setup record behavior settlement = ModelSpec
   , msPar            = Sequential }
 
 -- | Rejects a run whose bounds, or the successor sentinel of its last term, leave the term domain,
--- or whose inclusive length does not fit a 'TermIx' (Definitions 1.3 and 2.2). Every entry point
--- that takes a 'Run' ('initialWorld' and 'replayRecords') applies it.
+-- or whose inclusive length does not fit a t'TermIx' (Definitions 1.3 and 2.2). Every entry point
+-- that takes a t'Run' ('initialWorld' and 'replayRecords') applies it.
 validateRun :: forall t. (TimeAxis t, Show t) => Run t -> Either EvalError ()
 validateRun run
   | not (termInDomain firstTerm)
@@ -587,7 +587,7 @@ openingPostings input run term (Opening (Ctx action)) = do
 initialWorld :: forall m. Sig m => Spec m -> Run (TermT m) -> Either EvalError (Boundary m)
 initialWorld spec = initialWorldOf spec . plainRun
 
--- | 'initialWorld' under a whole run setting: the library's 'Run' and the source of draws
+-- | 'initialWorld' under a whole run setting: the library's t'Run' and the source of draws
 -- given from outside the model (the type t'ExchangeAlgebra.Simulation.Types.RunSettingT'). The
 -- opening entries, the initial records, and every later term of the run read the setting; the
 -- boundary carries it. The given source is forced once, before the opening entries ('forceGiven').
@@ -1093,7 +1093,7 @@ runAll spec run observe initial = initialWorld spec run >>= go initial
 
 -- | Replays supplied term-boundary record derivations for one agent using its actual rank and
 -- term coordinates (Definitions 2.2 and 4.4). Only record field rules at 'AtTermStart' and
--- 'AtTermEnd' are replayed; values an 'Update' computes after a stage are environment
+-- 'AtTermEnd' are replayed; values an t'Update' computes after a stage are environment
 -- values, not record fields, and are not replayed. Supplied snapshots must already have passed
 -- numeric-domain validation; replay does not revalidate them (Remark 3.9).
 replayRecords :: forall m. Sig m => Spec m
@@ -1158,7 +1158,7 @@ replayRecordsOf (Spec input) run snapshots key initial = do
 ------------------------------------------------------------------
 
 -- | Fully evaluates the given source of draws of a run setting. Every entrance that starts from a
--- 'RunOf' ('initialWorldOf', 'replayRecordsOf') calls it once, after 'validateRun' and before the
+-- t'RunOf' ('initialWorldOf', 'replayRecordsOf') calls it once, after 'validateRun' and before the
 -- opening entries or the first replayed derivation (a model's @checkRunWith@ reads the setting
 -- earlier, at the standard entrances), so the agents of a parallel strategy share an evaluated
 -- value, and a source that cannot be evaluated stops the run at its start rather than in a later

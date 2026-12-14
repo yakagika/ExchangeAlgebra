@@ -11,7 +11,7 @@
 --
 -- = Idea
 --
--- 'Ctx' is a pure context for evaluator and record callbacks. An action reads its coordinate
+-- t'Ctx' is a pure context for evaluator and record callbacks. An action reads its coordinate
 -- through named readers ('me', 'now', 'param', 'own', 'env', 'accounts', 'generator', 'draw'),
 -- fails with 'failWith' or 'checked', and posts stage entries in ExchangeAlgebra notation
 -- ('post' with '(.@)', '(.+)', and 'sigma'). The evaluator attaches notes and error coordinates.
@@ -29,7 +29,7 @@
 --
 -- Generic layer, above "ExchangeAlgebra.Simulation.Eval". The functions adapt model actions for the
 -- evaluator. 'stage' and 'stageThen' build a t'ExchangeAlgebra.Simulation.Eval.Behavior' from a
--- stage 'Act' (and a 'Derivation'), 'updateEach', 'recompute', and 'stageWritten' build a
+-- stage 'Act' (and a t'Derivation'), 'updateEach', 'recompute', and 'stageWritten' build a
 -- t'ExchangeAlgebra.Simulation.Record.Rule', while the model's assembly adapts its 'Initial'
 -- action. The evaluator determines the term shape, frozen views, key-order commits, generator
 -- coordinates, and failure selection. The same model, input, and run give bit-for-bit identical
@@ -55,7 +55,7 @@
 --
 -- = Reading order
 --
--- 'Ctx' and its focus types, the readers, 'Entries' and 'post', 'stage', then the record rules
+-- t'Ctx' and its focus types, the readers, 'Entries' and 'post', 'stage', then the record rules
 -- and opening entries.
 module ExchangeAlgebra.Simulation.Context
   ( -- * The context
@@ -200,7 +200,7 @@ import ExchangeAlgebra.Simulation.Types ( AgentIx(..)
 -- * The context
 ------------------------------------------------------------------
 
--- The context 'Ctx', its focus 'Agent', its output 'Books', and the aliases 'Act', 'Look',
+-- The context t'Ctx', its focus 'Agent', its output 'Books', and the aliases 'Act', 'Look',
 -- 'Initial', and 'Whole' are declared in "ExchangeAlgebra.Simulation.Internal", because the model
 -- signature names 'Initial'. This module exports them abstract and is the only one that builds
 -- their values.
@@ -743,7 +743,7 @@ recordFrame view term gen record = stageFrame (agentView view)
 -- * Record rules and the initial record
 ------------------------------------------------------------------
 
--- | The lifecycle rule of one record field of a model; its callbacks see an 'AgentView'.
+-- | The lifecycle rule of one record field of a model; its callbacks see an t'AgentView'.
 type RuleOf m x = Rule (AgentView m) (TermT m) (RecordT m Val) x
 
 -- | The field is replaced at term end from its previous value, all fields simultaneously.

@@ -20,7 +20,7 @@
 -- signed quantities and run settings. A model's @setup@ checks its demand with it, its @checkRun@
 -- checks the terms, and a stage evaluates the schedule.
 --
--- Reading order: 'FinalDemand', 'DemandError', 'checkFinalDemand', 'checkDemandTerms', then
+-- Reading order: t'FinalDemand', 'DemandError', 'checkFinalDemand', 'checkDemandTerms', then
 -- 'finalDemandAt'.
 module ExchangeAlgebra.Simulation.Template.Trade.Demand
   ( -- * The schedule

@@ -18,7 +18,7 @@
 -- row @j@ is the good of the @j@-th sector, column @i@ the @i@-th sector. The numbering of the
 -- sectors (from zero or from one) is the map's, not the table's.
 --
--- Reading order: 'TableError', then 'coefficientsFromRows', then 'RandomTable', 'randomTable', and
+-- Reading order: 'TableError', then 'coefficientsFromRows', then t'RandomTable', 'randomTable', and
 -- 'randomCoefficients', and last 'productive'.
 module ExchangeAlgebra.Simulation.Template.InputOutput.CoefficientTable
   ( -- * Errors

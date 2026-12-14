@@ -16,15 +16,15 @@
 -- evaluator's types), "ExchangeAlgebra.Simulation.Context" (the context), and
 -- "ExchangeAlgebra.Simulation.Model" (the model value and the standard run), which re-export what
 -- is public from here. This module exports every constructor, including those the public modules
--- keep abstract ('Ctx', 'Agent', 'Books', 'Entries', 'Opening'); its API is outside the stability
--- promise of the public modules.
+-- keep abstract (namely t'Ctx', t'Agent', t'Books', 'Entries', t'Opening'); its API is outside the
+-- stability promise of the public modules.
 --
 -- = Why one module
 --
 -- 'ModelSig' assembles a model from its methods ('setup', 'stageOf', 'initialState', 'records',
 -- 'settlement', 'sharedUpdate', 'retention', 'checkRun'). Their types name the
--- evaluator's 'Behavior' and 'SettlementSpec', the context's 'Initial' and 'RecordRules', the
--- initialization's 'Setup', and the run's 'Run'; those types in turn name the class's associated
+-- evaluator's 'Behavior' and t'SettlementSpec', the context's 'Initial' and t'RecordRules', the
+-- initialization's t'Setup', and the run's t'Run'; those types in turn name the class's associated
 -- types ('EventT', 'KeyT', 'BaseT', ...). Types that refer to each other must be declared in one
 -- module (or be split with a boot file), so the class moved here from
 -- "ExchangeAlgebra.Simulation.Types", with the representations of the evaluator
@@ -42,9 +42,9 @@
 -- "ExchangeAlgebra.Simulation.Context", and "ExchangeAlgebra.Simulation.Model". It holds
 -- declarations only: no evaluation, no adapter.
 --
--- Reading order: 'ModelSig', 'Sig', the stage types and 'Behavior', 'SettlementSpec', 'Run',
--- 'Setup' and 'Opening', then 'Ctx' with its focus and output types, 'Entries', and
--- 'RecordRules'.
+-- Reading order: 'ModelSig', 'Sig', the stage types and 'Behavior', t'SettlementSpec', t'Run',
+-- t'Setup' and t'Opening', then t'Ctx' with its focus and output types, 'Entries', and
+-- t'RecordRules'.
 module ExchangeAlgebra.Simulation.Internal
   ( -- * Model signature
     ModelSig(..)
@@ -154,9 +154,9 @@ import ExchangeAlgebra.Simulation.Types.Foundation
 -- write it.
 --
 -- Only 'EventT', 'KeyT', 'BaseT', and 'stageOf' lack a default. The defaults: 'CBaseT' is
--- 'BaseT', 'TermT' is 'Term', 'EnvT', 'CommonT',
--- 'ParamsT', 'AgentParamsT', and 'ObsEnvT' are @()@, 'RecordT' is 'NoRecord',
--- 'InputT' is 'Setup' and 'setup' accepts it as is, 'SetupErrorT' is 'Void', 'checkRun' accepts
+-- 'BaseT', 'TermT' is t'Term', 'EnvT', 'CommonT',
+-- 'ParamsT', 'AgentParamsT', and 'ObsEnvT' are @()@, 'RecordT' is t'NoRecord',
+-- 'InputT' is t'Setup' and 'setup' accepts it as is, 'SetupErrorT' is 'Void', 'checkRun' accepts
 -- every run, 'settlement' is 'noSettlement', 'sharedUpdate' keeps the shared state, 'retention' is
 -- 'KeepAll', and 'emptyEnv' and 'emptyObsEnv' return @()@ when their type is @()@.
 -- 'NoteT' is the library's synonym for
@@ -215,13 +215,13 @@ class ModelSig m where
   -- | Initialization parameters: every value given from outside (numbers, policy functions,
   -- initial values), checked and turned into the model's values by 'setup'. Besides 'setup',
   -- only 'checkRun' reads them, once before the first term; no stage, rule, derivation, or
-  -- observation sees them. A model without an input boundary takes its 'Setup' as is.
+  -- observation sees them. A model without an input boundary takes its t'Setup' as is.
   type InputT m :: Type
   type InputT m = Setup m
   -- | Why 'setup' or 'checkRun' rejected an input; 'Void' when nothing is rejected.
   type SetupErrorT m :: Type
   type SetupErrorT m = Void
-  -- | An external run setting alongside the library's 'Run': a source of draws, such as a
+  -- | An external run setting alongside the library's t'Run': a source of draws, such as a
   -- recorded table, that the model reads in place of some or all of its own draws. Economic
   -- rules stay in 'InputT'. A run without a given source carries 'Nothing' ('plainRun'). The type
   -- does not keep functions or thresholds out. Review this declaration and the stages
@@ -233,7 +233,7 @@ class ModelSig m where
   -- | The model's initialization and its single input boundary, independent of the run: checks
   -- the input with the library's smart constructors and the model's own conditions, and returns the
   -- endogenous parameters, the shared state before the first term, and the opening entries as
-  -- one 'Setup'. @ExchangeAlgebra.Simulation.Model.mkModel@ runs it on every model value, so no
+  -- one t'Setup'. @ExchangeAlgebra.Simulation.Model.mkModel@ runs it on every model value, so no
   -- stage checks its input again. Failure: an input rejection, returned as 'Left' and reported by
   -- the standard runs as @SetupRejected@. Default: the input is the setup, accepted as is.
   setup :: InputT m -> Either (SetupErrorT m) (Setup m)
@@ -245,15 +245,15 @@ class ModelSig m where
   -- @ExchangeAlgebra.Simulation.Model.mkModel@ keeps this check with the model value (the input
   -- itself is not kept), and every run of the model applies it once before the first term, after
   -- the library's run checks. Failure is @RunRejected@. The marker appears only under type
-  -- families, so the method takes a 'Proxy'. Default: accepts every run.
+  -- families, so the method takes a t'Proxy'. Default: accepts every run.
   checkRun :: Proxy m -> InputT m -> Run (TermT m) -> Either (SetupErrorT m) ()
   checkRun _ _ _ = Right ()
 
-  -- | 'checkRun' against the whole run setting: the library's 'Run' and the given source of draws
+  -- | 'checkRun' against the whole run setting: the library's t'Run' and the given source of draws
   -- ('RunSettingT'), for a check that reads both (a recorded table that only fits some inputs).
   -- @ExchangeAlgebra.Simulation.Model.mkModel@ keeps this check, not 'checkRun', with the model
   -- value; every run applies it once before the first term, and a failure is @RunRejected@. Define
-  -- one of the two: a model whose check reads only the 'Run' defines 'checkRun'. Default:
+  -- one of the two: a model whose check reads only the t'Run' defines 'checkRun'. Default:
   -- 'checkRun' on 'runBase'.
   checkRunWith :: Proxy m -> InputT m -> RunOf m -> Either (SetupErrorT m) ()
   checkRunWith marker input = checkRun marker input . runBase
@@ -291,7 +291,7 @@ class ModelSig m where
   default initialState :: (RecordT m ~ NoRecord) => Initial m (RecordT m Val)
   initialState = pure NoRecord
 
-  -- | The rule of every field of the agent state. The default supplies the rules of 'NoRecord'
+  -- | The rule of every field of the agent state. The default supplies the rules of t'NoRecord'
   -- under @RecordT m ~ NoRecord@.
   records :: RecordRules m
   default records :: (RecordT m ~ NoRecord) => RecordRules m
@@ -306,7 +306,7 @@ class ModelSig m where
 
   -- | End-of-term update of the shared state, after the term-end record derivations and before
   -- the record updates and the carryover (the order of @ExchangeAlgebra.Simulation.Eval.endTerm@).
-  -- The marker occurs only under type families, so the method takes a 'Proxy'. Default: the shared
+  -- The marker occurs only under type families, so the method takes a t'Proxy'. Default: the shared
   -- state unchanged.
   sharedUpdate :: Proxy m -> SharedUpdate m
   sharedUpdate _ _ _ _ _ _ common = Right common
@@ -328,8 +328,8 @@ type NoteT m = (KitEvent (EventT m), TermT m)
 -- @slotIndex (scheduleLength input) SlotCommon@, and @AgentIx 0@. It is read after the term-end
 -- derivations, before record boundary updates. The last argument is the ending shared state.
 -- The callback returns a checked 'EvalError' for a failed update; the default preserves state.
--- It is not a context and does not receive the run setting ('RunOf'): besides the generator,
--- neither the term range nor a given source of draws is visible to it.
+-- It is not a context and does not receive the run setting (of type t'RunOf'):
+-- besides the generator, neither the term range nor a given source of draws is visible to it.
 type SharedUpdate m = ParamsT m
                    -> TermT m
                    -> Readers (NoteT m) (BaseT m)
@@ -379,7 +379,7 @@ data StageView m = StageView
 
 -- | What one turn of a stage in turn sees beyond the view of the stage's entrance: the index
 -- readouts of both ledgers with the postings of the earlier turns of the same stage. The entrance
--- readouts of 'StageView' are unchanged, so an action that reads only them gets the values a
+-- readouts of t'StageView' are unchanged, so an action that reads only them gets the values a
 -- simultaneous stage would give it. The turn's position is not here: the evaluator passes it to the
 -- callback beside the generator ('TurnFn').
 data TurnView m = TurnView
@@ -391,7 +391,7 @@ data TurnView m = TurnView
 
 -- | What a record rule and an initial record see at a term boundary: the stage view of that
 -- boundary and the key of the agent the rule runs for. The key is the difference from
--- 'StageView': with it, a rule reads its agent through @ExchangeAlgebra.Simulation.Context.me@
+-- t'StageView': with it, a rule reads its agent through @ExchangeAlgebra.Simulation.Context.me@
 -- instead of copying key data into the record. Built only by the evaluator; the view is frozen at
 -- the boundary the rule runs at (the reading times are listed in
 -- @ExchangeAlgebra.Simulation.Context@). The index is the one the evaluator derives the callback's
@@ -481,7 +481,7 @@ newtype Turns m = Turns (StageView m -> TermT m -> StdGen -> Either EvalError [K
 -- | Output of one turn of a stage in turn: the postings in call order and the record fields the
 -- turn writes. The evaluator commits every posting on its own, in this order, so a balance receives
 -- the amounts in the order the action posted them; a simultaneous stage combines an agent's
--- postings into one ('StageOut'), which fixes no such order.
+-- postings into one (of type t'StageOut'), which fixes no such order.
 data TurnOut m w = TurnOut
   { toLedger    :: ![Posting Double (BaseT m)]  -- ^ Accounting postings, first call first.
   , toContracts :: ![Posting Double (CBaseT m)] -- ^ Contract postings, first call first.
@@ -501,7 +501,7 @@ type TurnFn m e w = StageView m
                  -> RecordT m Val
                  -> Either EvalError (TurnOut m w)
 
--- | A stage in turn declares the partial-record type it can produce, as 'Stage' does.
+-- | A stage in turn declares the partial-record type it can produce, as t'Stage' does.
 data TurnStage m e where
   TurnStage :: (Generic w, SubRecord w (RecordT m Val), NFData w)
             => { tsRun :: TurnFn m e w }
@@ -554,14 +554,14 @@ noSettlement = SettlementSpec
 
 -- | Execution settings that are not part of the model: the inclusive term range and the root seed
 -- for coordinate-derived generators (Definition 2.2). The same 'Spec' may be run under many
--- 'Run' values; each between-term boundary carries the 'Run' it belongs to.
+-- t'Run' values; each between-term boundary carries the t'Run' it belongs to.
 data Run t = Run
   { runTerms :: !(t, t) -- ^ Inclusive first and last absolute terms (Definition 2.2).
   , runSeed  :: !Int    -- ^ Root seed for coordinate-derived random generators (Definition 2.2).
   }
   deriving stock (Eq, Show, Generic)
 
--- | The whole run setting: the library's 'Run' (term range and root seed) and the external
+-- | The whole run setting: the library's t'Run' (term range and root seed) and the external
 -- source of draws, if any ('RunSettingT'). The same model value runs under many run settings.
 -- Each between-term boundary carries its setting, so a run cut into
 -- steps reads the same setting as the run in one piece. Every context reads it
@@ -572,7 +572,7 @@ data RunOf m = RunOf
   , runGiven :: !(Maybe (RunSettingT m))  -- ^ The given source of draws; 'Nothing' if none.
   }
 
--- | A run setting without a given source of draws: what every entrance that takes a plain 'Run'
+-- | A run setting without a given source of draws: what every entrance that takes a plain t'Run'
 -- passes, for every model.
 plainRun :: Run (TermT m) -> RunOf m
 plainRun run = RunOf { runBase = run, runGiven = Nothing }
@@ -601,7 +601,7 @@ newtype Opening m b = Opening (Whole m [(NoteT m, Entries b)])
 
 -- | The accounting and contract ledgers at one point of a term. The evaluator alone holds them:
 -- a stage, derivation, or record rule reads them only through the index readouts of a
--- 'StageView', and an observation receives them next to its view (for record-keeping reads such
+-- t'StageView', and an observation receives them next to its view (for record-keeping reads such
 -- as entry counts).
 data Ledgers m = Ledgers
   { accountLedger  :: !(Ledger (NoteT m) (BaseT m))   -- ^ Accounting ledger.
@@ -723,7 +723,7 @@ data Frame s m = Frame
 --
 -- Laws (for every focus, output monoid, and model; exact equality, no numeric tolerance): the
 -- 'Functor', 'Applicative', and 'Monad' laws, observed through the result, the output, and the
--- first failure. They hold exactly for the output because 'Books' keeps the postings of every
+-- first failure. They hold exactly for the output because t'Books' keeps the postings of every
 -- 'post' as an ordered sequence; the association of the postings themselves is fixed only when
 -- the adapter hands them to the evaluator ('stage'). A reader returns the same value wherever
 -- it occurs in one run of an action.

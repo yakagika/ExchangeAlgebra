@@ -306,7 +306,7 @@ netAt ledger coordinates = Signed $
 -- | Read all indexed balances of a component, including bases whose balances
 -- reached zero after the last carryover. Carryover drops those zero-balance bases.
 -- An absent component returns an empty map. Complexity: expected O(1) lookup
--- plus O(m) to wrap the m balances in 'Signed'. Map order is unspecified.
+-- plus O(m) to wrap the m balances in v'Signed'. Map order is unspecified.
 -- Law: IX-3.
 component :: (Note n, Partition b) => Ledger n b -> PartKey b -> HashMap (BasePart b) Signed
 component ledger key = HashMap.map Signed $
@@ -435,7 +435,7 @@ post note posting = postAlgebra note (Posting.postingAlg posting)
 
 -- | Append internally constructed finite, non-negative concrete-side entries
 -- through the same journal and index update path as checked external postings.
--- Invariant: entries have only 'Hat' or 'Not', never 'HatNot'.
+-- Invariant: entries have only v'Hat' or 'Not', never 'HatNot'.
 postAlgebra :: forall n b. (Note n, Partition b)
             => n -> Alg Double b -> Ledger n b -> Ledger n b
 postAlgebra note algebra ledger

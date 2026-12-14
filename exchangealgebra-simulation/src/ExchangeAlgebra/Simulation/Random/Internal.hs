@@ -9,15 +9,15 @@
 -- re-exports keep its guarantees (types, laws, instances).
 --
 -- Layer: generic foundation, next to @ExchangeAlgebra.Simulation.Types.Foundation@ (whose
--- coordinates 'TermIx', 'AgentIx', and 'ExchangeAlgebra.Simulation.Types.slotIndex' it reads). The
--- evaluator ("ExchangeAlgebra.Simulation.Eval") derives every callback's generator here,
+-- coordinates t'TermIx', t'AgentIx', and 'ExchangeAlgebra.Simulation.Types.slotIndex' it reads).
+-- The evaluator ("ExchangeAlgebra.Simulation.Eval") derives every callback's generator here,
 -- "ExchangeAlgebra.Simulation.Context" derives the named draws through
 -- "ExchangeAlgebra.Simulation.Random", and a model's input boundary calls 'setupGenerator'.
 --
 -- Reproducibility: the derivation is deterministic and uses only 'Word64' arithmetic, wrapping at
 -- @2^64@, over the coordinates read as integers modulo @2^64@ and over the UTF-8 bytes of the
 -- label, counted in 'Word64'. It depends neither on the word size of the machine nor on the
--- version of @hashable@. The generator a key seeds is @random@'s 'StdGen' over @splitmix@'s
+-- version of @hashable@. The generator a key seeds is @random@'s t'StdGen' over @splitmix@'s
 -- @mkSMGen@, with the package versions fixed by the build. Distinct inputs can share a 64-bit
 -- key. The test suite checks for collisions on finite sets. The derivation assumes statistical
 -- independence of different streams.

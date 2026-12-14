@@ -10,7 +10,7 @@
 -- numeric domain decides the failure. A zero value adds no entry. Every opening entry pair balances
 -- at value: the holding on one side, the owner's contribution on the other.
 --
--- A 'Trade' identifies both parties, the good, and the purpose. Its checked roles choose the
+-- A t'Trade' identifies both parties, the good, and the purpose. Its checked roles choose the
 -- customer's receiving account. A model classifies the route at setup
 -- ('ExchangeAlgebra.Simulation.Template.Trade.Roles.classifyRoute') or reads it from a checked
 -- cohort. The model also supplies its own entries for self supply.
@@ -19,7 +19,7 @@
 -- axes, the contract purpose, and the receiving account of
 -- "ExchangeAlgebra.Simulation.Template.Trade.Roles"; model stages and setups use it.
 --
--- Reading order: 'Trade', 'sale', 'importDelivery', 'consumption', then the opening entries.
+-- Reading order: t'Trade', 'sale', 'importDelivery', 'consumption', then the opening entries.
 module ExchangeAlgebra.Simulation.Template.FixedPrice.Transaction
   ( -- * Trades between sectors
     Trade(..)

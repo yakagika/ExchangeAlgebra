@@ -17,7 +17,7 @@
 -- This exposed internal module supports evaluator implementations and tests. Its additional
 -- constructors and traversal functions are outside the public PVP compatibility guarantee.
 -- Names re-exported by "ExchangeAlgebra.Simulation.Record" retain their public type, law, and
--- instance guarantees. Read 'Rule' and 'RecordSpec' before the generic traversal machinery, then
+-- instance guarantees. Read 'Rule' and t'RecordSpec' before the generic traversal machinery, then
 -- finish with 'schedule'. Definitions 4.1--4.6 and Law 4.7 specify the lifecycle implemented here.
 module ExchangeAlgebra.Simulation.Record.Internal
   ( -- * Lifecycle rules and record specification
@@ -289,7 +289,7 @@ instance GNamedRecord inner => GNamedRecord (M1 D meta inner)
 instance GNamedRecord inner
       => GNamedRecord (M1 C ('MetaCons constructor fixity 'True) inner)
 
--- | An empty constructor has no unnamed fields; in particular, this admits 'NoRecord'.
+-- | An empty constructor has no unnamed fields; in particular, this admits v'NoRecord'.
 instance GNamedRecord (M1 C ('MetaCons constructor fixity 'False) U1)
 
 instance (GNamedRecord left, GNamedRecord right) => GNamedRecord (left :*: right)
@@ -544,16 +544,16 @@ forceRecord = force
 
 -- | Builds the rule 'StageWritten' with the field's 'blank' for every field of a rule record:
 -- the generic traversal behind 'ExchangeAlgebra.Simulation.Context.stageWrittenAll'. Every field
--- gets the same 'Keep'. A record without fields builds the empty rule record.
+-- gets the same t'Keep'. A record without fields builds the empty rule record.
 class GStageWritten (rules :: Type -> Type) where
-  -- | The rule record whose every field is 'StageWritten' with the given 'Keep'.
+  -- | The rule record whose every field is 'StageWritten' with the given t'Keep'.
   gStageWritten :: Keep -> rules p
 
 -- | A record without fields has no rule.
 instance GStageWritten U1 where
   gStageWritten _ = U1
 
--- | Both halves take the same 'Keep'.
+-- | Both halves take the same t'Keep'.
 instance (GStageWritten left, GStageWritten right) => GStageWritten (left :*: right) where
   gStageWritten keep = gStageWritten keep :*: gStageWritten keep
 

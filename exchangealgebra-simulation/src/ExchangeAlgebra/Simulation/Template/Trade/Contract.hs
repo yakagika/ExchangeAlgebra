@@ -10,8 +10,8 @@
 
 -- | Cohort keys, postings, and outstanding-balance queries for contracts. This fixed-price
 -- input-output template layer uses the generic ledger and template axes; model stages and readouts
--- consume it. Read 'Purpose' and 'ContractKey' first, then the posting functions, and finish with
--- the cohort queries, which read the indexed nets of the contract ledger through its 'Readers'.
+-- consume it. Read 'Purpose' and t'ContractKey' first, then the posting functions, and finish with
+-- the cohort queries, which read the indexed nets of the contract ledger through its t'Readers'.
 -- Definition 6.1.1 and Law 6.1.1 specify the cohort ledger.
 --
 -- Each contract event has two forms. The checked form ('issue', 'fulfil', ...) returns a checked

@@ -194,7 +194,7 @@ instance Hashable Term where
 
 -- | Stores the period number alone. Decoding restores the number unchecked. The evaluator stores
 -- the wildcard and plank sentinel
--- ('Term' 'minBound') and the successor of the last term, which lie outside 'mkTerm'.
+-- (the value t'Term' 'minBound') and the successor of the last term, which lie outside 'mkTerm'.
 instance Binary Term where
   put (Term n) = put n
   get = Term <$> get
@@ -415,7 +415,7 @@ renamed name = either (\err -> Left err { readoutName = name }) Right
 -- | Converts numeric failures to evaluator locations without execution coordinates.
 --
 -- Laws: @numericLocation error@ preserves the underlying 'NumericError'. A primitive
--- 'NumericError' has @locSource = Nothing@, while a 'ReadoutError' has
+-- 'NumericError' has @locSource = Nothing@, while a t'ReadoutError' has
 -- @locSource = Just (readoutName error)@. These laws apply to both instances below,
 -- for every error value, observed through 'locPayload' and 'locSource', with exact equality.
 -- Neither instance supplies term, stage, or agent coordinates.
@@ -503,7 +503,7 @@ data SpecError
 
 -- | Default record of a model that keeps nothing per agent: a higher-kinded product without
 -- fields. Its generic representation is 'GHC.Generics.U1', which the record traversal of
--- "ExchangeAlgebra.Simulation.Record" accepts as the empty record (its rules are 'NoRecord' too:
+-- "ExchangeAlgebra.Simulation.Record" accepts as the empty record (its rules are v'NoRecord' too:
 -- there is no field to give a rule).
 data NoRecord f = NoRecord
   deriving stock (Eq, Show, Generic)

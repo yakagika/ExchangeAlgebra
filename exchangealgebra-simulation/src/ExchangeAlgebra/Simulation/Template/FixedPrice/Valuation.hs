@@ -2,8 +2,8 @@
 
 -- | Validated price tables, unit conversion, and material cost tables. This fixed-price
 -- input-output template layer uses template account axes and technology coefficients; model
--- assembly and readouts consume it. Read 'PriceTable' and its conversions first, then construct
--- 'CostTable' with 'mkCostTable'. Definitions 6.5.1--6.5.5 and Laws 6.5.1--6.5.2 state the
+-- assembly and readouts consume it. Read t'PriceTable' and its conversions first, then construct
+-- t'CostTable' with 'mkCostTable'. Definitions 6.5.1--6.5.5 and Laws 6.5.1--6.5.2 state the
 -- valuation contracts.
 --
 -- Layer: template (fixed-price input-output).

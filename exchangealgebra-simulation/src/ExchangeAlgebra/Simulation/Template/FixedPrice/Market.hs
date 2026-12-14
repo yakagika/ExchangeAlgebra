@@ -30,7 +30,7 @@
 -- "ExchangeAlgebra.Simulation.Template.Trade.Roles". Model stages use it through
 -- "ExchangeAlgebra.Simulation.Template.FixedPriceIO".
 --
--- Reading order: 'demandPresentation', then 'Seller', 'dueDeliveries', 'cohortSale', and
+-- Reading order: 'demandPresentation', then t'Seller', 'dueDeliveries', 'cohortSale', and
 -- 'salesPostings', then 'consumptionPosting'.
 module ExchangeAlgebra.Simulation.Template.FixedPrice.Market
   ( -- * Final-demand presentation
@@ -165,7 +165,7 @@ data Seller a p = Seller
     sellerCost       :: !Price
   , -- | @theta@: a cohort delivery below it is not made.
     sellerFloor      :: !QuantityFloor
-  , -- | How scarce stock is shared among (customer, use) (policy mouth 'Allocation').
+  , -- | How scarce stock is shared among (customer, use) (policy mouth t'Allocation').
     sellerAllocation :: !(Allocation (SectorId, p))
   , -- | The reserve kept out of the supply before allocation (Definition 6.15.5).
     sellerWithheld   :: !Withholding

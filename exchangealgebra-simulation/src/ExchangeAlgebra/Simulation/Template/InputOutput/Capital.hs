@@ -3,8 +3,8 @@
 
 -- | Capital requirements, depreciation rates, investment policies, and the capacity that required
 -- equipment allows. This fixed-price input-output template layer uses template axes and is
--- consumed by the capital stages and model setup. Read 'CapitalCoefficients' and
--- 'DepreciationRates' first, then 'CapitalPolicy', then 'EquipmentNeed'.
+-- consumed by the capital stages and model setup. Read t'CapitalCoefficients' and
+-- t'DepreciationRates' first, then t'CapitalPolicy', then t'EquipmentNeed'.
 -- Definitions 6.13.1, 6.13.4--6.13.5 and 6.16.3 specify the contracts.
 --
 -- Layer: template (fixed-price input-output).
@@ -236,7 +236,7 @@ instance NFData EquipmentNeed where
   rnf (EquipmentNeed supplier perUnit) = rnf supplier `seq` rnf perUnit
 
 -- | Checks the utilization of the using industry, then the product beta = u* b in 'Double'
--- (Definition 6.16.1). The coefficient comes from 'CapitalCoefficients', so it is positive and
+-- (Definition 6.16.1). The coefficient comes from t'CapitalCoefficients', so it is positive and
 -- finite; the product can still underflow to zero, which is rejected because the capacity
 -- divides by it.
 --

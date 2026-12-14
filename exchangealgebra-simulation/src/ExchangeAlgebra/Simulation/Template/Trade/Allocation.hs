@@ -45,7 +45,7 @@ unbounded = Allocation (\_ -> id)
 --
 -- (Definition 6.2.1).
 --
--- Inputs follow the domain contract of 'Allocation'.
+-- Inputs follow the domain contract of t'Allocation'.
 proportional :: Ord k => Allocation k
 proportional = Allocation allocateProportionally
 
@@ -62,7 +62,7 @@ proportional = Allocation allocateProportionally
 -- second-group fulfilment negative. The remainder @s'@ is the second group's supply, so a
 -- remainder below @2^-511@ counts as 0 like any other supply.
 --
--- Inputs follow the domain contract of 'Allocation'.
+-- Inputs follow the domain contract of t'Allocation'.
 priorityProportional :: forall k. Ord k => (k -> Bool) -> Allocation k
 priorityProportional inFirst = Allocation allocateByPriority
   where
@@ -99,7 +99,7 @@ negligibleBelow = 2 ^^ (-511 :: Int)
 -- as @{0} ∪ [2^-511, 2^500]@, it is not a fallback for an invalid input. Every key stays in
 -- the result, and a key whose order counts as 0 receives 0.
 --
--- Inputs follow the domain contract of 'Allocation'.
+-- Inputs follow the domain contract of t'Allocation'.
 allocateProportionally :: forall key. Ord key => Quantity -> Map key Quantity -> Map key Quantity
 allocateProportionally supply orders
   | total == 0 = Map.map (const 0) counted
