@@ -19,8 +19,9 @@
 -- The evaluator: one pure interpreter over a model description (Definitions 2.2 and 4.3--4.6).
 --
 -- Layer: generic (knows no stage vocabulary; every model-specific type arrives through
--- 'ModelSig' and the 'TermNote' class). Depends on "ExchangeAlgebra.Simulation.Types", "ExchangeAlgebra.Simulation.Record", and
--- "ExchangeAlgebra.Simulation.Ledger"; used by every model and driver.
+-- 'ModelSig' and the 'TermNote' class). Depends on "ExchangeAlgebra.Simulation.Types",
+-- "ExchangeAlgebra.Simulation.Record", and "ExchangeAlgebra.Simulation.Ledger"; used by every model
+-- and driver.
 --
 -- Reading order: 'ModelSpec' (what a model author fills in, with 'modelSpec' defaults), 'mkSpec'
 -- (validation), 'Run' and 'runAll' (execution), then the term phases
@@ -241,7 +242,8 @@ validateRun run
       || not (termInDomain (nextTerm lastTerm)) =
       problem "run term range: a bound or the last term's successor is outside the domain"
   | count > toInteger (maxBound :: Int) =
-      problem ("run term range: inclusive length " <> Text.pack (show count) <> " does not fit TermIx")
+      problem
+        ("run term range: inclusive length " <> Text.pack (show count) <> " does not fit TermIx")
   | otherwise = Right ()
   where
     (firstTerm, lastTerm) = runTerms run
@@ -586,11 +588,10 @@ initialWorld :: forall m. Sig m => Spec m -> Run (TermT m) -> Either EvalError (
 initialWorld spec = initialWorldOf spec . plainRun
 
 -- | 'initialWorld' under a whole run setting: the library's 'Run' and the source of draws
--- given from outside the model (the type t'ExchangeAlgebra.Simulation.Types.RunSettingT'). The opening entries,
--- the initial records, and every later term of the run read the setting; the boundary carries it.
--- The given source
--- is forced once, before the opening entries ('forceGiven'). Like 'initialWorld', it does not
--- apply the model's @checkRunWith@. @'initialWorld' spec run@ is
+-- given from outside the model (the type t'ExchangeAlgebra.Simulation.Types.RunSettingT'). The
+-- opening entries, the initial records, and every later term of the run read the setting; the
+-- boundary carries it. The given source is forced once, before the opening entries ('forceGiven').
+-- Like 'initialWorld', it does not apply the model's @checkRunWith@. @'initialWorld' spec run@ is
 -- @'initialWorldOf' spec ('plainRun' run)@.
 initialWorldOf :: forall m. Sig m => Spec m -> RunOf m -> Either EvalError (Boundary m)
 initialWorldOf spec@(Spec input) run = do
@@ -1014,8 +1015,9 @@ runTerm observe initial world = do
       Just <$> endTerm observe mid ready
 
 -- | 'runTerm' with an observation that may stop the run: the per-term entrance of the standard
--- runs (@ExchangeAlgebra.Simulation.Model.runModel@, @ExchangeAlgebra.Simulation.Model.streamModel@), whose checked observations
--- stop at their first failure.
+-- runs (@ExchangeAlgebra.Simulation.Model.runModel@,
+-- @ExchangeAlgebra.Simulation.Model.streamModel@), whose checked observations stop at their first
+-- failure.
 --
 -- Order, which the observation cannot change: term start, then each active event (commit, its
 -- derivation when it has one, then the observation at 'After' of the event), then settlement and

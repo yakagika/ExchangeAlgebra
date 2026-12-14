@@ -16,15 +16,16 @@
 --
 -- Each contract event has two forms. The checked form ('issue', 'fulfil', ...) returns a checked
 -- posting. The entry form ('issueEntry', 'fulfilEntry', ...) returns the same event as one
--- unchecked entry, for a stage that posts it with 'ExchangeAlgebra.Simulation.Context.postContract' or assembles a
--- posting with 'ExchangeAlgebra.Simulation.Context.entriesPosting': an opening event on the Not side, a closing
--- event on the Hat side, on the cohort's base, as the checked form builds it. The entry forms are
--- pure and total and check nothing. The posting checks each entry where it is posted, in the order
--- written, with the same rule as the checked forms ('ExchangeAlgebra.Algebra.Posting.posted':
--- finite, not negative, at most the posting bound; zero adds nothing), and a rejected value
--- fails the stage with the same error the checked form gives through 'ExchangeAlgebra.Simulation.Context.fromPosted'.
--- The preconditions of each event (a positive quantity, the due term, the residual) are the
--- caller's in both forms: neither checks them.
+-- unchecked entry, for a stage that posts it with 'ExchangeAlgebra.Simulation.Context.postContract'
+-- or assembles a posting with 'ExchangeAlgebra.Simulation.Context.entriesPosting': an opening event
+-- on the Not side, a closing event on the Hat side, on the cohort's base, as the checked form
+-- builds it. The entry forms are pure and total and check nothing. The posting checks each entry
+-- where it is posted, in the order written, with the same rule as the checked forms
+-- ('ExchangeAlgebra.Algebra.Posting.posted': finite, not negative, at most the posting bound; zero
+-- adds nothing), and a rejected value fails the stage with the same error the checked form gives
+-- through 'ExchangeAlgebra.Simulation.Context.fromPosted'. The preconditions of each event (a
+-- positive quantity, the due term, the residual) are the caller's in both forms: neither checks
+-- them.
 --
 -- Layer: template (fixed-price input-output).
 module ExchangeAlgebra.Simulation.Template.Trade.Contract

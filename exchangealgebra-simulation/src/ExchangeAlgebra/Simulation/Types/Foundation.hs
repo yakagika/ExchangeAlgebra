@@ -8,13 +8,14 @@
 {-# LANGUAGE UndecidableInstances #-}
 
 -- | Core axes, numeric conversion, errors, and index readouts. This is the
--- generic foundation layer; every other ExchangeAlgebra.Simulation module depends on it, most of them through
--- "ExchangeAlgebra.Simulation.Types", which re-exports it.
+-- generic foundation layer; every other ExchangeAlgebra.Simulation module depends on it, most of
+-- them through "ExchangeAlgebra.Simulation.Types", which re-exports it.
 --
--- The model signature (the class t'ExchangeAlgebra.Simulation.Types.ModelSig') is not here: its methods refer to the
--- evaluator's and the context's types, which refer back to its associated types, so all of them
--- live in one module above this one ("ExchangeAlgebra.Simulation.Internal"). "ExchangeAlgebra.Simulation.Record" and
--- "ExchangeAlgebra.Simulation.Ledger" import this module directly, because "ExchangeAlgebra.Simulation.Internal" imports them.
+-- The model signature (the class t'ExchangeAlgebra.Simulation.Types.ModelSig') is not here: its
+-- methods refer to the evaluator's and the context's types, which refer back to its associated
+-- types, so all of them live in one module above this one ("ExchangeAlgebra.Simulation.Internal").
+-- "ExchangeAlgebra.Simulation.Record" and "ExchangeAlgebra.Simulation.Ledger" import this module
+-- directly, because "ExchangeAlgebra.Simulation.Internal" imports them.
 --
 -- Read the generic axes and errors first, then the index readouts.
 module ExchangeAlgebra.Simulation.Types.Foundation
@@ -124,7 +125,8 @@ newtype AgentIx = AgentIx Int
 
 -- | Term boundary at which a record field rule may derive its value (Definitions 4.3--4.4). A
 -- value derived right after a stage is not a record field: it is an event
--- 'ExchangeAlgebra.Simulation.Internal.Update' passed to the later stages as their environment (Definition 4.5).
+-- 'ExchangeAlgebra.Simulation.Internal.Update' passed to the later stages as their environment
+-- (Definition 4.5).
 data At
   = AtTermStart -- ^ Boundary before the first stage (Definition 4.3).
   | AtTermEnd   -- ^ Boundary after the final stage (Definition 4.3).
@@ -501,8 +503,8 @@ data SpecError
 
 -- | Default record of a model that keeps nothing per agent: a higher-kinded product without
 -- fields. Its generic representation is 'GHC.Generics.U1', which the record traversal of
--- "ExchangeAlgebra.Simulation.Record" accepts as the empty record (its rules are 'NoRecord' too: there is no field
--- to give a rule).
+-- "ExchangeAlgebra.Simulation.Record" accepts as the empty record (its rules are 'NoRecord' too:
+-- there is no field to give a rule).
 data NoRecord f = NoRecord
   deriving stock (Eq, Show, Generic)
   deriving anyclass (Binary, NFData)
@@ -517,18 +519,23 @@ data NoRecord f = NoRecord
 -- a list are in ascending key order; the two returning a 'HashMap' have unspecified order, so
 -- a caller folding them uses 'ascendingComponent' or 'ascendingSides'.
 data Readers n b = Readers
-  { -- | 'ExchangeAlgebra.Simulation.Ledger.Indexed.netAt': Not minus Hat of one base, zero when absent.
+  { -- | 'ExchangeAlgebra.Simulation.Ledger.Indexed.netAt': Not minus Hat of one base, zero when
+    -- absent.
     readNet        :: BasePart b -> Signed
   , -- | 'ExchangeAlgebra.Simulation.Ledger.Indexed.component': indexed net bases of one component.
     -- Bases posted since the last carryover and nonzero bases at carryover are included.
     readComponent  :: PartKey b -> HashMap (BasePart b) Signed
-  , -- | 'ExchangeAlgebra.Simulation.Ledger.Indexed.componentsOf': every component ever posted in a group.
+  , -- | 'ExchangeAlgebra.Simulation.Ledger.Indexed.componentsOf': every component ever posted in a
+    -- group.
     readComponents :: Group b -> [PartKey b]
-  , -- | 'ExchangeAlgebra.Simulation.Ledger.Indexed.queryIn': the matching bases of one component with their nets.
+  , -- | 'ExchangeAlgebra.Simulation.Ledger.Indexed.queryIn': the matching bases of one component
+    -- with their nets.
     readQuery      :: PartKey b -> b -> [(BasePart b, Signed)]
-  , -- | 'ExchangeAlgebra.Simulation.Ledger.Indexed.sidesIn': (Not, Hat) totals of one component's current entries.
+  , -- | 'ExchangeAlgebra.Simulation.Ledger.Indexed.sidesIn': (Not, Hat) totals of one component's
+    -- current entries.
     readSides      :: PartKey b -> HashMap (BasePart b) (Double, Double)
-  , -- | 'ExchangeAlgebra.Simulation.Ledger.Indexed.flowIn': one note's flow on one side since the term started.
+  , -- | 'ExchangeAlgebra.Simulation.Ledger.Indexed.flowIn': one note's flow on one side since the
+    -- term started.
     readFlow       :: n -> PartKey b -> PostSide -> b -> [(BasePart b, Double)]
   }
 

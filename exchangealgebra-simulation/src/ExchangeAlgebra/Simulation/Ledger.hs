@@ -56,10 +56,10 @@ data LedgerPolicy
     --   bases. Journal entries, side totals and presence of zero bases may differ.
     -- * L2: for k=1, both ledgers have identical Binary encodings at every observation point.
     -- * L3: after run term i (zero-based), (i+1) mod k /= 0 leaves both ledgers unchanged from
-    --   TermEnd to NextBoundary. When (i+1) mod k = 0, the boundary equals carryBefore for accounts and
-    --   carryBeforeClosing for contracts, with cutoff=current term minus (w-1) and carryoverNote
-    --   at that cutoff. Compare whole Binary encodings, including decimal postings, retained
-    --   window entries and closed contract removal. The initial boundary is unchanged.
+    --   TermEnd to NextBoundary. When (i+1) mod k = 0, the boundary equals carryBefore for accounts
+    --   and carryBeforeClosing for contracts, with cutoff=current term minus (w-1) and
+    --   carryoverNote at that cutoff. Compare whole Binary encodings, including decimal postings,
+    --   retained window entries and closed contract removal. The initial boundary is unchanged.
     -- * L4: compared with KeepAll, exact balance maps agree at every NextBoundary only for
     --   integer postings whose sum of absolute values over the original posting stream is below
     --   2^53. This is not an exact-balance promise for arbitrary Double postings.

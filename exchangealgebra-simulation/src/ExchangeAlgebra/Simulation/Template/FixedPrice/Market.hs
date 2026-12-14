@@ -12,17 +12,23 @@
 -- consumption of what the final users received.
 --
 -- The template provides no stage. A model's stage reads the values these functions take from where
--- the model keeps them ('ExchangeAlgebra.Simulation.Context.own', 'ExchangeAlgebra.Simulation.Context.param', the readers), calls the
--- function, and posts what it returns. The functions neither read the context nor post. A function
--- whose result a stage posts once returns unchecked entries ('demandPresentation', posted with
--- 'ExchangeAlgebra.Simulation.Context.postContract'); a function that checks per-cohort or per-user postings in a
--- fixed order returns them checked and joined ('salesPostings', 'consumptionPosting', posted with
--- 'ExchangeAlgebra.Simulation.Context.postPosting' and 'ExchangeAlgebra.Simulation.Context.postContractPosting'), so the order of the
--- checks and the shape of the postings are the function's, not the stage's.
+-- the model keeps them ('ExchangeAlgebra.Simulation.Context.own',
+-- 'ExchangeAlgebra.Simulation.Context.param', the readers), calls the function, and posts what it
+-- returns. The functions neither read the context nor post. A function whose result a stage posts
+-- once returns unchecked entries ('demandPresentation', posted with
+-- 'ExchangeAlgebra.Simulation.Context.postContract'); a function that checks per-cohort or per-user
+-- postings in a fixed order returns them checked and joined ('salesPostings', 'consumptionPosting',
+-- posted with 'ExchangeAlgebra.Simulation.Context.postPosting' and
+-- 'ExchangeAlgebra.Simulation.Context.postContractPosting'), so the order of the checks and the
+-- shape of the postings are the function's, not the stage's.
 --
--- Layer: template (fixed-price input-output). Uses "ExchangeAlgebra.Simulation.Template.Trade.Contract",
--- "ExchangeAlgebra.Simulation.Template.Trade.Allocation", "ExchangeAlgebra.Simulation.Template.FixedPrice.Transaction", "ExchangeAlgebra.Simulation.Template.FixedPrice.Readout",
--- and "ExchangeAlgebra.Simulation.Template.Trade.Roles". Model stages use it through "ExchangeAlgebra.Simulation.Template.FixedPriceIO".
+-- Layer: template (fixed-price input-output). Uses
+-- "ExchangeAlgebra.Simulation.Template.Trade.Contract",
+-- "ExchangeAlgebra.Simulation.Template.Trade.Allocation",
+-- "ExchangeAlgebra.Simulation.Template.FixedPrice.Transaction",
+-- "ExchangeAlgebra.Simulation.Template.FixedPrice.Readout", and
+-- "ExchangeAlgebra.Simulation.Template.Trade.Roles". Model stages use it through
+-- "ExchangeAlgebra.Simulation.Template.FixedPriceIO".
 --
 -- Reading order: 'demandPresentation', then 'Seller', 'dueDeliveries', 'cohortSale', and
 -- 'salesPostings', then 'consumptionPosting'.
@@ -107,13 +113,14 @@ import ExchangeAlgebra.Simulation.Template.Vocabulary.Keys ( AccountAxes
 -- > computes  Q = aboveFloor theta Q_{f,i}(t)
 -- > entries   'ExchangeAlgebra.Simulation.Template.Trade.Contract.presentEntry' Q on the route's cohort due t, when Q > 0
 --
--- The quantities are the schedule evaluated at t ('ExchangeAlgebra.Simulation.Template.Trade.Demand.finalDemandAt', which may
--- fail and is the stage's to check); the routes are the supplier's final-demand routes, each
--- naming its final user and the good. The first argument supplies the same additional coordinates
--- for every new cohort in this call. Pure and total; it reads no ledger. The entries are
--- unchecked: one 'ExchangeAlgebra.Simulation.Context.postContract' checks them in the routes' order and posts them
--- as one posting, the same posting as the checked presentations of the same cohorts joined in
--- that order.
+-- The quantities are the schedule evaluated at t
+-- ('ExchangeAlgebra.Simulation.Template.Trade.Demand.finalDemandAt', which may fail and is the
+-- stage's to check); the routes are the supplier's final-demand routes, each naming its final user
+-- and the good. The first argument supplies the same additional coordinates for every new cohort in
+-- this call. Pure and total; it reads no ledger. The entries are unchecked: one
+-- 'ExchangeAlgebra.Simulation.Context.postContract' checks them in the routes' order and posts them
+-- as one posting, the same posting as the checked presentations of the same cohorts joined in that
+-- order.
 demandPresentation :: forall c. ContractAxes c
                    => ContractRest c
                    -> QuantityFloor
@@ -262,16 +269,17 @@ dueDeliveries seller current = Map.toAscList $ Map.fromList
 
 -- | The standard ledger posting of one cohort delivered to another sector:
 -- 'sale' on the cohort's route (the supplier, the cohort's
--- customer and use, @g_i@ at @p_{g_i}@) with @kappa_i@. 'ExchangeAlgebra.Simulation.Context.entriesPosting'
--- checks the entries in order.
+-- customer and use, @g_i@ at @p_{g_i}@) with @kappa_i@.
+-- 'ExchangeAlgebra.Simulation.Context.entriesPosting' checks the entries in order.
 --
 -- Preconditions: the cohort is the seller's, so its supplier is the sector of 'sellerSector'
 -- and its good is 'sellerGood'. Its route is domestic supply to another sector with a concrete
--- use, as for a route checked at setup ('ExchangeAlgebra.Simulation.Template.Trade.Roles.classifyRoute').
--- The first argument resolves both parties with sectors matching the key. Its supplier's
--- Products Amount key of 'sellerGood' must equal the key at 'sellerSector' that
--- 'dueDeliveries' reads. The model supplies its own booking for self cohorts to 'salesPostings'.
--- Failure: the first entry outside the posting domain fails with 'ExchangeAlgebra.Simulation.Types.EvalPosted'.
+-- use, as for a route checked at setup
+-- ('ExchangeAlgebra.Simulation.Template.Trade.Roles.classifyRoute'). The first argument resolves
+-- both parties with sectors matching the key. Its supplier's Products Amount key of 'sellerGood'
+-- must equal the key at 'sellerSector' that 'dueDeliveries' reads. The model supplies its own
+-- booking for self cohorts to 'salesPostings'. Failure: the first entry outside the posting domain
+-- fails with 'ExchangeAlgebra.Simulation.Types.EvalPosted'.
 cohortSale :: forall a c. (AccountAxes a, HasElementKeys a, ContractAxes c)
            => Counterparties c a
            -> Seller a (ContractPurpose c)

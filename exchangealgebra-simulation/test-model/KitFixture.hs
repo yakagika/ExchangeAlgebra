@@ -20,7 +20,8 @@ import Test.Hspec (Expectation, expectationFailure, shouldBe)
 import ExchangeAlgebra.Simulation.Eval.Internal (Run(Run))
 import ExchangeAlgebra.Simulation.Types (Term, mkTerm)
 import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes (AccountKey, SectorId)
-import ExchangeAlgebra.Simulation.Template.Vocabulary.Product (ProductMap, identityProducts, ownerOf)
+import ExchangeAlgebra.Simulation.Template.Vocabulary.Product ( ProductMap, identityProducts
+                                                              , ownerOf )
 
 ------------------------------------------------------------------
 -- * Product fixtures

@@ -30,9 +30,10 @@
 --
 -- = Layer and dependencies
 --
--- Generic layer, above "ExchangeAlgebra.Simulation.Eval" and "ExchangeAlgebra.Simulation.Context". Imports "ExchangeAlgebra.Simulation.Internal"
--- (the class and the model's types), "ExchangeAlgebra.Simulation.Eval" (the per-term entrances and snapshots),
--- and "ExchangeAlgebra.Simulation.Types"; used by models (their instances), drivers, and tests.
+-- Generic layer, above "ExchangeAlgebra.Simulation.Eval" and "ExchangeAlgebra.Simulation.Context".
+-- Imports "ExchangeAlgebra.Simulation.Internal" (the class and the model's types),
+-- "ExchangeAlgebra.Simulation.Eval" (the per-term entrances and snapshots), and
+-- "ExchangeAlgebra.Simulation.Types"; used by models (their instances), drivers, and tests.
 --
 -- = Order of the checks of a run
 --
@@ -244,10 +245,11 @@ withRetention policy built = built { builtRetention = policy }
 ------------------------------------------------------------------
 
 -- | The validated specification of a model value, for drivers that step terms themselves
--- ('ExchangeAlgebra.Simulation.Eval.runTerm', 'ExchangeAlgebra.Simulation.Eval.runTermChecked') and read stage numbers
--- ('ExchangeAlgebra.Simulation.Eval.specEventIndex'). It runs the construction checks of
--- 'ExchangeAlgebra.Simulation.Eval.Internal.mkSpec' on the model's behavior as applied to its parameters, so
--- the active events, their stage numbers, and the writer checks come from one set of events.
+-- ('ExchangeAlgebra.Simulation.Eval.runTerm', 'ExchangeAlgebra.Simulation.Eval.runTermChecked') and
+-- read stage numbers ('ExchangeAlgebra.Simulation.Eval.specEventIndex'). It runs the construction
+-- checks of 'ExchangeAlgebra.Simulation.Eval.Internal.mkSpec' on the model's behavior as applied to
+-- its parameters, so the active events, their stage numbers, and the writer checks come from one
+-- set of events.
 specOf :: forall m. Sig m => Model m -> Either SpecError (Spec m)
 specOf built = Eval.mkSpec description
   where
@@ -279,18 +281,17 @@ specOf built = Eval.mkSpec description
 
 -- | The boundary before the first term of a run of a model value, after every check a run makes
 -- before its first term, in the order of the module header: the construction checks, the library's
--- run range ('ExchangeAlgebra.Simulation.Eval.Internal.validateRun'), the model's 'checkRun', the opening entries,
--- and the initial states. Every run of a model value starts here ('simulate', 'runModel',
--- 'streamModel'), and so does a driver that steps terms itself.
+-- run range ('ExchangeAlgebra.Simulation.Eval.Internal.validateRun'), the model's 'checkRun', the
+-- opening entries, and the initial states. Every run of a model value starts here ('simulate',
+-- 'runModel', 'streamModel'), and so does a driver that steps terms itself.
 startModel :: Sig m => Model m -> Run (TermT m) -> Either (RunError m) (Spec m, Boundary m)
 startModel built = startModelOf built . plainRun
 
 -- | 'startModel' under a whole run setting: the library's 'Run' and the source of draws given from
--- outside the model (the type t'ExchangeAlgebra.Simulation.Types.RunSettingT'). The checks and their order are those
--- of
--- 'startModel', with the model's 'checkRunWith' in place of 'checkRun'; the boundary carries the
--- setting, so every later term of the run reads it. @'startModel' built run@ is
--- @'startModelOf' built ('plainRun' run)@.
+-- outside the model (the type t'ExchangeAlgebra.Simulation.Types.RunSettingT'). The checks and
+-- their order are those of 'startModel', with the model's 'checkRunWith' in place of 'checkRun';
+-- the boundary carries the setting, so every later term of the run reads it.
+-- @'startModel' built run@ is @'startModelOf' built ('plainRun' run)@.
 startModelOf :: Sig m => Model m -> RunOf m -> Either (RunError m) (Spec m, Boundary m)
 startModelOf built setting = do
   specification <- first (SimulationFailed . InvalidModel) (specOf built)
@@ -489,7 +490,8 @@ data ObsFailure m = ObsFailure
   , failedTerm  :: TermT m         -- ^ Term of the snapshot.
   , failedAgent :: Maybe (KeyT m)  -- ^ The agent, or 'Nothing' for a total.
   , failedName  :: Label           -- ^ Name of the row.
-  , failedCause :: EvalError       -- ^ The numeric failure, as @ExchangeAlgebra.Simulation.Context.checked@ turns it.
+  , failedCause :: EvalError       -- ^ The numeric failure, as
+                                   -- @ExchangeAlgebra.Simulation.Context.checked@ turns it.
   }
 
 deriving stock instance (Show (EventT m), Show (TermT m), Show (KeyT m)) => Show (ObsFailure m)
@@ -659,8 +661,9 @@ observeFields point = atPoint point (Right . rows)
                     , named <- gObsFields (from record) ]
 
 -- | Choice: the run also returns the journals of both ledgers at its end ('reportJournals'). They
--- hold every entry under 'ExchangeAlgebra.Simulation.Ledger.KeepAll' and only the recent window under
--- 'ExchangeAlgebra.Simulation.Ledger.CarryoverAfter'. Not chosen by default, since the whole history may be large.
+-- hold every entry under 'ExchangeAlgebra.Simulation.Ledger.KeepAll' and only the recent window
+-- under 'ExchangeAlgebra.Simulation.Ledger.CarryoverAfter'. Not chosen by default, since the whole
+-- history may be large.
 finalJournals :: Observation m
 finalJournals = mempty { keepFinalJournals = True }
 
@@ -702,12 +705,12 @@ deriving stock instance ( Show (SetupErrorT m)
                         => Show (RunError m)
 
 -- | The standard run: builds the model from its input ('mkModel'), runs it term by term through
--- the evaluator's checked entrance ('ExchangeAlgebra.Simulation.Eval.runTermChecked'), and returns the rows of the
--- observation (and the last journals when chosen). Pure. A model writes no run function:
--- @runModel \@Leontief input run observation@. The checks come in the order of the module
--- header; the first failure wins, and a failed checked row stops the run there (no later point
--- or term is evaluated). Rows are accumulated in a t'Data.Sequence.Seq', so the cost is linear in
--- the rows.
+-- the evaluator's checked entrance ('ExchangeAlgebra.Simulation.Eval.runTermChecked'), and returns
+-- the rows of the observation (and the last journals when chosen). Pure. A model writes no run
+-- function: @runModel \@Leontief input run observation@. The checks come in the order of the module
+-- header; the first failure wins, and a failed checked row stops the run there (no later point or
+-- term is evaluated). Rows are accumulated in a t'Data.Sequence.Seq', so the cost is linear in the
+-- rows.
 runModel :: forall m. Sig m
          => InputT m
          -> Run (TermT m)
@@ -727,9 +730,9 @@ runModelWith change input run observation = case mkModel @m input of
   Left rejected -> Left (SetupRejected rejected)
   Right built   -> observedRun (change built) run observation
 
--- | Runs a built model term by term through 'ExchangeAlgebra.Simulation.Eval.runTermChecked', collecting the rows
--- of each snapshot, and stops at the first failed row. Not a fold over 'simulate': a pure fold
--- cannot stop the evaluation.
+-- | Runs a built model term by term through 'ExchangeAlgebra.Simulation.Eval.runTermChecked',
+-- collecting the rows of each snapshot, and stops at the first failed row. Not a fold over
+-- 'simulate': a pure fold cannot stop the evaluation.
 observedRun :: forall m. Sig m
             => Model m
             -> Run (TermT m)
@@ -771,8 +774,9 @@ lastJournals observation world
 -- observation: 'runModel' has no chunk.
 --
 -- Law (exact): with 'RowsAndEntries', the chunks' journals of a nonempty run together hold every
--- entry the run posted except carryover entries; under 'ExchangeAlgebra.Simulation.Ledger.KeepAll' they equal the
--- run's last journals. An empty run emits no chunk; 'finalJournals' returns its opening.
+-- entry the run posted except carryover entries; under 'ExchangeAlgebra.Simulation.Ledger.KeepAll'
+-- they equal the run's last journals. An empty run emits no chunk; 'finalJournals' returns its
+-- opening.
 data ChunkContent
   = RowsOnly       -- ^ Rows only.
   | RowsAndEntries -- ^ Rows and the term's entries of both ledgers.
@@ -797,13 +801,13 @@ deriving anyclass instance (Binary (TermT m), Binary (Obs m), Binary (Journals m
 -- | The standard run with sequential output: as 'runModel', but after each term
 -- the term's chunk goes to the sink, in term order, and no row stays in memory. Evaluation stays
 -- pure (the chunks come from the evaluator's per-term entrance); the sink is the only IO. With
--- 'ExchangeAlgebra.Simulation.Ledger.CarryoverAfter' retention (through 'streamModelWith'), memory holds the recent
--- window only, the chunks hold every entry ('RowsAndEntries'), and balances stay exact through
--- the carryover. Returns the last journals when 'finalJournals' is chosen. A rejected input or
--- run writes no chunk; a failed term or checked row returns 'Left' after the chunks of the
--- completed terms (no chunk of the failed term).
--- With KeepAll and RowsAndEntries, scanning retained journals costs quadratic time in the
--- number of terms for a bounded number of entries per term; CarryoverAfter bounds that scan.
+-- 'ExchangeAlgebra.Simulation.Ledger.CarryoverAfter' retention (through 'streamModelWith'), memory
+-- holds the recent window only, the chunks hold every entry ('RowsAndEntries'), and balances stay
+-- exact through the carryover. Returns the last journals when 'finalJournals' is chosen. A rejected
+-- input or run writes no chunk; a failed term or checked row returns 'Left' after the chunks of the
+-- completed terms (no chunk of the failed term). With KeepAll and RowsAndEntries, scanning retained
+-- journals costs quadratic time in the number of terms for a bounded number of entries per term;
+-- CarryoverAfter bounds that scan.
 --
 -- Contract with the driver: an exception of the sink propagates as an IO exception and ends the
 -- run; the chunks of the terms before it were handed over complete, and what the failing call
@@ -830,10 +834,10 @@ streamModelWith :: forall m. Sig m
 streamModelWith change input = streamModelWithOf change input . plainRun
 
 -- | 'streamModelWith' under a whole run setting ('startModelOf'): the library's 'Run' and the
--- source of draws given from outside the model (the type t'ExchangeAlgebra.Simulation.Types.RunSettingT'). The
--- checks, the
--- chunks, and the contract with the driver are those of 'streamModelWith'.
--- @'streamModelWith' change input run@ is @'streamModelWithOf' change input ('plainRun' run)@.
+-- source of draws given from outside the model (the type
+-- t'ExchangeAlgebra.Simulation.Types.RunSettingT'). The checks, the chunks, and the contract with
+-- the driver are those of 'streamModelWith'. @'streamModelWith' change input run@ is
+-- @'streamModelWithOf' change input ('plainRun' run)@.
 streamModelWithOf :: forall m. Sig m
                   => (Model m -> Model m)
                   -> InputT m

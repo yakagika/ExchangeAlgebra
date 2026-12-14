@@ -61,10 +61,12 @@ import ExchangeAlgebra.Simulation.Types ( KitEvent(..)
 import ExchangeAlgebra.Simulation.Template.FixedPriceIO
 import ExchangeAlgebra.Simulation.Template.FixedPrice.Readout
 import ExchangeAlgebra.Simulation.Template.FixedPrice.Valuation
-import ExchangeAlgebra.Simulation.Template.InputOutput.Technology (Technology, mkCoefficients, unitRecipe)
+import ExchangeAlgebra.Simulation.Template.InputOutput.Technology ( Technology, mkCoefficients
+                                                                  , unitRecipe )
 import ExchangeAlgebra.Simulation.Template.Trade.Contract
 import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes
-import ExchangeAlgebra.Simulation.Template.Vocabulary.Product (identityProducts, mkProductMap, ownerOf)
+import ExchangeAlgebra.Simulation.Template.Vocabulary.Product ( identityProducts, mkProductMap
+                                                              , ownerOf )
 import KitFixture (requireRight)
 
 -- | Where an account lies; a negative number is the wildcard.
@@ -495,7 +497,8 @@ runEconomy :: forall a. (Sig (Economy a), AccountAxes a)
 runEconomy party observation = do
   let firstSector  = SectorId 1
       secondSector = SectorId 2
-  products     <- first (Text.pack . show) $ identityProducts (Set.fromList [firstSector, secondSector])
+  products     <- first (Text.pack . show) $
+    identityProducts (Set.fromList [firstSector, secondSector])
   roles        <- first (Text.pack . show) $ mkRoles products Set.empty Nothing
   coefficients <- first (Text.pack . show) $ mkCoefficients []
 
@@ -519,7 +522,8 @@ runEconomy party observation = do
                     , setupShared    = ()
                     , setupAccounts  = Context.atStart (map opening (Map.elems firms))
                     , setupContracts = Context.atStart [] }
-  report <- first (Text.pack . show) $ runModel @(Economy a) input (Run (start, toTerm 5) 1729) observation
+  report <- first (Text.pack . show) $
+    runModel @(Economy a) input (Run (start, toTerm 5) 1729) observation
   pure (map obsValue (reportRows report))
 
 -- | Look up the two firm accounts without using the party's key builder.

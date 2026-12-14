@@ -11,8 +11,8 @@
 -- Layer: template (fixed-price input-output). It uses the production
 -- coefficients of "ExchangeAlgebra.Simulation.Template.InputOutput.Technology", the product map of
 -- "ExchangeAlgebra.Simulation.Template.Vocabulary.Product", and the core's input-boundary generator
--- ('ExchangeAlgebra.Simulation.Random.setupGenerator'). A model's @setup@ and a driver's input reader use it.
--- A CSV or JSON reader passes the rows to the library.
+-- ('ExchangeAlgebra.Simulation.Random.setupGenerator'). A model's @setup@ and a driver's input
+-- reader use it. A CSV or JSON reader passes the rows to the library.
 --
 -- Rows and columns are the producing sectors of a validated product map in ascending sector order:
 -- row @j@ is the good of the @j@-th sector, column @i@ the @i@-th sector. The numbering of the
@@ -271,10 +271,10 @@ randomCoefficients seed (RandomTable products columnSum threshold) =
 -- table's constructor is public, so the check first rejects a non-finite or negative stored
 -- element in ascending @(good, sector)@ order ('ElementRejected'; within one element a non-finite
 -- value, @-Infinity@ included, is reported before a negative one, as in
--- 'ExchangeAlgebra.Simulation.Template.InputOutput.Technology.mkCoefficients'). The sum then runs exactly (in
--- 'Rational') over every stored coefficient of the column, imported inputs included, and must be
--- below one. Returns the table unchanged, or the first sector in ascending order whose exact sum
--- is not below one with that sum rounded once ('NotProductive'). A model that studies
+-- 'ExchangeAlgebra.Simulation.Template.InputOutput.Technology.mkCoefficients'). The sum then runs
+-- exactly (in 'Rational') over every stored coefficient of the column, imported inputs included,
+-- and must be below one. Returns the table unchanged, or the first sector in ascending order whose
+-- exact sum is not below one with that sum rounded once ('NotProductive'). A model that studies
 -- unproductive tables leaves it out. Pure; total.
 productive :: Coefficients -> Either TableError Coefficients
 productive original@(Coefficients table) = do

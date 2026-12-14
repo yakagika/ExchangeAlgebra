@@ -2,15 +2,17 @@
 {-# LANGUAGE NumericUnderscores #-}
 
 -- | Versioned derivation of random generators (@deriveGen-v2@): every
--- definition behind "ExchangeAlgebra.Simulation.Random", including the derivation's helpers that the evaluator,
--- the context, and the tests use. Exposed, but not a stable interface for the six derivation
--- helpers: they may change with the version of the derivation; a model imports "ExchangeAlgebra.Simulation.Random".
--- The five names "ExchangeAlgebra.Simulation.Random" re-exports keep its guarantees (types, laws, instances).
+-- definition behind "ExchangeAlgebra.Simulation.Random", including the derivation's helpers that
+-- the evaluator, the context, and the tests use. Exposed, but not a stable interface for the six
+-- derivation helpers: they may change with the version of the derivation; a model imports
+-- "ExchangeAlgebra.Simulation.Random". The five names "ExchangeAlgebra.Simulation.Random"
+-- re-exports keep its guarantees (types, laws, instances).
 --
--- Layer: generic foundation, next to @ExchangeAlgebra.Simulation.Types.Foundation@ (whose coordinates 'TermIx',
--- 'AgentIx', and 'ExchangeAlgebra.Simulation.Types.slotIndex' it reads). The evaluator
--- ("ExchangeAlgebra.Simulation.Eval") derives every callback's generator here, "ExchangeAlgebra.Simulation.Context" derives the named
--- draws through "ExchangeAlgebra.Simulation.Random", and a model's input boundary calls 'setupGenerator'.
+-- Layer: generic foundation, next to @ExchangeAlgebra.Simulation.Types.Foundation@ (whose
+-- coordinates 'TermIx', 'AgentIx', and 'ExchangeAlgebra.Simulation.Types.slotIndex' it reads). The
+-- evaluator ("ExchangeAlgebra.Simulation.Eval") derives every callback's generator here,
+-- "ExchangeAlgebra.Simulation.Context" derives the named draws through
+-- "ExchangeAlgebra.Simulation.Random", and a model's input boundary calls 'setupGenerator'.
 --
 -- Reproducibility: the derivation is deterministic and uses only 'Word64' arithmetic, wrapping at
 -- @2^64@, over the coordinates read as integers modulo @2^64@ and over the UTF-8 bytes of the
@@ -148,9 +150,9 @@ labelDomain :: Word64
 labelDomain = 3
 
 -- | Key of one evaluator coordinate: the run seed, the run-relative term index, the slot number
--- ('ExchangeAlgebra.Simulation.Types.slotIndex'), and the agent index, absorbed in that order after the
--- coordinate domain. A deterministic function of the four
--- integers; the evaluator's generators are @'seededGenerator' . 'coordinateKey'@.
+-- ('ExchangeAlgebra.Simulation.Types.slotIndex'), and the agent index, absorbed in that order after
+-- the coordinate domain. A deterministic function of the four integers; the evaluator's generators
+-- are @'seededGenerator' . 'coordinateKey'@.
 --
 -- The test suite checks exact reference keys, including @3786468572763441381@ for the
 -- all-zero coordinate. Keys are distinct in the tested domain: seeds 0 to 3, term and agent

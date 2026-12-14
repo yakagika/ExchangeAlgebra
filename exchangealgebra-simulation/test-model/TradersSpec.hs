@@ -7,7 +7,8 @@
 
 -- | Executes the frozen Traders sample and checks physical stocks, route rejection, receiving
 -- accounts, and independently valued journals. Test layer; reads the fixed-price template and
--- ExchangeAlgebra.Simulation evaluator. Read the fixtures and test suite first, then the unchanged sample below.
+-- ExchangeAlgebra.Simulation evaluator. Read the fixtures and test suite first, then the unchanged
+-- sample below.
 module TradersSpec
   ( tradersSpec
   , Event(..)

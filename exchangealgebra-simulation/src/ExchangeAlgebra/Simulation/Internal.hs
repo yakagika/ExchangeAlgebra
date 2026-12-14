@@ -11,12 +11,13 @@
 {-# LANGUAGE TypeOperators #-}
 {-# LANGUAGE UndecidableInstances #-}
 
--- | The model signature and every type its methods name. Model authors import "ExchangeAlgebra.Simulation.Types"
--- (the class), "ExchangeAlgebra.Simulation.Eval" (the evaluator's types), "ExchangeAlgebra.Simulation.Context" (the context),
--- and "ExchangeAlgebra.Simulation.Model" (the model
--- value and the standard run), which re-export what is public from here. This module exports
--- every constructor, including those the public modules keep abstract ('Ctx', 'Agent', 'Books',
--- 'Entries', 'Opening'); its API is outside the stability promise of the public modules.
+-- | The model signature and every type its methods name. Model authors import
+-- "ExchangeAlgebra.Simulation.Types" (the class), "ExchangeAlgebra.Simulation.Eval" (the
+-- evaluator's types), "ExchangeAlgebra.Simulation.Context" (the context), and
+-- "ExchangeAlgebra.Simulation.Model" (the model value and the standard run), which re-export what
+-- is public from here. This module exports every constructor, including those the public modules
+-- keep abstract ('Ctx', 'Agent', 'Books', 'Entries', 'Opening'); its API is outside the stability
+-- promise of the public modules.
 --
 -- = Why one module
 --
@@ -25,17 +26,21 @@
 -- evaluator's 'Behavior' and 'SettlementSpec', the context's 'Initial' and 'RecordRules', the
 -- initialization's 'Setup', and the run's 'Run'; those types in turn name the class's associated
 -- types ('EventT', 'KeyT', 'BaseT', ...). Types that refer to each other must be declared in one
--- module (or be split with a boot file), so the class moved here from "ExchangeAlgebra.Simulation.Types", with the
--- representations of the evaluator ("ExchangeAlgebra.Simulation.Eval") and the context ("ExchangeAlgebra.Simulation.Context") it
--- names. The generic axes and errors stay below in @ExchangeAlgebra.Simulation.Types.Foundation@, which
--- "ExchangeAlgebra.Simulation.Record" and "ExchangeAlgebra.Simulation.Ledger" import instead of "ExchangeAlgebra.Simulation.Types".
+-- module (or be split with a boot file), so the class moved here from
+-- "ExchangeAlgebra.Simulation.Types", with the representations of the evaluator
+-- ("ExchangeAlgebra.Simulation.Eval") and the context ("ExchangeAlgebra.Simulation.Context") it
+-- names. The generic axes and errors stay below in @ExchangeAlgebra.Simulation.Types.Foundation@,
+-- which "ExchangeAlgebra.Simulation.Record" and "ExchangeAlgebra.Simulation.Ledger" import instead
+-- of "ExchangeAlgebra.Simulation.Types".
 --
 -- = Layer and dependencies
 --
--- Generic layer. Imports @ExchangeAlgebra.Simulation.Types.Foundation@, "ExchangeAlgebra.Simulation.Record", "ExchangeAlgebra.Simulation.Ledger",
--- "ExchangeAlgebra.Simulation.Ledger.Indexed", and ExchangeAlgebra; imported by "ExchangeAlgebra.Simulation.Types", "ExchangeAlgebra.Simulation.Eval",
--- "ExchangeAlgebra.Simulation.Context", and "ExchangeAlgebra.Simulation.Model". It holds declarations only: no evaluation, no
--- adapter.
+-- Generic layer. Imports @ExchangeAlgebra.Simulation.Types.Foundation@,
+-- "ExchangeAlgebra.Simulation.Record", "ExchangeAlgebra.Simulation.Ledger",
+-- "ExchangeAlgebra.Simulation.Ledger.Indexed", and ExchangeAlgebra; imported by
+-- "ExchangeAlgebra.Simulation.Types", "ExchangeAlgebra.Simulation.Eval",
+-- "ExchangeAlgebra.Simulation.Context", and "ExchangeAlgebra.Simulation.Model". It holds
+-- declarations only: no evaluation, no adapter.
 --
 -- Reading order: 'ModelSig', 'Sig', the stage types and 'Behavior', 'SettlementSpec', 'Run',
 -- 'Setup' and 'Opening', then 'Ctx' with its focus and output types, 'Entries', and
@@ -136,8 +141,8 @@ import ExchangeAlgebra.Simulation.Types.Foundation
 
 -- | Associates a model marker with its types, its initialization, its behavior, and the overrides
 -- of its assembly (Definitions 2.2 and 4.1): one hole per concept, so the library assembles
--- every model the same way (@ExchangeAlgebra.Simulation.Model.mkModel@) and drivers and tests are written
--- without knowing the model. Writing a model is writing this one instance.
+-- every model the same way (@ExchangeAlgebra.Simulation.Model.mkModel@) and drivers and tests are
+-- written without knowing the model. Writing a model is writing this one instance.
 --
 -- Where a value lives: every value given from outside is the input ('InputT'), read by 'setup'
 -- and 'checkRun' only; values 'setup' computes and the run never changes are endogenous
@@ -220,16 +225,16 @@ class ModelSig m where
   -- recorded table, that the model reads in place of some or all of its own draws. Economic
   -- rules stay in 'InputT'. A run without a given source carries 'Nothing' ('plainRun'). The type
   -- does not keep functions or thresholds out. Review this declaration and the stages
-  -- that read it. Read with @ExchangeAlgebra.Simulation.Context.runSetting@ in every context; forced once when a
-  -- run starts. Default @()@.
+  -- that read it. Read with @ExchangeAlgebra.Simulation.Context.runSetting@ in every context;
+  -- forced once when a run starts. Default @()@.
   type RunSettingT m :: Type
   type RunSettingT m = ()
 
   -- | The model's initialization and its single input boundary, independent of the run: checks
   -- the input with the library's smart constructors and the model's own conditions, and returns the
   -- endogenous parameters, the shared state before the first term, and the opening entries as
-  -- one 'Setup'. @ExchangeAlgebra.Simulation.Model.mkModel@ runs it on every model value, so no stage checks its
-  -- input again. Failure: an input rejection, returned as 'Left' and reported by
+  -- one 'Setup'. @ExchangeAlgebra.Simulation.Model.mkModel@ runs it on every model value, so no
+  -- stage checks its input again. Failure: an input rejection, returned as 'Left' and reported by
   -- the standard runs as @SetupRejected@. Default: the input is the setup, accepted as is.
   setup :: InputT m -> Either (SetupErrorT m) (Setup m)
   default setup :: (InputT m ~ Setup m) => InputT m -> Either (SetupErrorT m) (Setup m)
@@ -237,35 +242,37 @@ class ModelSig m where
 
   -- | The model's checks of its input against a run: what 'setup' cannot check because it does
   -- not know the run (a demand addition dated outside the run's terms, for instance).
-  -- @ExchangeAlgebra.Simulation.Model.mkModel@ keeps this check with the model value (the input itself is not
-  -- kept), and every run of the model applies it once before the first term, after the
-  -- library's run checks. Failure is @RunRejected@. The marker appears only under type families,
-  -- so the method takes a 'Proxy'. Default: accepts every run.
+  -- @ExchangeAlgebra.Simulation.Model.mkModel@ keeps this check with the model value (the input
+  -- itself is not kept), and every run of the model applies it once before the first term, after
+  -- the library's run checks. Failure is @RunRejected@. The marker appears only under type
+  -- families, so the method takes a 'Proxy'. Default: accepts every run.
   checkRun :: Proxy m -> InputT m -> Run (TermT m) -> Either (SetupErrorT m) ()
   checkRun _ _ _ = Right ()
 
   -- | 'checkRun' against the whole run setting: the library's 'Run' and the given source of draws
   -- ('RunSettingT'), for a check that reads both (a recorded table that only fits some inputs).
-  -- @ExchangeAlgebra.Simulation.Model.mkModel@ keeps this check, not 'checkRun', with the model value; every run
-  -- applies it once before the first term, and a failure is @RunRejected@. Define one of the
-  -- two: a model whose check reads only the 'Run' defines 'checkRun'. Default: 'checkRun' on
-  -- 'runBase'.
+  -- @ExchangeAlgebra.Simulation.Model.mkModel@ keeps this check, not 'checkRun', with the model
+  -- value; every run applies it once before the first term, and a failure is @RunRejected@. Define
+  -- one of the two: a model whose check reads only the 'Run' defines 'checkRun'. Default:
+  -- 'checkRun' on 'runBase'.
   checkRunWith :: Proxy m -> InputT m -> RunOf m -> Either (SetupErrorT m) ()
   checkRunWith marker input = checkRun marker input . runBase
 
   -- | The stage of each event, given the endogenous parameters of the model. The events are the
   -- model's enumeration, and their order is the order they run in within a term. The stage of an
-  -- event is one action focused on one agent with its record (@ExchangeAlgebra.Simulation.Context.Act@) that every
-  -- agent runs against the same frozen view (@ExchangeAlgebra.Simulation.Context.stage@), optionally followed by a
-  -- derivation after the commit (@ExchangeAlgebra.Simulation.Context.stageThen@); an event the parameters make
-  -- idle is 'Off'. An event has one
-  -- stage: work that belongs to one event is written as one action, not as two stages.
+  -- event is one action focused on one agent with its record
+  -- (@ExchangeAlgebra.Simulation.Context.Act@) that every agent runs against the same frozen view
+  -- (@ExchangeAlgebra.Simulation.Context.stage@), optionally followed by a derivation after the
+  -- commit (@ExchangeAlgebra.Simulation.Context.stageThen@); an event the parameters make idle is
+  -- 'Off'. An event has one stage: work that belongs to one event is written as one action, not as
+  -- two stages.
   --
   -- > stageOf _ Sell    = stage sales        -- every agent runs sales on the view before Sell
   -- > stageOf _ Produce = stage production   -- then every agent runs production
   --
-  -- @ExchangeAlgebra.Simulation.Model.mkModel@ applies it to the setup's parameters once, so one model value has one
-  -- stage per event, and the construction checks see the events as this run has them.
+  -- @ExchangeAlgebra.Simulation.Model.mkModel@ applies it to the setup's parameters once, so one
+  -- model value has one stage per event, and the construction checks see the events as this run has
+  -- them.
   --
   -- There is no default: an instance that leaves it out stops at compile time
   -- (@-Wmissing-methods@ under @-Werror@).
@@ -298,15 +305,16 @@ class ModelSig m where
   settlement = noSettlement
 
   -- | End-of-term update of the shared state, after the term-end record derivations and before
-  -- the record updates and the carryover (the order of @ExchangeAlgebra.Simulation.Eval.endTerm@). The
-  -- marker occurs only under type families, so the method takes a 'Proxy'. Default: the shared
+  -- the record updates and the carryover (the order of @ExchangeAlgebra.Simulation.Eval.endTerm@).
+  -- The marker occurs only under type families, so the method takes a 'Proxy'. Default: the shared
   -- state unchanged.
   sharedUpdate :: Proxy m -> SharedUpdate m
   sharedUpdate _ _ _ _ _ _ common = Right common
 
-  -- | How much ledger history a run keeps, before @ExchangeAlgebra.Simulation.Model.withRetention@ changes it on
-  -- the model value. Retention is a choice of how to run: as long as the retained window covers
-  -- every reading, readouts and observed rows do not depend on it. Default: 'KeepAll'.
+  -- | How much ledger history a run keeps, before @ExchangeAlgebra.Simulation.Model.withRetention@
+  -- changes it on the model value. Retention is a choice of how to run: as long as the retained
+  -- window covers every reading, readouts and observed rows do not depend on it. Default:
+  -- 'KeepAll'.
   retention :: Proxy m -> LedgerPolicy
   retention _ = KeepAll
 
@@ -383,10 +391,11 @@ data TurnView m = TurnView
 
 -- | What a record rule and an initial record see at a term boundary: the stage view of that
 -- boundary and the key of the agent the rule runs for. The key is the difference from
--- 'StageView': with it, a rule reads its agent through @ExchangeAlgebra.Simulation.Context.me@ instead of copying
--- key data into the record. Built only by the evaluator; the view is frozen at the boundary the
--- rule runs at (the reading times are listed in @ExchangeAlgebra.Simulation.Context@). The index is the one the
--- evaluator derives the callback's generator from, so the two agree by construction.
+-- 'StageView': with it, a rule reads its agent through @ExchangeAlgebra.Simulation.Context.me@
+-- instead of copying key data into the record. Built only by the evaluator; the view is frozen at
+-- the boundary the rule runs at (the reading times are listed in
+-- @ExchangeAlgebra.Simulation.Context@). The index is the one the evaluator derives the callback's
+-- generator from, so the two agree by construction.
 data AgentView m = AgentView
   { agentView  :: !(StageView m)    -- ^ Frozen view of the boundary.
   , agentKey   :: !(KeyT m)         -- ^ The agent the rule or initial record is for.
@@ -556,8 +565,8 @@ data Run t = Run
 -- source of draws, if any ('RunSettingT'). The same model value runs under many run settings.
 -- Each between-term boundary carries its setting, so a run cut into
 -- steps reads the same setting as the run in one piece. Every context reads it
--- (@ExchangeAlgebra.Simulation.Context.thisRun@, @ExchangeAlgebra.Simulation.Context.runSetting@), and the model's 'checkRunWith'
--- checks it against the input before the first term.
+-- (@ExchangeAlgebra.Simulation.Context.thisRun@, @ExchangeAlgebra.Simulation.Context.runSetting@),
+-- and the model's 'checkRunWith' checks it against the input before the first term.
 data RunOf m = RunOf
   { runBase  :: !(Run (TermT m))          -- ^ Term range and root seed.
   , runGiven :: !(Maybe (RunSettingT m))  -- ^ The given source of draws; 'Nothing' if none.
@@ -581,9 +590,9 @@ data Setup m = Setup
 
 -- | Opening postings of one ledger, computed at the whole-model boundary before the first term
 -- (the type of @setupAccounts@ and @setupContracts@). Abstract in the public modules:
--- @ExchangeAlgebra.Simulation.Context.openWith@ and @ExchangeAlgebra.Simulation.Context.atStart@ build it. It runs in
--- the evaluator after run validation and before initial-state construction. Each pair is one
--- posting under its note, in order.
+-- @ExchangeAlgebra.Simulation.Context.openWith@ and @ExchangeAlgebra.Simulation.Context.atStart@
+-- build it. It runs in the evaluator after run validation and before initial-state construction.
+-- Each pair is one posting under its note, in order.
 newtype Opening m b = Opening (Whole m [(NoteT m, Entries b)])
 
 ------------------------------------------------------------------
@@ -633,7 +642,8 @@ snapWhen = snapshotWhen
 snapTerm :: Snapshot m -> TermT m
 snapTerm = snapshotTerm
 
--- | Accounting readouts at the snapshot, with the three statements of @ExchangeAlgebra.Simulation.Context.accounts@.
+-- | Accounting readouts at the snapshot, with the three statements of
+-- @ExchangeAlgebra.Simulation.Context.accounts@.
 snapAccounts :: Snapshot m -> Readers (NoteT m) (BaseT m)
 snapAccounts = viewLedger . snapshotView
 
@@ -669,7 +679,8 @@ snapContractJournal = Indexed.journal . contractLedger . snapshotLedgers
 
 -- | Why a checked term (@ExchangeAlgebra.Simulation.Eval.runTermChecked@) did not complete.
 data TermStop x
-  = TermFailed EvalError -- ^ The evaluation failed, with the error @ExchangeAlgebra.Simulation.Eval.runTerm@ returns.
+  = TermFailed EvalError -- ^ The evaluation failed, with the error
+                         -- @ExchangeAlgebra.Simulation.Eval.runTerm@ returns.
   | ObservationStopped x -- ^ An observation returned this; nothing after it was evaluated.
   deriving stock (Eq, Show)
 
@@ -680,15 +691,15 @@ data TermStop x
 -- | Focus on one agent: its key @k@, its parameters @p@, its record @r@ (@()@ while the record
 -- is being built, see 'Initial'), and the last component and the generator of its coordinate.
 -- The whole-model focus is @()@: its coordinate contains no agent and no generator. Built only by
--- the adapters of "ExchangeAlgebra.Simulation.Context", from the index and the generator the evaluator passes
--- together, so the two belong to the same coordinate by construction.
+-- the adapters of "ExchangeAlgebra.Simulation.Context", from the index and the generator the
+-- evaluator passes together, so the two belong to the same coordinate by construction.
 data Agent k p r = Agent k p r AgentIx StdGen
 
 -- | What an action sees at one coordinate: the frozen index readouts of both ledgers, the shared
 -- state, the parameters, the policy bundle, the population, the term, the agent's environment,
--- and the focus @s@. Built only by the adapters of "ExchangeAlgebra.Simulation.Context" from what the evaluator
--- passes to its callbacks; the state it reads is owned by the evaluator (ledgers, records,
--- environments, shared state) or by the model value (parameters, policies, population).
+-- and the focus @s@. Built only by the adapters of "ExchangeAlgebra.Simulation.Context" from what
+-- the evaluator passes to its callbacks; the state it reads is owned by the evaluator (ledgers,
+-- records, environments, shared state) or by the model value (parameters, policies, population).
 data Frame s m = Frame
   { frameAccounts  :: Readers (NoteT m) (BaseT m)  -- ^ Accounting readouts of the frozen view.
   , frameContracts :: Readers (NoteT m) (CBaseT m) -- ^ Contract readouts of the frozen view.

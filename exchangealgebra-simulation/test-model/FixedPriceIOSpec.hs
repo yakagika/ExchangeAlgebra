@@ -26,7 +26,8 @@ import ExchangeAlgebra.Simulation.Template.InputOutput.Technology ( Coefficients
                                        , SelfInputStock(..)
                                        , inputRequirements
                                        , mkCoefficients )
-import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes (Good(..), SectorId(..), finiteNonNegative)
+import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes ( Good(..), SectorId(..)
+                                                           , finiteNonNegative )
 import ExchangeAlgebra.Simulation.Types (Readers(..), Signed(..))
 import SampleModelSpec (SampleInput(..), Firm(..), Leontief, sampleInput)
 import KitFixture (requireRight, runOf)

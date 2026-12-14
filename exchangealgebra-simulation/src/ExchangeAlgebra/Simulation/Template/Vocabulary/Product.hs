@@ -1,9 +1,9 @@
 {-# LANGUAGE DerivingStrategies #-}
 
 -- | Validated sector-to-good mappings and producer queries for the fixed-price input-output
--- template. This template layer depends on "ExchangeAlgebra.Simulation.Template.Vocabulary.Axes" and serves model
--- construction, networks, and valuation. Read 'mkProductMap' first, then the total projections
--- and 'soleProducer'.
+-- template. This template layer depends on "ExchangeAlgebra.Simulation.Template.Vocabulary.Axes"
+-- and serves model construction, networks, and valuation. Read 'mkProductMap' first, then the total
+-- projections and 'soleProducer'.
 --
 -- Layer: template (fixed-price input-output).
 module ExchangeAlgebra.Simulation.Template.Vocabulary.Product

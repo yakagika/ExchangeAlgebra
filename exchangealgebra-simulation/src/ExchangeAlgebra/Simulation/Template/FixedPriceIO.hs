@@ -16,9 +16,10 @@
 --
 -- = Layers
 --
--- "ExchangeAlgebra.Simulation.Template.Vocabulary.Keys" describes the accounts and contracts. Production technologies use
--- this vocabulary, trade and inventory use the technologies, and fixed-price transactions and
--- readouts combine them. The template uses the generic evaluator in "ExchangeAlgebra.Simulation".
+-- "ExchangeAlgebra.Simulation.Template.Vocabulary.Keys" describes the accounts and contracts.
+-- Production technologies use this vocabulary, trade and inventory use the technologies, and
+-- fixed-price transactions and readouts combine them. The template uses the generic evaluator in
+-- "ExchangeAlgebra.Simulation".
 --
 -- = References to the formalization
 --
@@ -30,17 +31,22 @@
 -- = This module
 --
 -- The template's constraint on a model ('IOModel'), its producers, the standard ways to obtain a
--- coefficient table (re-exported from "ExchangeAlgebra.Simulation.Template.InputOutput.CoefficientTable"), the roles of the
--- sectors and route classification (from "ExchangeAlgebra.Simulation.Template.Trade.Roles"), the final-demand
--- schedule (re-exported from "ExchangeAlgebra.Simulation.Template.Trade.Demand"), the standard technologies and allocations
--- (re-exported from "ExchangeAlgebra.Simulation.Template.InputOutput.Technology" and "ExchangeAlgebra.Simulation.Template.Trade.Allocation"), the reading
--- of a frozen view, the standard production reading and entries, the standard transactions
--- (re-exported from @ExchangeAlgebra.Simulation.Template.FixedPrice.Transaction@), the computations of the market stages
--- (re-exported from @ExchangeAlgebra.Simulation.Template.FixedPrice.Market@), and the firm-level observation.
+-- coefficient table (re-exported from
+-- "ExchangeAlgebra.Simulation.Template.InputOutput.CoefficientTable"), the roles of the sectors and
+-- route classification (from "ExchangeAlgebra.Simulation.Template.Trade.Roles"), the final-demand
+-- schedule (re-exported from "ExchangeAlgebra.Simulation.Template.Trade.Demand"), the standard
+-- technologies and allocations (re-exported from
+-- "ExchangeAlgebra.Simulation.Template.InputOutput.Technology" and
+-- "ExchangeAlgebra.Simulation.Template.Trade.Allocation"), the reading of a frozen view, the
+-- standard production reading and entries, the standard transactions (re-exported from
+-- @ExchangeAlgebra.Simulation.Template.FixedPrice.Transaction@), the computations of the market
+-- stages (re-exported from @ExchangeAlgebra.Simulation.Template.FixedPrice.Market@), and the
+-- firm-level observation.
 --
 -- The template provides no stage. A model writes one stage per event; the stage reads its values
--- where the model keeps them ('ExchangeAlgebra.Simulation.Context.own', 'ExchangeAlgebra.Simulation.Context.param', the readers) and
--- calls the template's functions with them.
+-- where the model keeps them ('ExchangeAlgebra.Simulation.Context.own',
+-- 'ExchangeAlgebra.Simulation.Context.param', the readers) and calls the template's functions with
+-- them.
 --
 -- Layer: template. This module defines the model-facing template API.
 --
@@ -169,7 +175,8 @@ import ExchangeAlgebra.Simulation.Template.InputOutput.CoefficientTable ( DropTh
                                              , productive
                                              , randomCoefficients
                                              , randomTable)
-import ExchangeAlgebra.Simulation.Template.Trade.Allocation (priorityProportional, proportional, unbounded)
+import ExchangeAlgebra.Simulation.Template.Trade.Allocation ( priorityProportional, proportional
+                                                            , unbounded )
 import ExchangeAlgebra.Simulation.Template.Vocabulary.Keys
 import ExchangeAlgebra.Simulation.Template.Trade.Demand ( DemandError(..)
                              , FinalDemand(..)
@@ -242,7 +249,8 @@ type IOModel m a = ( Sig m, KeyT m ~ SectorId
 
 -- | Every producing sector of a validated product map and the good it produces, in sector order.
 -- Total: the map guarantees one good per producing sector. The sector is the agent key; the good
--- goes into the model's per-agent endogenous parameters (the type t'ExchangeAlgebra.Simulation.Types.AgentParamsT').
+-- goes into the model's per-agent endogenous parameters (the type
+-- t'ExchangeAlgebra.Simulation.Types.AgentParamsT').
 producers :: ProductMap -> Map SectorId Good
 producers products = Map.fromList (productEntries products)
 
@@ -252,13 +260,14 @@ producers products = Map.fromList (productEntries products)
 
 -- | The 'Reading' of the frozen view the action reads: the model's price table and the events of
 -- its standard flows, with the context's term and both ledgers' readouts
--- ('ExchangeAlgebra.Simulation.Context.now', 'ExchangeAlgebra.Simulation.Context.accounts', 'ExchangeAlgebra.Simulation.Context.contracts'). It builds
--- the existing 'Reading' and adds nothing to it; a model whose prices change in a run reads them
--- where it keeps them and passes them here.
+-- ('ExchangeAlgebra.Simulation.Context.now', 'ExchangeAlgebra.Simulation.Context.accounts',
+-- 'ExchangeAlgebra.Simulation.Context.contracts'). It builds the existing 'Reading' and adds
+-- nothing to it; a model whose prices change in a run reads them where it keeps them and passes
+-- them here.
 --
--- Read time: that of the context it runs in (see "ExchangeAlgebra.Simulation.Context"); the same in a stage
--- (the type t'ExchangeAlgebra.Simulation.Context.Act') and in a derivation or record rule (the type
--- t'ExchangeAlgebra.Simulation.Context.Look'). Total.
+-- Read time: that of the context it runs in (see "ExchangeAlgebra.Simulation.Context"); the same in
+-- a stage (the type t'ExchangeAlgebra.Simulation.Context.Act') and in a derivation or record rule
+-- (the type t'ExchangeAlgebra.Simulation.Context.Look'). Total.
 readingOf :: (Monoid o, BaseT m ~ HatBase a, CBaseT m ~ HatBase c)
           => PriceTable
           -> FlowEvents (EventT m)
@@ -288,8 +297,8 @@ readingOf prices events = do
 -- The first argument resolves the acting sector to the 'Party' whose accounts hold its inputs.
 -- The party selects the owner and the extra coordinates for each account. The model also passes
 -- the agent's own good and its choice of self-input account. Read time: the view the action
--- reads (see "ExchangeAlgebra.Simulation.Context"). Failure: a readout outside the numeric domain fails the action
--- ('ExchangeAlgebra.Simulation.Context.checked').
+-- reads (see "ExchangeAlgebra.Simulation.Context"). Failure: a readout outside the numeric domain
+-- fails the action ('ExchangeAlgebra.Simulation.Context.checked').
 producible :: (AccountAxes a, Monoid o, KeyT m ~ SectorId, BaseT m ~ HatBase a)
            => (SectorId -> Party a)
            -> TechnologyPolicy a
@@ -358,9 +367,10 @@ output policy stock party ownGood quantity = case recipe policy
 -- > computes  q = min(plan, PV_i),  PV_i = capacity(M_.i)   policy mouth 'TechnologyPolicy'
 --
 -- The stocks are M_.i of the resolved requirements in their order, read with
--- 'ExchangeAlgebra.Simulation.Template.FixedPrice.Readout.inputStockOf' or the model's own reader, so a failed reading is
--- reported under the reader's name. The caller applies 'ExchangeAlgebra.Simulation.Template.Vocabulary.Axes.aboveFloor'
--- and tests that q is positive before posting. Pure and total.
+-- 'ExchangeAlgebra.Simulation.Template.FixedPrice.Readout.inputStockOf' or the model's own reader,
+-- so a failed reading is reported under the reader's name. The caller applies
+-- 'ExchangeAlgebra.Simulation.Template.Vocabulary.Axes.aboveFloor' and tests that q is positive
+-- before posting. Pure and total.
 producibleFrom :: TechnologyPolicy a -> [InputStock] -> Quantity -> Quantity
 producibleFrom policy stocks plan = case capacity policy stocks of
   Finite limit _ -> min plan limit
@@ -387,11 +397,12 @@ data ProductionDecision = ProductionDecision
 
 -- | The output from the plan, the material capacity and the equipment capacity, classified
 -- (Definitions 6.3.2, 6.9.6 and 6.16.3). The material capacity is the technology's value for the
--- stocks the stage read ('ExchangeAlgebra.Simulation.Template.InputOutput.Technology.capacity'); the equipment capacity is
--- 'ExchangeAlgebra.Simulation.Template.InputOutput.Capital.equipmentCapacity' of the opening equipment, 'EquipmentUnbounded'
--- without required equipment. With an unbounded equipment capacity, 'pdRaw' is the value of
--- 'producibleFrom' for the same stocks and plan, bit for bit. Ties go to the plan, then to the
--- material. Pure and total.
+-- stocks the stage read ('ExchangeAlgebra.Simulation.Template.InputOutput.Technology.capacity');
+-- the equipment capacity is
+-- 'ExchangeAlgebra.Simulation.Template.InputOutput.Capital.equipmentCapacity' of the opening
+-- equipment, 'EquipmentUnbounded' without required equipment. With an unbounded equipment capacity,
+-- 'pdRaw' is the value of 'producibleFrom' for the same stocks and plan, bit for bit. Ties go to
+-- the plan, then to the material. Pure and total.
 --
 -- > computes  q_raw  = min(Plan_i, PV_i, CAP_i)
 -- >           Prod_i = q_raw when q_raw >= theta, else 0
@@ -437,7 +448,8 @@ decideProduction floor' plan material equipment = ProductionDecision
 -- | 'output' from a recipe resolved once: the entries of @q@ units of the unit technology, @q J_i@,
 -- in the recipe's order, each value the factor times @q@. Unchecked until posted
 -- ('ExchangeAlgebra.Simulation.Context.post'); posted once, they make the same posting as
--- 'ExchangeAlgebra.Simulation.Template.InputOutput.Technology.produce' of the same quantity and recipe.
+-- 'ExchangeAlgebra.Simulation.Template.InputOutput.Technology.produce' of the same quantity and
+-- recipe.
 outputFrom :: BaseClass a => Technology (HatBase a) -> Quantity -> Entries (HatBase a)
 outputFrom (Technology unit) quantity = sigma unit $ \(side, factor, base) ->
   factor * quantity .@ case side of
@@ -448,10 +460,10 @@ outputFrom (Technology unit) quantity = sigma unit $ \(side, factor, base) ->
 -- * Standard observation
 ------------------------------------------------------------------
 
--- | 'ExchangeAlgebra.Simulation.Model.observeAgents' in the template's words: one row per producer at the point,
--- the value the function reads for that producer (its sector and its endogenous parameters, the
--- own good among them) from the frozen accounting readouts. \"Firm\" is the template's vocabulary,
--- so the core keeps the agent name.
+-- | 'ExchangeAlgebra.Simulation.Model.observeAgents' in the template's words: one row per producer
+-- at the point, the value the function reads for that producer (its sector and its endogenous
+-- parameters, the own good among them) from the frozen accounting readouts. \"Firm\" is the
+-- template's vocabulary, so the core keeps the agent name.
 observeFirms :: (Sig m, KeyT m ~ SectorId, BaseT m ~ HatBase a)
              => When (EventT m)
              -> Label

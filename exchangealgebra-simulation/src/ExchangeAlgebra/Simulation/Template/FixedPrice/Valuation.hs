@@ -33,7 +33,8 @@ import ExchangeAlgebra.Algebra.Base (CountUnit(..))
 import ExchangeAlgebra.Accounting.Account (AccountTitles(..))
 
 import ExchangeAlgebra.Simulation.Types
-import ExchangeAlgebra.Simulation.Template.InputOutput.Technology (Coefficients, coefficient, inputsOf)
+import ExchangeAlgebra.Simulation.Template.InputOutput.Technology ( Coefficients, coefficient
+                                                                  , inputsOf )
 import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes
 import ExchangeAlgebra.Simulation.Template.Vocabulary.Keys (AccountAxes(axes))
 import ExchangeAlgebra.Simulation.Template.Vocabulary.Product ( ProductMap

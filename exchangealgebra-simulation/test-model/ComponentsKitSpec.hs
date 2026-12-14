@@ -17,7 +17,8 @@ import ExchangeAlgebra.Algebra.Posting ( PostedError(..)
 import KitFixture (requireRight)
 import ExchangeAlgebra.Simulation.Posting
 import ExchangeAlgebra.Simulation.Types
-import ExchangeAlgebra.Simulation.Template.Trade.Contract (ContractKey, ContractKeyOf(ContractKey, ckDue), dueCohorts)
+import ExchangeAlgebra.Simulation.Template.Trade.Contract
+  ( ContractKey, ContractKeyOf(ContractKey, ckDue), dueCohorts )
 import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes
 import Test.Hspec
 

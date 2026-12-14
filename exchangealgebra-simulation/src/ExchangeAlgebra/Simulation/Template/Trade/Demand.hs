@@ -4,8 +4,8 @@
 
 -- | The exogenous final demand of a fixed-price input-output economy: a base level per
 -- final-demand sector and good, plus signed per-term additions (Definition 6.1.4). The schedule
--- names its final-demand sectors; a model passes the same set to 'ExchangeAlgebra.Simulation.Template.Trade.Roles.mkRoles', so
--- the final users are declared once.
+-- names its final-demand sectors; a model passes the same set to
+-- 'ExchangeAlgebra.Simulation.Template.Trade.Roles.mkRoles', so the final users are declared once.
 --
 -- 'checkFinalDemand' checks what the schedule alone determines (identifiers, membership of every
 -- key in the declared set, base levels, and the sum of each addition with its base), and

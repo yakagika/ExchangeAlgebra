@@ -16,9 +16,9 @@
 -- | Field lifecycle representation and generic traversal for higher-kinded agent records.
 -- This exposed internal module supports evaluator implementations and tests. Its additional
 -- constructors and traversal functions are outside the public PVP compatibility guarantee.
--- Names re-exported by "ExchangeAlgebra.Simulation.Record" retain their public type, law, and instance guarantees.
--- Read 'Rule' and 'RecordSpec' before the generic traversal machinery, then finish with
--- 'schedule'. Definitions 4.1--4.6 and Law 4.7 specify the lifecycle implemented here.
+-- Names re-exported by "ExchangeAlgebra.Simulation.Record" retain their public type, law, and
+-- instance guarantees. Read 'Rule' and 'RecordSpec' before the generic traversal machinery, then
+-- finish with 'schedule'. Definitions 4.1--4.6 and Law 4.7 specify the lifecycle implemented here.
 module ExchangeAlgebra.Simulation.Record.Internal
   ( -- * Lifecycle rules and record specification
     Keep(..)
@@ -543,8 +543,8 @@ forceRecord = force
 ------------------------------------------------------------------
 
 -- | Builds the rule 'StageWritten' with the field's 'blank' for every field of a rule record:
--- the generic traversal behind 'ExchangeAlgebra.Simulation.Context.stageWrittenAll'. Every field gets the same
--- 'Keep'. A record without fields builds the empty rule record.
+-- the generic traversal behind 'ExchangeAlgebra.Simulation.Context.stageWrittenAll'. Every field
+-- gets the same 'Keep'. A record without fields builds the empty rule record.
 class GStageWritten (rules :: Type -> Type) where
   -- | The rule record whose every field is 'StageWritten' with the given 'Keep'.
   gStageWritten :: Keep -> rules p

@@ -11,7 +11,8 @@ import Test.Hspec
 import Test.QuickCheck (choose, forAll, property)
 
 import ExchangeAlgebra.Simulation.Random (Seed, setupGenerator)
-import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes (Good(..), InputCoefficient, SectorId(..))
+import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes ( Good(..), InputCoefficient
+                                                           , SectorId(..) )
 import ExchangeAlgebra.Simulation.Template.InputOutput.CoefficientTable
 import ExchangeAlgebra.Simulation.Template.Vocabulary.Product ( ProductMap
                                   , mkProductMap

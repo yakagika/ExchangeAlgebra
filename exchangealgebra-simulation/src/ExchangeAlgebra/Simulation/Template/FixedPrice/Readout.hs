@@ -11,13 +11,12 @@
 -- valuation tables, and is consumed by stages, observations, and tests. Read the stock and flow
 -- readouts first, then the capital readouts. Every value is read from the sequential 'Double'
 -- indexes and differs from the exact sum of the original entries by at most the index error
--- bound E1 (see "ExchangeAlgebra.Simulation.Ledger.Indexed"). Only unit conversions that need a missing price can
--- fail. Folds follow ascending key order: per-cohort parts are clipped at zero before
--- addition, and per-unit balances are clipped before conversion. Direct callers must supply
--- nonnegative concrete identifiers. Flow events are carried by the 'readEvents' field of
--- 'Reading', except for 'receivedOf', which takes its event as an argument.
--- The model chooses the event at which a final user receives its goods.
--- Definitions 6.7.1--6.7.7, 6.9.2, 6.13.3--6.13.4, 6.15.2,
+-- bound E1 (see "ExchangeAlgebra.Simulation.Ledger.Indexed"). Only unit conversions that need a
+-- missing price can fail. Folds follow ascending key order: per-cohort parts are clipped at zero
+-- before addition, and per-unit balances are clipped before conversion. Direct callers must supply
+-- nonnegative concrete identifiers. Flow events are carried by the 'readEvents' field of 'Reading',
+-- except for 'receivedOf', which takes its event as an argument. The model chooses the event at
+-- which a final user receives its goods. Definitions 6.7.1--6.7.7, 6.9.2, 6.13.3--6.13.4, 6.15.2,
 -- and 6.15.4 specify these measures.
 --
 -- Layer: template (fixed-price input-output).

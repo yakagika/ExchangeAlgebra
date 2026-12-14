@@ -4,19 +4,20 @@
 --
 -- Each function returns 'Entries' and decides no quantity: the model passes the quantity, the
 -- price, and the unit value it resolved, and posts the entries in its stage or opening action
--- ('ExchangeAlgebra.Simulation.Context.post', or 'ExchangeAlgebra.Simulation.Context.entriesPosting' where the model assembles a
--- posting itself). Posting checks the entries in the order they are written here, so the first
--- entry outside the numeric domain decides the failure. A zero value adds no entry. Every opening
--- entry pair balances at value: the holding on one side, the owner's contribution on the other.
+-- ('ExchangeAlgebra.Simulation.Context.post', or
+-- 'ExchangeAlgebra.Simulation.Context.entriesPosting' where the model assembles a posting itself).
+-- Posting checks the entries in the order they are written here, so the first entry outside the
+-- numeric domain decides the failure. A zero value adds no entry. Every opening entry pair balances
+-- at value: the holding on one side, the owner's contribution on the other.
 --
 -- A 'Trade' identifies both parties, the good, and the purpose. Its checked roles choose the
 -- customer's receiving account. A model classifies the route at setup
--- ('ExchangeAlgebra.Simulation.Template.Trade.Roles.classifyRoute') or reads it from a checked cohort. The model also
--- supplies its own entries for self supply.
+-- ('ExchangeAlgebra.Simulation.Template.Trade.Roles.classifyRoute') or reads it from a checked
+-- cohort. The model also supplies its own entries for self supply.
 --
 -- Layer: template (fixed-price input-output). It uses the core's entries, the
--- axes, the contract purpose, and the receiving account of "ExchangeAlgebra.Simulation.Template.Trade.Roles"; model stages and
--- setups use it.
+-- axes, the contract purpose, and the receiving account of
+-- "ExchangeAlgebra.Simulation.Template.Trade.Roles"; model stages and setups use it.
 --
 -- Reading order: 'Trade', 'sale', 'importDelivery', 'consumption', then the opening entries.
 module ExchangeAlgebra.Simulation.Template.FixedPrice.Transaction

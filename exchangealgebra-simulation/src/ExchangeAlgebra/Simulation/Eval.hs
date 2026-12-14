@@ -1,7 +1,8 @@
 -- | Public evaluator phases and immutable boundaries. Model construction and run validation
--- belong to "ExchangeAlgebra.Simulation.Model"; start there with @startModel@, then advance a boundary through
--- 'runTerm' or 'runTermChecked'. This generic layer re-exports the same entities defined in
--- "ExchangeAlgebra.Simulation.Eval.Internal", keeping raw construction outside the public interface.
+-- belong to "ExchangeAlgebra.Simulation.Model"; start there with @startModel@, then advance a
+-- boundary through 'runTerm' or 'runTermChecked'. This generic layer re-exports the same entities
+-- defined in "ExchangeAlgebra.Simulation.Eval.Internal", keeping raw construction outside the
+-- public interface.
 module ExchangeAlgebra.Simulation.Eval
   ( Sig
   , Behavior

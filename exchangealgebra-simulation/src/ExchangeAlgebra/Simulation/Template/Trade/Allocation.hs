@@ -2,8 +2,8 @@
 
 -- | Supply-allocation policies and the template's three standard values, 'unbounded',
 -- 'proportional', and 'priorityProportional'. This fixed-price input-output template layer uses
--- quantities from "ExchangeAlgebra.Simulation.Template.Vocabulary.Axes" and is selected by models on the template.
--- Definitions 6.2.1 and 6.15.6 and Laws 6.2.1 and 6.15.1 give the policy contract.
+-- quantities from "ExchangeAlgebra.Simulation.Template.Vocabulary.Axes" and is selected by models
+-- on the template. Definitions 6.2.1 and 6.15.6 and Laws 6.2.1 and 6.15.1 give the policy contract.
 --
 -- Layer: template (fixed-price input-output).
 module ExchangeAlgebra.Simulation.Template.Trade.Allocation

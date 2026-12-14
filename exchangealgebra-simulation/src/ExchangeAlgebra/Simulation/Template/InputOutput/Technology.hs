@@ -311,9 +311,10 @@ tighterCapacity earlier@(Finite bound good) later@(Finite other otherGood)
 type AccountJournal e t a = Journal (KitEvent e, t) Double (HatBase a)
 
 -- | Where a sector holds its own good for its own input (Definitions 6.3.2 and 6.17.1). The
--- model takes it from its inventory policy ('ExchangeAlgebra.Simulation.Template.Trade.Inventory.selfInputStock') once at
--- construction and passes the same value to the recipe and to every material readout, so the
--- account production uses and the account the readouts read cannot disagree.
+-- model takes it from its inventory policy
+-- ('ExchangeAlgebra.Simulation.Template.Trade.Inventory.selfInputStock') once at construction and
+-- passes the same value to the recipe and to every material readout, so the account production uses
+-- and the account the readouts read cannot disagree.
 data SelfInputStock
   = SelfInputInProducts  -- ^ Self input leaves the Products balance (Definition 6.3.2).
   | SelfInputInMaterials -- ^ Self input is held in RawMaterials (Definition 6.17.2).

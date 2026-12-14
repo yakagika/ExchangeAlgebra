@@ -27,8 +27,21 @@ import Test.Hspec
 
 import ExchangeAlgebra.Algebra.Base (CountUnit(..))
 import ExchangeAlgebra.Accounting.Account (AccountTitles(..))
-import ExchangeAlgebra.Simulation.Context ( Act, Look, RecordRules(..), accounts, atStart, me, own, param
-                        , off, stage, post, updateEach, (.@), Side(..), Sided(..) )
+import ExchangeAlgebra.Simulation.Context ( Act
+                                          , Look
+                                          , RecordRules(..)
+                                          , accounts
+                                          , atStart
+                                          , me
+                                          , own
+                                          , param
+                                          , off
+                                          , stage
+                                          , post
+                                          , updateEach
+                                          , (.@)
+                                          , Side(..)
+                                          , Sided(..) )
 import ExchangeAlgebra.Simulation.Eval (Setup(..), specEventIndex)
 import qualified ExchangeAlgebra.Simulation.Template.Vocabulary.Keys as Keys
 import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes (AccountKey)
@@ -39,11 +52,24 @@ import ExchangeAlgebra.Simulation.Template.FixedPriceIO ( coefficientsFromRows
                              , producers
                              , producible
                              , unconstrained)
-import ExchangeAlgebra.Simulation.Model ( ModelSig(..), Obs(..), Observation, RunError(..), When(..), observeFields
-                      , Report(..), mkModel, runModel, simulate, snapTerm, snapWhen, specOf )
-import ExchangeAlgebra.Simulation.Template.Vocabulary.Product (ProductError, identityProducts, ownerOf)
+import ExchangeAlgebra.Simulation.Model ( ModelSig(..)
+                                        , Obs(..)
+                                        , Observation
+                                        , RunError(..)
+                                        , When(..)
+                                        , observeFields
+                                        , Report(..)
+                                        , mkModel
+                                        , runModel
+                                        , simulate
+                                        , snapTerm
+                                        , snapWhen
+                                        , specOf )
+import ExchangeAlgebra.Simulation.Template.Vocabulary.Product ( ProductError, identityProducts
+                                                              , ownerOf )
 import ExchangeAlgebra.Simulation.Record (HK, Val)
-import ExchangeAlgebra.Simulation.Template.InputOutput.Technology (Coefficients, SelfInputStock(..), TechnologyPolicy)
+import ExchangeAlgebra.Simulation.Template.InputOutput.Technology ( Coefficients, SelfInputStock(..)
+                                                                  , TechnologyPolicy )
 import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes ( AccountBase
                                 , Good(..)
                                 , Price

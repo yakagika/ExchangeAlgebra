@@ -9,11 +9,12 @@
 -- route is classified as domestic, self, or imported supply.
 --
 -- Layer: template (fixed-price input-output). It uses the axes, the product map
--- of "ExchangeAlgebra.Simulation.Template.Vocabulary.Product", the coefficients of "ExchangeAlgebra.Simulation.Template.InputOutput.Technology", the
--- trade network of "ExchangeAlgebra.Simulation.Template.InputOutput.Network", and the purpose of "ExchangeAlgebra.Simulation.Template.Trade.Contract".
--- A model checks its input at setup. A stage reads 'Roles' among its parameters (supplier
--- resolution, the receiving account). Final-demand quantities and the opening contracts are not
--- here: the model owns them.
+-- of "ExchangeAlgebra.Simulation.Template.Vocabulary.Product", the coefficients of
+-- "ExchangeAlgebra.Simulation.Template.InputOutput.Technology", the trade network of
+-- "ExchangeAlgebra.Simulation.Template.InputOutput.Network", and the purpose of
+-- "ExchangeAlgebra.Simulation.Template.Trade.Contract". A model checks its input at setup. A stage
+-- reads 'Roles' among its parameters (supplier resolution, the receiving account). Final-demand
+-- quantities and the opening contracts are not here: the model owns them.
 --
 -- A model declares each role once: the producers are the product map's sectors, the final-demand
 -- sectors and the outside supplier come from the model's input. 'Roles' only holds what was
@@ -176,7 +177,8 @@ importedGoodsOf = maybe Set.empty fsGoods . rolesForeign
 
 -- | The suppliers of a good (Definition 6.14.1): the outside supplier alone for an imported good,
 -- otherwise the good's domestic producers (empty for a good nobody supplies). The resolution a
--- model hands to 'ExchangeAlgebra.Simulation.Template.InputOutput.Network.mkNetworkWithSuppliers'. Total.
+-- model hands to 'ExchangeAlgebra.Simulation.Template.InputOutput.Network.mkNetworkWithSuppliers'.
+-- Total.
 goodSuppliers :: Roles -> Good -> Set SectorId
 goodSuppliers roles good = case rolesForeign roles of
   Just outside | good `Set.member` fsGoods outside -> Set.singleton (fsSupplier outside)

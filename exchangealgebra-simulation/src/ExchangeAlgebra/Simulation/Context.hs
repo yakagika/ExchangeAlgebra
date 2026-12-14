@@ -27,13 +27,13 @@
 --
 -- = Layer and adapters
 --
--- Generic layer, above "ExchangeAlgebra.Simulation.Eval". The functions adapt model actions for the evaluator.
--- 'stage' and 'stageThen' build a t'ExchangeAlgebra.Simulation.Eval.Behavior' from a stage 'Act' (and a
--- 'Derivation'),
--- 'updateEach', 'recompute', and 'stageWritten' build a t'ExchangeAlgebra.Simulation.Record.Rule', while the
--- model's assembly adapts its 'Initial' action. The evaluator determines the term shape,
--- frozen views, key-order commits, generator coordinates, and failure selection. The same model,
--- input, and run give bit-for-bit identical results under sequential and chunked evaluation.
+-- Generic layer, above "ExchangeAlgebra.Simulation.Eval". The functions adapt model actions for the
+-- evaluator. 'stage' and 'stageThen' build a t'ExchangeAlgebra.Simulation.Eval.Behavior' from a
+-- stage 'Act' (and a 'Derivation'), 'updateEach', 'recompute', and 'stageWritten' build a
+-- t'ExchangeAlgebra.Simulation.Record.Rule', while the model's assembly adapts its 'Initial'
+-- action. The evaluator determines the term shape, frozen views, key-order commits, generator
+-- coordinates, and failure selection. The same model, input, and run give bit-for-bit identical
+-- results under sequential and chunked evaluation.
 --
 -- = Reading times (which frozen view an action reads)
 --
@@ -201,8 +201,9 @@ import ExchangeAlgebra.Simulation.Types ( AgentIx(..)
 ------------------------------------------------------------------
 
 -- The context 'Ctx', its focus 'Agent', its output 'Books', and the aliases 'Act', 'Look',
--- 'Initial', and 'Whole' are declared in "ExchangeAlgebra.Simulation.Internal", because the model signature names
--- 'Initial'. This module exports them abstract and is the only one that builds their values.
+-- 'Initial', and 'Whole' are declared in "ExchangeAlgebra.Simulation.Internal", because the model
+-- signature names 'Initial'. This module exports them abstract and is the only one that builds
+-- their values.
 
 ------------------------------------------------------------------
 -- * Readers
@@ -224,8 +225,8 @@ self = readFrame $ \frame -> case frameFocus frame of
 
 -- | Reads one endogenous parameter of the agent in focus, as 'param' reads one of the whole
 -- model. A projection of the focus, which the evaluator builds from the agent's parameters
--- (the type t'ExchangeAlgebra.Simulation.Types.AgentParamsT'), so no lookup can fail and no 'Ord' of the key is
--- needed.
+-- (the type t'ExchangeAlgebra.Simulation.Types.AgentParamsT'), so no lookup can fail and no 'Ord'
+-- of the key is needed.
 --
 own :: Monoid o
     => (AgentParamsT m -> a)
@@ -241,8 +242,8 @@ now = readFrame frameTerm
 param :: Monoid o => (ParamsT m -> a) -> Ctx s o m a
 param select = readFrame (select . frameParams)
 
--- | Reads the agent's intra-term environment; 'ExchangeAlgebra.Simulation.Types.emptyEnv' outside a stage and its
--- derivation.
+-- | Reads the agent's intra-term environment; 'ExchangeAlgebra.Simulation.Types.emptyEnv' outside a
+-- stage and its derivation.
 env :: Monoid o => Ctx (Agent (KeyT m) p r) o m (EnvT m)
 env = readFrame frameEnv
 
@@ -250,22 +251,22 @@ env = readFrame frameEnv
 shared :: Monoid o => Ctx s o m (CommonT m)
 shared = readFrame frameShared
 
--- | The library's part of the run setting: the term range and the root seed ('ExchangeAlgebra.Simulation.Eval.Run').
--- The same value in every context of one run (initial state, opening entries, term start, stage,
--- turn order, term end), and in every step of a run cut into steps. A model whose own sequence
--- of draws starts from the run's seed reads 'runSeed' here; a model that acts differently in its
--- last term reads the last term of 'runTerms'. Two callbacks are not contexts and do not read
--- the run setting: the term-end shared update (the type t'ExchangeAlgebra.Simulation.Eval.SharedUpdate', a plain
--- function)
--- and an observation (it reads a t'ExchangeAlgebra.Simulation.Model.Snapshot').
+-- | The library's part of the run setting: the term range and the root seed
+-- ('ExchangeAlgebra.Simulation.Eval.Run'). The same value in every context of one run (initial
+-- state, opening entries, term start, stage, turn order, term end), and in every step of a run cut
+-- into steps. A model whose own sequence of draws starts from the run's seed reads 'runSeed' here;
+-- a model that acts differently in its last term reads the last term of 'runTerms'. Two callbacks
+-- are not contexts and do not read the run setting: the term-end shared update (the type
+-- t'ExchangeAlgebra.Simulation.Eval.SharedUpdate', a plain function) and an observation (it reads a
+-- t'ExchangeAlgebra.Simulation.Model.Snapshot').
 thisRun :: Monoid o => Ctx s o m (Run (TermT m))
 thisRun = readFrame (runBase . frameRun)
 
--- | The source of draws given from outside the model (the type t'ExchangeAlgebra.Simulation.Types.RunSettingT'), or
--- 'Nothing' when the run is given none. The same value in every context of one run, as
--- 'thisRun'. A stage reads from it only the rows its own
--- coordinate (term, stage, agent, or the model's coordinate in the source) selects, so the
--- draws a stage reads do not depend on the order of evaluation or on the parallel setting.
+-- | The source of draws given from outside the model (the type
+-- t'ExchangeAlgebra.Simulation.Types.RunSettingT'), or 'Nothing' when the run is given none. The
+-- same value in every context of one run, as 'thisRun'. A stage reads from it only the rows its own
+-- coordinate (term, stage, agent, or the model's coordinate in the source) selects, so the draws a
+-- stage reads do not depend on the order of evaluation or on the parallel setting.
 runSetting :: Monoid o => Ctx s o m (Maybe (RunSettingT m))
 runSetting = readFrame (runGiven . frameRun)
 
@@ -277,8 +278,8 @@ population = readFrame frameAgents
 --
 -- * Meaning: 'ExchangeAlgebra.Simulation.Types.readNet' of a base @k@ is the ExchangeAlgebra net
 --   @norm (proj [Not:<k] j) - norm (proj [Hat:<k] j)@ of the frozen journal @j@;
---   'ExchangeAlgebra.Simulation.Types.readQuery' of a component and a query is @proj [q] j@ within that
---   component, with one-way wildcards.
+--   'ExchangeAlgebra.Simulation.Types.readQuery' of a component and a query is @proj [q] j@ within
+--   that component, with one-way wildcards.
 -- * Numeric contract: within E1 of the exact readout of the journal (IX-2), and within E1 + E2
 --   after a carryover (IX-8b), as "ExchangeAlgebra.Simulation.Ledger.Indexed" states.
 -- * Summation order: the index adds each posting's entries sequentially in 'Double', in posting
@@ -303,9 +304,9 @@ latest = readFrame $ \frame -> maybe (frameAccounts frame) turnLedger (frameTurn
 latestContracts :: Monoid o => Ctx s o m (Readers (NoteT m) (CBaseT m))
 latestContracts = readFrame $ \frame -> maybe (frameContracts frame) turnContracts (frameTurn frame)
 
--- | The net balance of one base in a frozen readout: 'ExchangeAlgebra.Simulation.Types.readNet' as a 'Double'.
--- Positive when the base's own side ('Not') exceeds its opposite side ('Hat'); zero for a base
--- with no entry. For any base: a money account and a quantity read the same way.
+-- | The net balance of one base in a frozen readout: 'ExchangeAlgebra.Simulation.Types.readNet' as
+-- a 'Double'. Positive when the base's own side ('Not') exceeds its opposite side ('Hat'); zero for
+-- a base with no entry. For any base: a money account and a quantity read the same way.
 --
 -- Law (exact): @balance book key == getSigned (readNet book key)@.
 balance :: Readers n b -> BasePart b -> Double
@@ -330,15 +331,14 @@ generator = readFrame $ \frame -> case frameFocus frame of
   Agent _ _ _ _ gen -> gen
 
 -- | A named draw: applies the function to the generator derived from this coordinate and the
--- label ('ExchangeAlgebra.Simulation.Random.labelledGenerator' of the coordinate's generator), and returns its
--- result. The same label gives the same generator again, wherever the call occurs in the action;
--- a label that needs several values draws them in turn from the generator the function receives.
--- The derivation is deterministic; that different labels give different
--- keys is checked on finite test sets only, and that their streams are independent is an
--- assumption on the derivation. Calling it or not, and the order of calls, change no other
--- stream: it does not advance the coordinate's generator ('generator'). Only an agent focus has a
--- coordinate: the stages ('Act'), the derivations and record rules ('Look'), and the initial
--- state ('Initial').
+-- label ('ExchangeAlgebra.Simulation.Random.labelledGenerator' of the coordinate's generator), and
+-- returns its result. The same label gives the same generator again, wherever the call occurs in
+-- the action; a label that needs several values draws them in turn from the generator the function
+-- receives. The derivation is deterministic; that different labels give different keys is checked
+-- on finite test sets only, and that their streams are independent is an assumption on the
+-- derivation. Calling it or not, and the order of calls, change no other stream: it does not
+-- advance the coordinate's generator ('generator'). Only an agent focus has a coordinate: the
+-- stages ('Act'), the derivations and record rules ('Look'), and the initial state ('Initial').
 draw :: Monoid o => Label -> (StdGen -> a) -> Ctx (Agent (KeyT m) p r) o m a
 draw label use = readFrame $ \frame -> case frameFocus frame of
   Agent _ _ _ _ gen -> use (labelledGenerator gen label)
@@ -351,14 +351,14 @@ readFrame select = Ctx $ \frame -> Right (select frame, mempty)
 -- * Failures
 ------------------------------------------------------------------
 
--- | Fails with an invariant message ('ExchangeAlgebra.Simulation.Types.EvalInvariant'); the evaluator adds term,
--- stage, and agent.
+-- | Fails with an invariant message ('ExchangeAlgebra.Simulation.Types.EvalInvariant'); the
+-- evaluator adds term, stage, and agent.
 failWith :: Text -> Ctx s o m a
 failWith message = Ctx $ \_ -> invariant message
 
 -- | Turns a numeric failure of the model's own computation into a failure of the action
--- ('ExchangeAlgebra.Simulation.Types.EvalNumeric', located by 'ExchangeAlgebra.Simulation.Types.numericLocation'); a success returns
--- its value.
+-- ('ExchangeAlgebra.Simulation.Types.EvalNumeric', located by
+-- 'ExchangeAlgebra.Simulation.Types.numericLocation'); a success returns its value.
 checked :: (Monoid o, NumericFailure e) => Either e a -> Ctx s o m a
 checked = fromEval . liftNumeric
 
@@ -369,8 +369,9 @@ fromEval :: Monoid o => Either EvalError a -> Ctx s o m a
 fromEval result = Ctx $ \_ -> fmap (\value -> (value, mempty)) result
 
 -- | Lifts an @Either PostedError@ from a checked ExchangeAlgebra or template constructor.
--- A 'Left' fails with the error from 'ExchangeAlgebra.Simulation.Eval.liftPosted' ('ExchangeAlgebra.Simulation.Types.EvalPosted'
--- with no coordinate and no source). A 'Right' returns its value.
+-- A 'Left' fails with the error from 'ExchangeAlgebra.Simulation.Eval.liftPosted'
+-- ('ExchangeAlgebra.Simulation.Types.EvalPosted' with no coordinate and no source). A 'Right'
+-- returns its value.
 fromPosted :: Monoid o => Either PostedError a -> Ctx s o m a
 fromPosted = fromEval . liftPosted
 
@@ -428,10 +429,11 @@ sigma values f = foldMap f values
 -- Adapter laws:
 --
 -- * Entries: the posting has the same multiset of checked nonzero entries as building them
---   with 'ExchangeAlgebra.Simulation.Posting.accountEntry' and joining them with '(<>)'. Compare the postings
---   with ExchangeAlgebra's @sameMultiset@ on 'ExchangeAlgebra.Algebra.Posting.postingAlg'.
---   The index accumulates entries in posting order, as described under 'accounts', and its readouts
---   follow the numeric contract in "ExchangeAlgebra.Simulation.Ledger.Indexed".
+--   with 'ExchangeAlgebra.Simulation.Posting.accountEntry' and joining them with '(<>)'. Compare
+--   the postings with ExchangeAlgebra's @sameMultiset@ on
+--   'ExchangeAlgebra.Algebra.Posting.postingAlg'. The index accumulates entries in posting order,
+--   as described under 'accounts', and its readouts follow the numeric contract in
+--   "ExchangeAlgebra.Simulation.Ledger.Indexed".
 -- * Determinism: the posting is a function of the entries value alone, so sequential and chunked
 --   runs hand the evaluator the same posting.
 --
@@ -474,15 +476,15 @@ off = Off
 
 -- | The stage of one event: the action ('Act', focused on one agent with its record) that every
 -- agent runs against the same frozen view, then the evaluator commits in key order. A model names
--- one stage per event in its 'ExchangeAlgebra.Simulation.Model.stageOf'. The adapter onto 'ExchangeAlgebra.Simulation.Internal.Perform'
--- and t'ExchangeAlgebra.Simulation.Internal.StageFn'.
+-- one stage per event in its 'ExchangeAlgebra.Simulation.Model.stageOf'. The adapter onto
+-- 'ExchangeAlgebra.Simulation.Internal.Perform' and t'ExchangeAlgebra.Simulation.Internal.StageFn'.
 --
 -- Adapter laws, for every model, stage, and run; exact:
 --
 -- * One result per agent: the stage's postings on each ledger are the postings of its 'post' (or
 --   'postContract') calls in call order, combined as @p1 <> (p2 <> (... <> mempty))@, and handed
---   to the evaluator with the patch as one 'ExchangeAlgebra.Simulation.Internal.StageOut'. A stage that posts once
---   hands exactly that posting.
+--   to the evaluator with the patch as one 'ExchangeAlgebra.Simulation.Internal.StageOut'. A stage
+--   that posts once hands exactly that posting.
 -- * The frame is built from the callback's arguments without change: the stage view's readouts,
 --   shared state, and parameters, the environment, the term, the index and the generator of the
 --   coordinate, the key, and the record; 'own' and 'population' read the model value.
@@ -490,12 +492,13 @@ off = Off
 --   every agent precedes selection of the first failure in key order. Sequential and chunked
 --   runs agree.
 --
--- Per agent, the evaluator forces only the 'NFData' of 'ExchangeAlgebra.Simulation.Internal.StageOut': the spines of
--- both postings and the patch. The adapter holds no ledger, journal, or earlier term. Its
--- work per agent depends on the stage's entries and frame readers and is independent of the
--- retained history (the type t'ExchangeAlgebra.Simulation.Ledger.LedgerPolicy'). The frame's readouts are the
--- evaluator's index readers, which the evaluator forces before simultaneous stages with a
--- parallel strategy (@forceShared@: the indexes, not the journals).
+-- Per agent, the evaluator forces only the 'NFData' of
+-- 'ExchangeAlgebra.Simulation.Internal.StageOut': the spines of both postings and the patch. The
+-- adapter holds no ledger, journal, or earlier term. Its work per agent depends on the stage's
+-- entries and frame readers and is independent of the retained history (the type
+-- t'ExchangeAlgebra.Simulation.Ledger.LedgerPolicy'). The frame's readouts are the evaluator's
+-- index readers, which the evaluator forces before simultaneous stages with a parallel strategy
+-- (@forceShared@: the indexes, not the journals).
 stage :: (Sig m, Writes w m) => Act m w -> Behavior m
 stage action = Perform (actionStage action)
 
@@ -531,9 +534,10 @@ stageWith entrance action = Perform (StageWith (readEntrance entrance) (actionRu
 
 -- | As 'stage', then derives every agent's environment from the committed view (key order,
 -- all agents before any observation), then observes. The adapter onto
--- 'ExchangeAlgebra.Simulation.Internal.PerformThen' and 'ExchangeAlgebra.Simulation.Internal.Update', with the laws of 'stage'. The
--- derivation's result is forced as the evaluator forces an environment ('NFData' of
--- 'EnvT'), again without touching retained history.
+-- 'ExchangeAlgebra.Simulation.Internal.PerformThen' and
+-- 'ExchangeAlgebra.Simulation.Internal.Update', with the laws of 'stage'. The derivation's result
+-- is forced as the evaluator forces an environment ('NFData' of 'EnvT'), again without touching
+-- retained history.
 stageThen :: (Sig m, Writes w m) => Act m w -> Derivation m -> Behavior m
 stageThen action derivation = PerformThen (actionStage action) Update
   { upRun = \view environment term index gen key parameters record ->
@@ -766,11 +770,11 @@ recompute at action = Recompute at blank $ \view term gen record ->
                                          record)
 
 -- | The field is written by stages: only a stage's record patch changes it. 'Keep' carries its
--- value into the next term, 'Blank' installs 'ExchangeAlgebra.Simulation.Record.blank' at term start. The rule does
--- not list its writers: they are the active stages whose patch type contains the field. Model
--- construction rejects a patch field whose rule is not this one
--- ('ExchangeAlgebra.Simulation.Types.UndeclaredStageWrite') and a field of this rule that no active stage writes
--- ('ExchangeAlgebra.Simulation.Types.UnwrittenStageField').
+-- value into the next term, 'Blank' installs 'ExchangeAlgebra.Simulation.Record.blank' at term
+-- start. The rule does not list its writers: they are the active stages whose patch type contains
+-- the field. Model construction rejects a patch field whose rule is not this one
+-- ('ExchangeAlgebra.Simulation.Types.UndeclaredStageWrite') and a field of this rule that no active
+-- stage writes ('ExchangeAlgebra.Simulation.Types.UnwrittenStageField').
 stageWritten :: TermField x => Keep -> RuleOf m x
 stageWritten keep = StageWritten keep blank
 
@@ -786,8 +790,9 @@ type AllStageWritten m =
 --
 -- Law (exact): the value equals the rule record that writes @'stageWritten' keep@ in every
 -- field, so model construction accepts and rejects the same models
--- ('ExchangeAlgebra.Simulation.Types.UndeclaredStageWrite', 'ExchangeAlgebra.Simulation.Types.UnwrittenStageField'). A record
--- without fields gives the empty rule record.
+-- ('ExchangeAlgebra.Simulation.Types.UndeclaredStageWrite',
+-- 'ExchangeAlgebra.Simulation.Types.UnwrittenStageField'). A record without fields gives the empty
+-- rule record.
 stageWrittenAll :: forall m. AllStageWritten m => Keep -> RecordRules m
 stageWrittenAll keep = RecordRules (to (gStageWritten keep))
 
