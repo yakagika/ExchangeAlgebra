@@ -413,7 +413,7 @@ instance ObsValue () where
 
 -- | Name suffix of a map key.
 keySuffix :: Show k => k -> Label
-keySuffix key = "[" <> Text.show key <> "]"
+keySuffix key = "[" <> Text.pack (show key) <> "]"
 
 -- | Generic traversal of a record for 'observeFields': fields in declaration order, each named by
 -- its selector. Not exported.

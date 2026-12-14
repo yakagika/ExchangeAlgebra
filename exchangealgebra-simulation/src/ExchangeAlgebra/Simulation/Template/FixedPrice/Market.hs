@@ -355,7 +355,7 @@ salesPostings parties book seller current = do
     -- Attach each import's price; run validation must have resolved every imported good.
     priceImport :: (c, Quantity) -> Either EvalError (c, Quantity, Price)
     priceImport (key, quantity) = case priceOf (readPrices current) good of
-      Nothing    -> invariant $ "salesPostings: missing import price for " <> Text.show good
+      Nothing    -> invariant $ "salesPostings: missing import price for " <> Text.pack (show good)
       Just price -> Right (key, quantity, price)
       where
         good :: Good

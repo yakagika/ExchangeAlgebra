@@ -304,7 +304,7 @@ producible partyFor policy stock ownGood plan = do
 
   -- The policy's positive input requirements, in ascending good order.
   requirements <- case inputRequirements (coefficients policy) sector of
-    Left problem -> failWith ("producible: invalid input requirement: " <> Text.show problem)
+    Left problem -> failWith ("producible: invalid input requirement: " <> Text.pack (show problem))
     Right values -> pure values
 
   -- M_gi: the signed Amount balance of each required good at this frozen view.

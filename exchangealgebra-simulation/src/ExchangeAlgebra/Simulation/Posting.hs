@@ -62,5 +62,5 @@ initialAccountEntry :: (HatBaseClass b, Show (BasePart b))
                     -> BasePart b
                     -> Either EvalError (Posting Double b)
 initialAccountEntry source side amount base =
-  initialPosted (source <> ": " <> Text.show base) (entry side <$> posted amount <*> pure base)
+  initialPosted (source <> ": " <> Text.pack (show base)) (entry side <$> posted amount <*> pure base)
 

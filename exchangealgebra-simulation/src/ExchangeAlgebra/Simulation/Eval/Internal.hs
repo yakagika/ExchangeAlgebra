@@ -162,7 +162,7 @@ data Par
 
 -- | Active event names in execution order, followed by mandatory settlement.
 scheduleIdentities :: Sig m => ModelSpec m -> [Text]
-scheduleIdentities input = map (Text.show . activeEvent) (activeEvents (msBehavior input))
+scheduleIdentities input = map (Text.pack . show . activeEvent) (activeEvents (msBehavior input))
                         <> ["Settlement"]
 
 -- | Counts active events and the terminal settlement, preserving random slot arithmetic.
@@ -241,7 +241,7 @@ validateRun run
       || not (termInDomain (nextTerm lastTerm)) =
       problem "run term range: a bound or the last term's successor is outside the domain"
   | count > toInteger (maxBound :: Int) =
-      problem ("run term range: inclusive length " <> Text.show count <> " does not fit TermIx")
+      problem ("run term range: inclusive length " <> Text.pack (show count) <> " does not fit TermIx")
   | otherwise = Right ()
   where
     (firstTerm, lastTerm) = runTerms run
@@ -252,7 +252,7 @@ validateRun run
       | otherwise = termDiff firstTerm lastTerm + 1
 
     problem :: Text -> Either EvalError ()
-    problem = Left . EvalInvariant . Located (Just (Text.show firstTerm))
+    problem = Left . EvalInvariant . Located (Just (Text.pack (show firstTerm)))
                                              Nothing
                                              Nothing
                                              Nothing
@@ -280,7 +280,7 @@ resolveEventPosition :: Sig m
                      -> EventT m
                      -> Either SpecError StageIx
 resolveEventPosition behavior event =
-  maybe (Left (StageNotScheduled (Text.show event))) Right (eventPosition behavior event)
+  maybe (Left (StageNotScheduled (Text.pack (show event)))) Right (eventPosition behavior event)
 
 -- | Resolves a model event in the validated active schedule; Off returns Nothing.
 specEventIndex :: Sig m => Spec m -> EventT m -> Maybe StageIx
@@ -315,13 +315,13 @@ wrapLedgerError (SettleFailed (NonFiniteNet base)) =
                                     Nothing
                                     Nothing
                                     Nothing
-                                    (Text.show base)
+                                    (Text.pack (show base))
 wrapLedgerError (SettleFailed (InvalidSettleTarget _ violation)) =
   EvalSettlementInvalidTarget $ Located Nothing
                                         Nothing
                                         Nothing
                                         Nothing
-                                        (Text.show violation)
+                                        (Text.pack (show violation))
 
 -- | Fills absent term, stage, and agent coordinates of a callback error with the evaluator's own
 -- (Definition 4.6). Coordinates a callback supplied explicitly are kept.
@@ -340,7 +340,7 @@ locate term stage agent problem = case problem of
   where
     fill :: Located a -> Located a
     fill located = located
-      { locTerm  = orElse (locTerm located) (Just (Text.show term))
+      { locTerm  = orElse (locTerm located) (Just (Text.pack (show term)))
       , locStage = orElse (locStage located) stage
       , locAgent = orElse (locAgent located) agent }
     orElse :: Maybe a -> Maybe a -> Maybe a
@@ -366,7 +366,7 @@ locating term stage agent = either (Left . locate term stage agent) Right
 mkSpec :: forall m. Sig m => ModelSpec m -> Either SpecError (Spec m)
 mkSpec input
   | Map.null (msAgents input) = Left EmptyPopulation
-  | Just event <- repeatedEvent = Left (EventEnumerationRepeats (Text.show event))
+  | Just event <- repeatedEvent = Left (EventEnumerationRepeats (Text.pack (show event)))
   | Just name <- duplicateStage = Left (DuplicateStage name)
   | name : _ <- reservedNames = Left (ReservedStageEvent name)
   | ParChunk size <- msPar input, size <= 0 = Left (InvalidParallelChunk size)
@@ -389,7 +389,7 @@ mkSpec input
 
     reservedNames :: [Text]
     reservedNames = filter (`elem` ["Init", "Carryover"])
-      (map Text.show [minBound .. maxBound :: EventT m])
+      (map (Text.pack . show) [minBound .. maxBound :: EventT m])
 
     -- Detect repeated values before Show can collapse distinct constructors to one name.
     firstRepeat :: Set (EventT m) -> [EventT m] -> Maybe (EventT m)
@@ -419,7 +419,7 @@ mkSpec input
     validateStage :: Int -> EventT m -> Stage m (EnvT m) -> Either SpecError ()
     validateStage ix event stage
       | null undeclared = Right ()
-      | otherwise = Left (UndeclaredStageWrite (StageIx ix) (Text.show event) undeclared)
+      | otherwise = Left (UndeclaredStageWrite (StageIx ix) (Text.pack (show event)) undeclared)
       where
         actual :: Set FieldName
         actual = stageFields stage
@@ -624,7 +624,7 @@ initialWorldOf spec@(Spec input) run = do
       initialise (agentIx, (key, parameters)) = do
         value <- locating initialTerm
                           Nothing
-                          (Just (Text.show key))
+                          (Just (Text.pack (show key)))
               $ rsInit (msRecord input)
                        (deriveGenKit (runSeed (runBase run))
                                      (TermIx 0)
@@ -655,7 +655,7 @@ startTerm (Boundary spec@(Spec input) run term termIx previous common records _)
       derived <- traverseWithIndex
         (\agentIx key (parameters, record) -> locating term
                                          Nothing
-                                         (Just (Text.show key))
+                                         (Just (Text.pack (show key)))
                             $ deriveAt (msRecord input)
                                        AtTermStart
                                        (AgentView view key parameters agentIx)
@@ -839,7 +839,7 @@ endTermObserved observe initial
   derived <- evaluation $ traverseWithIndex
     (\agentIx key (parameters, record) -> locating term
                                      Nothing
-                                     (Just (Text.show key))
+                                     (Just (Text.pack (show key)))
                         $ deriveAt (msRecord input)
                                    AtTermEnd
                                    (AgentView endView key parameters agentIx)
@@ -866,7 +866,7 @@ endTermObserved observe initial
   bounded <- evaluation $ traverseWithIndex
     (\agentIx key (parameters, record) -> locating term
                                      Nothing
-                                     (Just (Text.show key))
+                                     (Just (Text.pack (show key)))
                         $ boundary (msRecord input)
                                    (AgentView endView key parameters agentIx)
                                    term
@@ -1120,7 +1120,7 @@ replayRecordsOf (Spec input) run snapshots key initial = do
     (Just ix, Just parameters) -> Right (AgentIx ix, parameters)
     _ -> Left (EvalInvariant $ Located Nothing
                                              Nothing
-                                             (Just (Text.show key))
+                                             (Just (Text.pack (show key)))
                                              Nothing
                                              "replay key is not an agent in the specification")
   (_, _, _, output) <- foldl' (step agentIx parameters)
@@ -1136,7 +1136,7 @@ replayRecordsOf (Spec input) run snapshots key initial = do
       (term, termIx, record, output) <- acc
       next <- locating term
                        Nothing
-                       (Just (Text.show key))
+                       (Just (Text.pack (show key)))
            $ deriveAt (msRecord input)
                       at
                       (AgentView view { viewRun = run } key parameters agentIx)
@@ -1224,7 +1224,7 @@ evaluateAgents (Execution spec@(Spec input) run term termIx common)
     results :: [Either EvalError (KeyT m, a)]
     results = [fmap (key,) $ locating term
                                       (Just (StageIx ix))
-                                      (Just (Text.show key))
+                                      (Just (Text.pack (show key)))
                           $ callback view
                                      environment
                                      term
@@ -1350,7 +1350,7 @@ commitTurns (Execution spec@(Spec input) run term termIx common) ix event (Turns
     turn (current, currentRecords) (position, key) =
       locating term
                (Just (StageIx ix))
-               (Just (Text.show key)) $ do
+               (Just (Text.pack (show key))) $ do
         (parameters, record, environment) <- acting currentRecords key
 
         output <- callback (turnView current)
