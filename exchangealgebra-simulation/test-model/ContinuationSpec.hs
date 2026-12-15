@@ -138,6 +138,18 @@ journalEntries :: (Journal.Note n, Indexed.Partition b)
                -> HashMap.HashMap n [Algebra.Alg Double b]
 journalEntries = HashMap.map Algebra.toList . Journal.toMap . Indexed.journal
 
+-- | Count the groups of entries that share a note and a base, side included, and hold at least
+-- two distinct values. Only such a group lets 'compareJournals' see a change of order that a
+-- sorted comparison would miss.
+orderSensitiveGroups :: (Journal.Note n, Indexed.Partition b) => Indexed.Ledger n b -> Int
+orderSensitiveGroups ledger =
+  length [ ()
+         | entries <- HashMap.elems (Journal.toMap (Indexed.journal ledger))
+         , values  <- Map.elems (Map.fromListWith (<>)
+                        [ (hatBase, Set.singleton value)
+                        | (hatBase, value) <- zip (Algebra.bases entries) (Algebra.vals entries) ])
+         , Set.size values >= 2 ]
+
 -- | Compare both journals from the final boundaries.
 compareJournals :: Eval.Sig m => Eval.Boundary m -> Eval.Boundary m -> IO ()
 compareJournals actual expected = do
@@ -202,10 +214,24 @@ checkContinuation buildModel = do
 continuationSpec :: Spec
 continuationSpec = describe "in-memory continuation" $ do
   -- ContractEconomy has deterministic stages and makes no random draws.
-  describe "open ContractEconomy with carryover" $
-    checkContinuation $
-      withRetention (CarryoverAfter singleTermWindow) <$> requireRight
-        (mkModel @ContractEconomy openInput)
+  describe "open ContractEconomy with carryover" $ do
+    let buildOpen :: IO (Model ContractEconomy)
+        buildOpen = withRetention (CarryoverAfter singleTermWindow) <$> requireRight
+                      (mkModel @ContractEconomy openInput)
+
+    checkContinuation buildOpen
+
+    -- Of both fixtures and both ledgers, only this account ledger holds a note with two distinct
+    -- values on one base, so only here can the journal comparison see a change of order.
+    it "keeps entries whose addition order the journal comparison observes" $ do
+      model        <- buildOpen
+      run          <- runOf 0 3
+      (_, opening) <- requireRight (startModel model run)
+      (_, final)   <- runToEnd [] opening
+
+      let Eval.Ledgers accounts _ = Eval.boundaryLedgers final
+      orderSensitiveGroups accounts `shouldSatisfy` (> 0)
+
   describe "random production" $ do
     let buildModel :: IO (Model RandomProduction)
         buildModel = requireRight (mkModel @RandomProduction randomProductionSetup)
