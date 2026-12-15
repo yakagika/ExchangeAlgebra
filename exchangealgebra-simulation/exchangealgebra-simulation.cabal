@@ -110,6 +110,7 @@ test-suite simulation-model
       CapitalValidationSpec
       CoefficientTableSpec
       ComponentsKitSpec
+      ContinuationSpec
       ContractEconomy
       ContractEconomySpec
       ContractSpec

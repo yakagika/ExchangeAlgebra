@@ -7,6 +7,7 @@ import IndexedLedgerSpec (indexedLedgerSpec)
 import SubRecordSpec (subRecordSpec)
 import CoefficientTableSpec (coefficientTableSpec)
 import ComponentsKitSpec (componentsKitSpec)
+import ContinuationSpec (continuationSpec)
 import ContractEconomySpec (contractEconomySpec)
 import ContractSpec (contractSpec)
 import FixedPriceIOSpec (fixedPriceIOSpec)
@@ -23,6 +24,7 @@ main = hspec $ do
   subRecordSpec
   coefficientTableSpec
   componentsKitSpec
+  continuationSpec
   contractEconomySpec
   contractSpec
   fixedPriceIOSpec
