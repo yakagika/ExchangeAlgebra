@@ -103,14 +103,15 @@ testWriteFuncResultsCsv =
             "Time,plain,\"a,b\",\"q\"\"x\",\"line\nbreak\",\"carriage\rreturn\"\n"
 
     world@(FuncResultsWorld counter) <- stToIO (FuncResultsWorld <$> newSTRef 0)
-    RenderSimulation.writeFuncResults directFuncs (1 :: Int, 2) world directPath
+    RenderSimulation.writeFuncResults directFuncs (T.pack . show) [1 .. 2] world directPath
     RenderSimulation.writeFuncResultsWithContext
         (\(FuncResultsWorld ref) t -> modifySTRef' ref (+ 1) >> pure t)
         contextFuncs
-        (1 :: Int, 2)
+        (T.pack . show)
+        [1 .. 2]
         world
         contextPath
-    RenderSimulation.writeFuncResults directFuncs (2 :: Int, 1) world emptyPath
+    RenderSimulation.writeFuncResults directFuncs (T.pack . show) [] world emptyPath
 
     directBytes <- BL.readFile directPath
     contextBytes <- BL.readFile contextPath
@@ -119,8 +120,19 @@ testWriteFuncResultsCsv =
     assertEqual "writeFuncResults CSV bytes" expected directBytes
     assertEqual "writeFuncResultsWithContext CSV bytes" expected contextBytes
     assertEqual "writeFuncResults variants produce identical bytes" directBytes contextBytes
-    assertEqual "writeFuncResults empty range writes only the header" expectedHeader emptyBytes
+    assertEqual "writeFuncResults empty list writes only the header" expectedHeader emptyBytes
     assertEqual "writeFuncResultsWithContext builds one context per term" 2 buildCount
+
+    withTestTemporaryFile $ \orderedPath -> do
+        RenderSimulation.writeFuncResults
+            [(T.pack "value", \_ t -> pure (t * 10 :: Int))]
+            (\t -> T.pack ('T' : show t))
+            [2, 1]
+            world
+            orderedPath
+        orderedBytes <- BL.readFile orderedPath
+        assertEqual "writeFuncResults formats Time in list order"
+            (BL8.pack "Time,value\nT2,20\nT1,10\n") orderedBytes
 
 
 testWriteJournalPinned :: IO ()

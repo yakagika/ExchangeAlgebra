@@ -19,8 +19,8 @@
     |                                 | it across the functions.              |
     +---------------------------------+---------------------------------------+
 
-    Both operations use "ExchangeAlgebra.Simulate" for its 'StateTime'
-    component. Spill-file restoration remains in
+    Supply a formatter for the @Time@ column and a list of terms in
+    row order. For spill-file restoration, see
     "ExchangeAlgebra.Simulate.Spill". Use 'writeTermIO' for term slices
     and 'writeIOMatrix' for two-dimensional matrices.
 -}
@@ -36,8 +36,8 @@ module ExchangeAlgebra.Simulation.Output
 import Control.Monad (forM)
 import Data.Array.IO
 import qualified Data.List as L
-import ExchangeAlgebra.Algebra.Base.Representation (BaseClass)
-import ExchangeAlgebra.Algebra.Value.Class (HatVal)
+import ExchangeAlgebra.Algebra.Base (BaseClass)
+import ExchangeAlgebra.Algebra.Value (HatVal)
 import ExchangeAlgebra.IO.Output.Csv (writeCSV)
 import qualified Control.Monad as CM
 import           Control.Monad.ST
@@ -45,56 +45,52 @@ import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
 import           System.IO (IOMode(WriteMode), withFile)
 
-import           ExchangeAlgebra.Simulate (StateTime)
-
 -- | CSV column header text.
 type Header = T.Text
 
--- | Build a context for each term, then evaluate multiple functions together and output to CSV.
--- By sharing each term's context, expensive preprocessing (e.g., termJournal, transfer) is reduced to once per term.
--- Uses streaming output, so memory usage does not depend on the number of terms.
+-- | Stream results to CSV, sharing one context across all functions in each row.
+-- The formatter supplies the @Time@ column. Each list entry produces one row
+-- in list order. An empty list produces only the header.
 --
 -- Complexity: O(T * (cost(buildCtx) + |funcs| * cost(f)))
 writeFuncResultsWithContext
-  :: ( StateTime t
-     , Show x
-     , Num x
-     )
+  :: (Show x, Num x)
   => (a RealWorld -> t -> ST RealWorld c)
   -> [(Header, c -> ST RealWorld x)]
-  -> (t,t)
+  -> (t -> T.Text)
+  -> [t]
   -> a RealWorld
   -> FilePath
   -> IO ()
-writeFuncResultsWithContext buildCtx funcs (tStart,tEnd) wld path = do
+writeFuncResultsWithContext buildCtx funcs formatTime terms wld path = do
     withFile path WriteMode $ \h -> do
         TIO.hPutStrLn h (toCsvRow (T.pack "Time" : map fst funcs))
-        CM.forM_ [tStart .. tEnd] $ \t -> do
+        CM.forM_ terms $ \t -> do
             vals <- stToIO $ do
                 ctx <- buildCtx wld t
                 CM.forM funcs $ \(_, f) -> f ctx
-            let row = T.pack (show t) : map (T.pack . show) vals
+            let row = formatTime t : map (T.pack . show) vals
             TIO.hPutStrLn h (toCsvRow row)
 
--- | Output the results of given functions as CSV time series data.
--- Internally uses streaming output via 'writeFuncResultsWithContext'.
+-- | Stream function results to CSV via 'writeFuncResultsWithContext'.
+-- The formatter supplies the @Time@ column. Each list entry produces one row
+-- in list order. An empty list produces only the header.
 --
 -- Complexity: O(T * |funcs| * cost(f))
 writeFuncResults
-  :: ( StateTime t
-     , Show x
-     , Num x
-     )
-  => [(Header,(a RealWorld -> t -> ST RealWorld x))]
-  -> (t,t)
+  :: (Show x, Num x)
+  => [(Header, a RealWorld -> t -> ST RealWorld x)]
+  -> (t -> T.Text)
+  -> [t]
   -> a RealWorld
   -> FilePath
   -> IO ()
-writeFuncResults funcs termRange wld path =
+writeFuncResults funcs formatTime terms wld path =
     writeFuncResultsWithContext
         (\_ t -> return t)
         (map (\(header, f) -> (header, \t -> f wld t)) funcs)
-        termRange
+        formatTime
+        terms
         wld
         path
 

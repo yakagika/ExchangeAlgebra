@@ -26,6 +26,12 @@
 
 ### Changed
 
+- **Breaking:** `writeFuncResults` and `writeFuncResultsWithContext` now take
+  a formatter for the `Time` column and a list of terms in row order.
+  The term type no longer needs a `StateTime` instance. To preserve the
+  previous CSV output, import `Data.Text` qualified as `T` and replace
+  `(tStart, tEnd)` with `(T.pack . show) [tStart .. tEnd]`.
+
 - **Breaking:** The four public `ExchangeAlgebra.Simulation.Network` modules
   moved to `exchangealgebra-simulation`. Add that package to the components
   that use them. Existing imports under `Simulation.Network` stay the same.

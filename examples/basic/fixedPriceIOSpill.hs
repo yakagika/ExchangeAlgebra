@@ -499,8 +499,10 @@ writeSimulationResult outDir spillPath world = do
     ledger <- restoreJournalFromBinarySpill spillPath snd currentLedger
     let analysis = buildAnalysisCache ledger
         context _ t = return (lookupTermAnalysis analysis t)
-    ESV.writeFuncResultsWithContext context stockHeaders (initTerm, lastTerm) world (outDir ++ "/stock.csv")
-    ESV.writeFuncResultsWithContext context profitHeaders (initTerm, lastTerm) world (outDir ++ "/profit.csv")
+    ESV.writeFuncResultsWithContext context stockHeaders (T.pack . show)
+        [initTerm .. lastTerm] world (outDir ++ "/stock.csv")
+    ESV.writeFuncResultsWithContext context profitHeaders (T.pack . show)
+        [initTerm .. lastTerm] world (outDir ++ "/profit.csv")
 
 simulationScenarios :: [(Text, InitVar)]
 simulationScenarios =

@@ -373,8 +373,10 @@ Components (`Simulation.*`):
   files, and sum flows into a `Journal`.
 - `ExchangeAlgebra.Simulation.Analysis` — computes a Leontief inverse and ripple effects.
 - `ExchangeAlgebra.Simulation.Output` — writes simulation results as CSV
-  without Chart. `writeFuncResults` and `writeFuncResultsWithContext` take the
-  classic engine's `StateTime`.
+  without Chart. Pass a formatter (`t -> Text`) for the `Time` column and a
+  list of terms (`[t]`) to `writeFuncResults` or `writeFuncResultsWithContext`.
+  Both functions write one row per entry in list order. An empty list
+  produces only the header.
 - `ExchangeAlgebra.Simulation.Optimize` — see **Optimization** below.
 
 Runners (`Simulate.*`):
@@ -397,9 +399,9 @@ package, `exchangealgebra-simulation`, whose runner is a new model evaluator.
 The move was planned for 0.7 until November 2026; 0.7 keeps the simulation
 modules of 0.6. The plan affects these modules as follows:
 
-- `Simulation.*` and `Simulate.Spill` move to the new package. The writers
-  that take `StateTime` (`writeFuncResults`, `writeFuncResultsWithContext`)
-  are redesigned for the evaluator or removed.
+- `Simulation.*` and `Simulate.Spill` move to the new package.
+  `writeFuncResults` and `writeFuncResultsWithContext` no longer require
+  a `StateTime` instance.
 - The classic engine (`Simulate`, `Simulate.Engine`, `Simulate.Random`),
   `Simulate.Lite`, and `Simulate.Policy` are removed and not moved. Their
   successor is the model evaluator.
@@ -482,14 +484,14 @@ plotting.
 
 ```haskell
 -- Haskell side: write the simulation outputs to CSV
-import           ExchangeAlgebra.Simulation.Output (writeIOMatrix)
-import qualified ExchangeAlgebra.Simulate.Visualize as ESV
-                                                  -- qualified access to writeFuncResults etc.
+import qualified Data.Text as T
+import ExchangeAlgebra.Simulation.Output (writeFuncResults, writeIOMatrix)
 
 main = do
     -- ... run the simulation ...
     writeIOMatrix "result/io.csv" matrix
-    ESV.writeFuncResults header range world "result/profit.csv"
+    writeFuncResults header (T.pack . show) [initTerm .. lastTerm]
+        world "result/profit.csv"
 ```
 
 ```bash

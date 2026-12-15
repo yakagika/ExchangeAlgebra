@@ -433,8 +433,10 @@ main = do
 
     forConcurrently_ envNames $ \n -> do
         let wld = resMap M.! n
-        ESV.writeFuncResults header_func_stock  (initTerm,lastTerm) wld (csv_dir ++ n ++ "/stock.csv")
-        ESV.writeFuncResults header_func_profit (initTerm,lastTerm) wld (csv_dir ++ n ++ "/profit.csv")
+        ESV.writeFuncResults header_func_stock  (T.pack . show)
+            [initTerm .. lastTerm] wld (csv_dir ++ n ++ "/stock.csv")
+        ESV.writeFuncResults header_func_profit (T.pack . show)
+            [initTerm .. lastTerm] wld (csv_dir ++ n ++ "/profit.csv")
 
     ------------------------------------------------------------------
     print "visualizing with Haskell..."
