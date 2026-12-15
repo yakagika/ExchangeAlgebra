@@ -1,16 +1,21 @@
 {-# LANGUAGE TypeApplications #-}
 
--- | Runs the closed and open contract economies and prints stocks and the number
--- of distinct notes in the accounting and contract journals.
+-- | Runs the closed and open contract economies and prints stock levels, distinct note
+-- counts for both journals, and cumulative import quantities in producer order.
 module Main (main) where
 
 import Control.Monad (forM_)
 import qualified Data.HashMap.Strict as HashMap
+import qualified Data.Set as Set
 import ContractEconomy
+import ExchangeAlgebra.Accounting.Account (AccountTitles(RawMaterials))
+import ExchangeAlgebra.Algebra.Base (CountUnit(Amount), Hat(Not), HatBase((:<)))
 import qualified ExchangeAlgebra.Journal as Journal
 import ExchangeAlgebra.Simulation.Eval (Run(..))
 import ExchangeAlgebra.Simulation.Ledger (LedgerPolicy(KeepAll))
 import ExchangeAlgebra.Simulation.Model
+import ExchangeAlgebra.Simulation.Template.FixedPriceIO (ForeignSupply(fsGoods))
+import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes (Good, Owner(Owner), Quantity)
 import ExchangeAlgebra.Simulation.Types (toTerm)
 import System.Environment (getArgs)
 import System.Exit (die)
@@ -39,6 +44,18 @@ runExample (label, input) = do
       let noteCounts = (HashMap.size accounts, HashMap.size contracts)
 
       putStrLn (label <> " notes " <> show noteCounts)
+
+      let importedGoods :: [Good]
+          importedGoods = maybe [] (Set.toAscList . fsGoods) (outside input)
+
+          imports :: [Quantity]
+          imports = [Journal.norm
+                      $ Journal.projWithBase [Not :< (RawMaterials, good, Owner producer, Amount)
+                                             | good <- importedGoods]
+                                             (accountJournal journals)
+                    | producer <- [1 .. producerCount input]]
+
+      putStrLn (label <> " imports " <> show imports)
 
 -- | Selects one input by argument; with no argument runs both in order.
 main :: IO ()

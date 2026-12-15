@@ -13,7 +13,7 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import ContractEconomy
 import qualified ExchangeAlgebra.Algebra as Algebra
-import ExchangeAlgebra.Algebra.Base (CountUnit(..), HatBase((:<)))
+import ExchangeAlgebra.Algebra.Base (CountUnit(..), Hat(Not), HatBase((:<)))
 import ExchangeAlgebra.Accounting.Account (AccountTitles(..))
 import ExchangeAlgebra.Algebra.Posting (PostedError(..), postingAlg)
 import qualified ExchangeAlgebra.Journal as Journal
@@ -301,6 +301,45 @@ transactions input tables quantity = do
 -- | Runs frozen regression fixtures; no premise is skipped or marked pending.
 contractEconomySpec :: Spec
 contractEconomySpec = describe "R6c ContractEconomy" $ do
+  it "records cumulative import quantities for each producer" $ do
+    run <- exampleRun
+    let (firstTerm, lastTerm) = runTerms run
+
+        periods :: Quantity
+        periods = fromIntegral (unTerm lastTerm - unTerm firstTerm + 1)
+
+    forM_ [(closedInput, False), (openInput, True)] $ \(input, expectsImports) -> do
+      let importedGoods :: [Good]
+          importedGoods = maybe [] (Set.toAscList . fsGoods) (outside input)
+
+          expectedQuantity :: Int -> Quantity
+          expectedQuantity producer = periods * steadyOutput input
+                                    * sum [importCoefficient
+                                          | (_, sector, importCoefficient) <- importRows input
+                                          , sector == SectorId producer]
+
+          expectedByProducer :: [(Int, Quantity)]
+          expectedByProducer = [(producer, expectedQuantity producer)
+                               | producer <- [1 .. producerCount input]]
+
+          expectedTotal :: Quantity
+          expectedTotal = sum (map snd expectedByProducer)
+
+      (outside input /= Nothing) `shouldBe` expectsImports
+      case outside input of
+        Nothing -> expectedTotal `shouldBe` 0
+        Just _  -> expectedTotal `shouldSatisfy` (> 0)
+
+      (_, journals) <- exampleReport input
+      forM_ expectedByProducer $ \(producer, expected) -> do
+        let actual :: Quantity
+            actual = Journal.norm
+                   $ Journal.projWithBase [Not :< (RawMaterials, good, Owner producer, Amount)
+                                          | good <- importedGoods]
+                                          (accountJournal journals)
+
+        abs (actual - expected) `shouldSatisfy` (<= 1e-12)
+
   forM_ [("closed", closedInput, 0, 0), ("open", openInput, 16, 18)] $
     \(label, input, outsideCount, cohortCount) -> describe ("law 9 " <> label) $ do
       it "balances every opening and event note for each owner" $ do

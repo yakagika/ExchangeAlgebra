@@ -193,7 +193,7 @@ rather than `stack run`.
 
 | executable | main | kind | notes |
 |---|---|---|---|
-| `contract-economy` | `simulation/runContractEconomy.hs` | executable | Runs the closed economy first and then the open economy for terms 0 through 3, passing 1729 as the seed for each run. Prints stock levels and the number of distinct notes in each journal to standard output. Pass `closed` or `open` to run just one economy. |
+| `contract-economy` | `simulation/runContractEconomy.hs` | executable | Runs the closed economy first and then the open economy for terms 0 through 3, passing 1729 as the seed for each run. Prints stock levels, the number of distinct notes in each journal, and cumulative import quantities in producer order to standard output. Pass `closed` or `open` to run just one economy. |
 
 **Papers:** None.
 
