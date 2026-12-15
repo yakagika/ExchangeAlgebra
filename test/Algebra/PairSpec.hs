@@ -113,17 +113,17 @@ entries (Many m) = concatMap perBase (H.toList m)
     perBase (bp, RefPair hs ns) =
         [(v, Hat :< bp) | v <- F.toList hs] ++ [(v, Not :< bp) | v <- F.toList ns]
 
--- | Old toList reverses each side, visits Not before Hat, then prepends each base.
-listRef :: Ref -> [Algebra]
-listRef Empty = []
-listRef (One v b) = [E.Single v b]
-listRef (Many m) = H.foldlWithKey' step [] m
+-- | Prepend each base with Hat before Not and the given order within each side.
+-- Show sorts the original reversed sequences, including raw NaNs.
+listRef :: ([Double] -> [Double]) -> Ref -> [Algebra]
+listRef _ Empty = []
+listRef _ (One v b) = [E.Single v b]
+listRef order (Many m) = H.foldlWithKey' step [] m
   where
     step :: [Algebra] -> CountUnit -> RefPair -> [Algebra]
     step xs bp (RefPair hs ns) =
-        F.foldl' (add Hat bp) (F.foldl' (add Not bp) xs ns) hs
-    add :: Hat -> CountUnit -> [Algebra] -> Double -> [Algebra]
-    add h bp xs v = if isZeroValue v then xs else E.Single v (h :< bp) : xs
+        [E.Single v (h :< bp) | (h, vs) <- [(Hat, hs), (Not, ns)]
+                              , v <- order (F.toList vs), not (isZeroValue v)] ++ xs
 
 -- | Encode the previous tag, count, and two-sequence layout directly.
 wireRef :: Ref -> BL.ByteString
@@ -258,7 +258,7 @@ mapRef f x = rebuild (foldr add H.empty (map (uncurry f) (entries x)))
         | isZeroValue v = m
         | otherwise = H.insertWith append (base b) (posting v b) m
 
--- | Legacy map reverses unchanged entries on each side, before merging collisions.
+-- | For each source base, emit moved terms first and keep each remaining side in order.
 legacyMapRef :: (Double -> Base -> (Double, Base)) -> Ref -> Ref
 legacyMapRef f x@(One _ _) = mapRef f x
 legacyMapRef _ Empty = Empty
@@ -270,7 +270,7 @@ legacyMapRef f (Many m) = rebuild (foldr add H.empty (concatMap perBase (H.toLis
         (changedH, sameH) = side (Hat :< bp) hs
         (changedN, sameN) = side (Not :< bp) ns
     side :: Base -> S.Seq Double -> ([(Double, Base)], [(Double, Base)])
-    side b vs = (filter ((/= b) . snd) mapped, reverse (filter ((== b) . snd) mapped))
+    side b vs = (filter ((/= b) . snd) mapped, filter ((== b) . snd) mapped)
       where
         mapped = filter (not . isZeroValue . fst) [f v b | v <- F.toList vs]
     add :: (Double, Base) -> H.HashMap CountUnit RefPair -> H.HashMap CountUnit RefPair
@@ -306,12 +306,12 @@ normalized _ = True
 check :: String -> Ref -> Algebra -> IO ()
 check label ref actual = do
     assertEqual (label ++ ": bytes") (wireRef ref) (B.encode actual)
-    assertEqual (label ++ ": toList") (show (listRef ref)) (show (E.toList actual))
+    assertEqual (label ++ ": toList") (show (listRef id ref)) (show (E.toList actual))
     assertEqual (label ++ ": vals") (show (map fst (entries ref))) (show (E.vals actual))
     let expectedBases = case ref of
             Many _ -> reverse (map snd (entries ref))
             _ -> map snd (entries ref)
-        expectedShow = case L.sort (listRef ref) of
+        expectedShow = case L.sort (listRef reverse ref) of
             [] -> "0"
             xs -> L.intercalate " .+ " (map show xs)
     assertEqual (label ++ ": bases") expectedBases (E.bases actual)

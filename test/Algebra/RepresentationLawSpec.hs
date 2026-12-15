@@ -428,6 +428,15 @@ runValueLaws :: (HatVal v, Binary.Binary v, Eq a, Show a)
              -> Gen v
              -> IO ()
 runValueLaws label value genValue genExactValue = do
+    quickProp (prefix "fromList . toList round trip") $
+        forAll expression $ \tree ->
+            let x = interpret tree in EA.fromList (EA.toList x) === x
+    quickProp (prefix "toList preserves addition order per base and side") $
+        forAll ((,) <$> expression <*> expression) $ \(left, right) ->
+            let x = interpret left
+                y = interpret right
+                listed = groupByHatBase . map (\term -> (EA._hatBase term, value (EA._val term))) . EA.toList
+            in listed (x .+ y) === M.unionWith (++) (listed x) (listed y)
     quickProp (prefix "reference construction") $
         forAll expression (constructionLaw value (Just . show))
     quickProp (prefix "grouping and construction callbacks") $
@@ -1208,7 +1217,7 @@ splitOrderLaw = conjoin
         [(accountPart Sales, side, v) | (side :< _, v) <- forward]
     , counterexample "foldEntries" $
         groupByHatBase (foldedSales splitSales) === groupByHatBase forward
-    , counterexample "toList" $ map foldedSales (EA.toList splitSales) === map (: []) listed
+    , counterexample "toList" $ map foldedSales (EA.toList splitSales) === map (: []) forward
     , counterexample "binary" $ Binary.encode splitSales === wire
     , counterexample "show" $ show splitSales === intercalate " .+ "
         [showValue v ++ ":@" ++ show b | (b, v) <- sorted]
@@ -1216,8 +1225,6 @@ splitOrderLaw = conjoin
   where
     -- Each side retains the order in which its terms were added.
     forward = salesSide Hat [6, 1] ++ salesSide Not [4, 8, 2, 3]
-    -- toList prepends each term, traversing Not before Hat.
-    listed = salesSide Hat [1, 6] ++ salesSide Not [3, 2, 8, 4]
     -- Show sorts by complete base, then value (both Hat terms come first).
     sorted = salesSide Hat [1, 6] ++ salesSide Not [2, 3, 4, 8]
     -- Map tag, key count, key, then each side's Int length and its scalars.
@@ -1251,8 +1258,8 @@ splitJournalLaw = conjoin
         groupByHatBase (salesSide Hat [6, 1] ++ salesSide Not [4, 8, 2, 3])
     , norm journal === 24
     , HM.map (map foldedSales . EA.toList) (Journal.toMap journal) === HM.fromList
-        [ (first, map (: []) (salesSide Not [2, 8, 4]))
-        , (second, map (: []) (salesSide Hat [1, 6] ++ salesSide Not [3]))
+        [ (first, map (: []) (salesSide Not [4, 8, 2]))
+        , (second, map (: []) (salesSide Hat [6, 1] ++ salesSide Not [3]))
         ]
     ]
   where
@@ -1352,6 +1359,8 @@ splitDecimalLaw :: Property
 splitDecimalLaw = conjoin
     [ coarse === fine
     , property (Binary.encode coarse /= Binary.encode fine)
+    , map (show . EA._val) (EA.toList ledger) === ["1.00", "1.0", "1.000", "1.00"]
+    , map (show . EA._val) (EA.toASCList ledger) === ["1.00", "1.000", "1.0", "1.00"]
     , termsByByte === [(Yen, Not, Binary.encode v) | v <- [fine, coarse, finer, fine]]
     ]
   where

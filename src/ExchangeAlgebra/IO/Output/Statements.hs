@@ -282,8 +282,8 @@ writeJournal path alg f = writeCSV path (journalRows alg f)
 -- >>> mapM_ print (accountLedgerRows [Cash] led (const d))
 -- ["Cash","","",""]
 -- ["Date","Debit","Date","Credit"]
--- ["2024-04-01","20.0","2024-04-01","5.0"]
--- ["2024-04-01","10.0","",""]
+-- ["2024-04-01","10.0","2024-04-01","5.0"]
+-- ["2024-04-01","20.0","",""]
 --
 -- Complexity: O(t * s) (t = number of titles, s = number of entries).
 accountLedgerRows :: (HatVal n, ExBaseClass b)

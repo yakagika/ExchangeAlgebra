@@ -355,6 +355,24 @@ testAdditionOrderProperties = do
                     (\acc v b -> M.insertWith (++) b [v] acc) M.empty expected
             in conjoin ((actualValues === expectedValues) : L.map (=== expected) paths)
 
+    quickProp "toList round trip and addition order with a repeated hat base" $
+        forAll genPostings $ \postings ->
+            let (left, right) = splitAt (length postings `div` 2) postings
+                build ps = EA.fromList [v .@ b | (v, b) <- ps] :: TestAlg
+                x = build left .+ build right
+                listed = [(EA._val t, EA._hatBase t) | t <- EA.toList x]
+                group ps = fmap reverse (M.fromListWith (++) [(b, [v]) | (v, b) <- ps])
+            in conjoin [EA.fromList (EA.toList x) === x, group listed === group postings]
+
+    quickProp "Algebra.map id preserves the algebra under Eq" $
+        forAll genAlgD $ \x -> EA.map id x === x
+
+    quickProp "Algebra.map doubles values in addition order per base and side" $
+        forAll genPostings $ \postings ->
+            let x = EA.fromList [v .@ b | (v, b) <- postings] :: TestAlg
+                listed = L.map (\t -> (EA._hatBase t, EA._val t)) . EA.toList
+            in listed (EA.map (2 .*) x) === [(b, 2 * v) | (b, v) <- listed x]
+
     quickProp "norm and projNetNorm are equal for reversed Double terms" $
         forAll genPostings $ \postings ->
             let xs = [v .@ b | (v, b) <- postings] :: [TestAlg]

@@ -4,6 +4,7 @@ import Test.Hspec (hspec)
 
 import CapitalValidationSpec (capitalValidationSpec)
 import IndexedLedgerSpec (indexedLedgerSpec)
+import OrderSpec (orderSpec)
 import SubRecordSpec (subRecordSpec)
 import CoefficientTableSpec (coefficientTableSpec)
 import ComponentsKitSpec (componentsKitSpec)
@@ -21,6 +22,7 @@ main :: IO ()
 main = hspec $ do
   capitalValidationSpec
   indexedLedgerSpec
+  orderSpec
   subRecordSpec
   coefficientTableSpec
   componentsKitSpec

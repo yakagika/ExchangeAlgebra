@@ -32,6 +32,20 @@
   previous CSV output, import `Data.Text` qualified as `T` and replace
   `(tStart, tEnd)` with `(T.pack . show) [tStart .. tEnd]`.
 
+- **Breaking (0.8).** `Algebra.toList` now returns terms in addition order
+  within each base and side. Earlier versions reversed each such sequence.
+  The order between bases and the order of the two sides stay the same.
+  For valid terms, `fromList (toList x) == x`. Remove any reversal you used
+  to recover addition order within a side. Update expected CSV rows for
+  repeated terms on the same base and side in `writeJournal`, `writeAccountOf`,
+  and `writeAccountOfJournal`. For example, two debits of 10 and 20 to the
+  same cash account on the same day now appear as 10 then 20.
+
+- **Breaking (0.8).** `Algebra.map` now keeps terms that retain their base
+  and side in addition order. Earlier versions reversed those terms.
+  For valid terms, `map id x == x`. Remove any `reverse` you used to restore
+  their order. Terms that change base or side keep their previous placement.
+
 - **Breaking:** The four public `ExchangeAlgebra.Simulation.Network` modules
   moved to `exchangealgebra-simulation`. Add that package to the components
   that use them. Existing imports under `Simulation.Network` stay the same.

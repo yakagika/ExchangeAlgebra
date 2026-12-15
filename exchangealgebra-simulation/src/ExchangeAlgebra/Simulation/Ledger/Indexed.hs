@@ -383,8 +383,8 @@ pendingByNote = collect HashMap.empty
 -- | Read current entries and notes, including carryover and settlement.
 -- The merged journal and pending postings together are the source of truth.
 -- Pending entries are grouped by note and built in bulk, without cancellation
--- or compression. The returned journal preserves each note's posting multiset;
--- within-base sequence order can differ from incremental journal addition.
+-- or compression. For each note, base, and side, the stored terms come first,
+-- followed by pending terms in the order they were added.
 --
 -- Laws: IX-2, IX-5, IX-6, IX-11. Complexity: O(1) with no pending postings;
 -- otherwise the cost of grouping and merging the pending entries with the stored journal.

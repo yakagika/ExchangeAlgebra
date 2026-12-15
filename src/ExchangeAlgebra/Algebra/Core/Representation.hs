@@ -276,9 +276,9 @@ foldlHashMapByHash combine initial entries
 -- (@'bar' ('bar' x) = 'bar' x@), 'Zero' identity, and associativity of @('.+')@.
 -- For each base and each side, @('.+')@ retains the terms in left-to-right
 -- order. 'fromList', 'sigma', and 'unionsMerge' follow the input order.
--- 'Eq', @Binary@, and the sequential sums in 'barWithin' can observe that
--- order. 'Show' displays sorted terms. For finite terms, 'norm', 'bar', and
--- balance are order-independent.
+-- 'toList' preserves this order. 'Eq', @Binary@, and the sequential sums in
+-- 'barWithin' can observe it. 'Show' displays sorted terms. For finite terms,
+-- 'norm', 'bar', and balance are order-independent.
 
 class (HatVal n, HatBaseClass b, Monoid (a n b)) =>  Redundant a n b where
     -- | Hat operation. Flips Hat/Not on all terms.
@@ -2067,9 +2067,10 @@ sigmaFromMap kvs f =
         | isZeroValue v = acc
         | otherwise = mergeAlgMapIfNonZero acc (f k v)
 
--- | Returns the list of terms.
--- The traversal visits keys with the same hash in 'Ord' order before
--- prepending terms to the result. Equal algebras produce equal lists.
+-- | Return the terms in addition order within each base and side.
+-- For each base, 'Hat' terms precede 'Not' terms. The traversal visits keys
+-- with the same hash in 'Ord' order and prepends each base as a group.
+-- Equal algebras produce equal lists. For valid terms, @fromList (toList x) == x@.
 -- Complexity: linear in the number of terms, plus sorting within collisions.
 --
 -- >>> toList (10.@Hat:<(Yen) .+ 10.@Hat:<(Dollar) .+ Zero :: Alg Double (HatBase CountUnit))
@@ -2079,27 +2080,38 @@ sigmaFromMap kvs f =
 -- >>> toList Zero :: [Alg Double (HatBase CountUnit)]
 -- []
 toList :: (HatVal v, HatBaseClass b) => Alg v b -> [Alg v b]
-toList = toListWith foldlHashMapByHash
+toList = collectTerms Foldable.foldr foldlHashMapByHash
 
--- | Collect terms by prepending each term in the supplied map traversal.
+-- Keep the original tie order for the stable sort in toASCList. Equal
+-- decimal amounts can have different scales, which Show exposes.
 {-# INLINE toListWith #-}
 toListWith :: (HatVal v, HatBaseClass b)
            => (([Alg v b] -> BasePart b -> Pair v -> [Alg v b])
                 -> [Alg v b] -> Map.HashMap (BasePart b) (Pair v) -> [Alg v b])
            -> Alg v b
            -> [Alg v b]
-toListWith _ Zero = []
-toListWith _ (v :@ b) = [v `Single` b]
-toListWith foldMapPairs (AsMap m _) = foldMapPairs f [] m
+toListWith = collectTerms (\cons -> Foldable.foldl' (flip cons))
+
+-- | Prepend each base as a group, folding its two sides independently.
+{-# INLINE collectTerms #-}
+collectTerms :: forall v b. (HatVal v, HatBaseClass b)
+             => ((v -> [Alg v b] -> [Alg v b]) -> [Alg v b] -> Seq v -> [Alg v b])
+             -> (([Alg v b] -> BasePart b -> Pair v -> [Alg v b])
+                  -> [Alg v b] -> Map.HashMap (BasePart b) (Pair v) -> [Alg v b])
+             -> Alg v b
+             -> [Alg v b]
+collectTerms _ _ Zero = []
+collectTerms _ _ (v :@ b) = [v `Single` b]
+collectTerms foldSide foldMapPairs (AsMap m _) = foldMapPairs f [] m
     where
         f :: (HatVal v, HatBaseClass b) =>  [Alg v b] -> BasePart b -> Pair v -> [Alg v b]
-        f xs b (HatOne v) = g Hat b xs v
-        f xs b (NotOne v) = g Not b xs v
+        f xs b (HatOne v) = g Hat b v xs
+        f xs b (NotOne v) = g Not b v xs
         f xs b (PairSeq hs ns) =
-            Foldable.foldl' (g Hat b) (Foldable.foldl' (g Not b) xs ns) hs
+            foldSide (g Hat b) (foldSide (g Not b) xs ns) hs
 
-        g :: (HatVal v, HatBaseClass b) => Hat -> BasePart b -> [Alg v b] -> v -> [Alg v b]
-        g h b ys v
+        g :: (HatVal v, HatBaseClass b) => Hat -> BasePart b -> v -> [Alg v b] -> [Alg v b]
+        g h b v ys
             | isZeroValue v = ys
             | otherwise     = (v `Single` (merge h b)):ys
 
@@ -2173,6 +2185,9 @@ toASCList = L.sort . toListWith Map.foldlWithKey'
 
 
 -- | Transform each term with a function that returns one term.
+-- Terms that keep their base and side retain their relative order, so
+-- @map id x == x@ for valid terms. For each source base, terms that change
+-- base or side precede those that stay in place.
 -- The traversal orders base keys with the same hash by 'Ord', so equal
 -- inputs give equal results with the same equality-preserving function.
 -- Complexity: O(s + c), plus sorting within collisions, where s is the
@@ -2278,7 +2293,7 @@ map f (AsMap m _) = mkAlgFromMap $ foldrHashMapByHash (p f) dnilMap m Map.empty
                                 -- Structural equality: a wildcard in a ledger base is
                                 -- a value, so rewriting it to (or from) a concrete
                                 -- element changes the base.
-                                | b2 == (merge h b) -> (dlAcc, v2 Seq.<| vsAcc)
+                                | b2 == (merge h b) -> (dlAcc, vsAcc Seq.|> v2)
                                 | isHat (hat b2)     -> (dappendMap dlAcc (dsingleMap ( base b2
                                                                           ,HatOne v2))
                                                         ,vsAcc )

@@ -118,6 +118,7 @@ test-suite simulation-model
       IndexedLedgerSpec
       KitFixture
       Oracle
+      OrderSpec
       SampleModelSpec
       SubRecordCompileFailures
       SubRecordSpec

@@ -132,11 +132,11 @@ runToEnd seen boundary = do
     Nothing                      -> pure (seen, boundary)
     Just (nextSeen, nextBoundary) -> runToEnd nextSeen nextBoundary
 
--- | Retain the multiset of exact journal entries under each note.
+-- | Retain the exact journal entries under each note in addition order.
 journalEntries :: (Journal.Note n, Indexed.Partition b)
                => Indexed.Ledger n b
                -> HashMap.HashMap n [Algebra.Alg Double b]
-journalEntries = HashMap.map Algebra.toASCList . Journal.toMap . Indexed.journal
+journalEntries = HashMap.map Algebra.toList . Journal.toMap . Indexed.journal
 
 -- | Compare both journals from the final boundaries.
 compareJournals :: Eval.Sig m => Eval.Boundary m -> Eval.Boundary m -> IO ()

@@ -878,8 +878,9 @@ streamModelWithOf change input setting observation content sink = case mkModel @
       nextRows `seq` pure (nextRows, captured)
 
 -- | The entries appended this term, with the complete opening in the first chunk.
--- Remove old entries by multiset difference, not subtraction of balances: opening notes may
--- coincide with later event notes. The only retained books are the evaluator's boundaries.
+-- Opening entries can share a note with later events. Within each base and side,
+-- the old terms form a prefix. List difference removes the first matching occurrence
+-- of each old term, leaving this term's additions in order even when values repeat.
 termJournals :: forall m. Sig m => Bool -> Boundary m -> Snapshot m -> Journals m
 termJournals firstTerm world snapshot = Journals
   { accountJournal = current (accountLedger before) (snapJournal snapshot)

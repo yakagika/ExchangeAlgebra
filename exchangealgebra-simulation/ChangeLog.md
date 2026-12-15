@@ -20,3 +20,10 @@
 - See `examples/simulation` for a contract economy with two sets of inputs.
   One includes an outside supplier for imports and the other uses only
   domestic producers.
+
+### Changed
+
+- `Ledger.Indexed.journal` preserves addition order within each note, base,
+  and side. With `KeepAll`, concatenating the journals of successive
+  `RowsAndEntries` chunks from a nonempty run reproduces both final journals
+  in that order, including opening entries.
