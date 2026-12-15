@@ -123,7 +123,7 @@ listRef order (Many m) = H.foldlWithKey' step [] m
     step :: [Algebra] -> CountUnit -> RefPair -> [Algebra]
     step xs bp (RefPair hs ns) =
         [E.Single v (h :< bp) | (h, vs) <- [(Hat, hs), (Not, ns)]
-                              , v <- order (F.toList vs), not (isZeroValue v)] ++ xs
+                              , v <- order (F.toList vs)] ++ xs
 
 -- | Encode the previous tag, count, and two-sequence layout directly.
 wireRef :: Ref -> BL.ByteString
@@ -306,15 +306,14 @@ normalized _ = True
 check :: String -> Ref -> Algebra -> IO ()
 check label ref actual = do
     assertEqual (label ++ ": bytes") (wireRef ref) (B.encode actual)
-    assertEqual (label ++ ": toList") (show (listRef id ref)) (show (E.toList actual))
-    assertEqual (label ++ ": vals") (show (map fst (entries ref))) (show (E.vals actual))
-    let expectedBases = case ref of
-            Many _ -> reverse (map snd (entries ref))
-            _ -> map snd (entries ref)
-        expectedShow = case L.sort (listRef reverse ref) of
+    let stored = listRef id ref
+        nonzero = filter (not . isZeroValue)
+        expectedShow = case L.sort (listRef (reverse . nonzero) ref) of
             [] -> "0"
             xs -> L.intercalate " .+ " (map show xs)
-    assertEqual (label ++ ": bases") expectedBases (E.bases actual)
+    assertEqual (label ++ ": toList") (show (listRef nonzero ref)) (show (E.toList actual))
+    assertEqual (label ++ ": vals") (show (map E._val stored)) (show (E.vals actual))
+    assertEqual (label ++ ": bases") (map E._hatBase stored) (E.bases actual)
     assertEqual (label ++ ": show") expectedShow (show actual)
     assertEqual (label ++ ": canonical") True (normalized actual)
     assertEqual (label ++ ": foldEntries")

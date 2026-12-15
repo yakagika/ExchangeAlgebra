@@ -428,6 +428,12 @@ runValueLaws :: (HatVal v, Binary.Binary v, Eq a, Show a)
              -> Gen v
              -> IO ()
 runValueLaws label value genValue genExactValue = do
+    quickProp (prefix "vals and bases match toList") $
+        forAll expression $ \tree ->
+            let x = interpret tree
+                ts = EA.toList x
+            in conjoin [ map value (EA.vals x) === map (value . EA._val) ts
+                       , EA.bases x === map EA._hatBase ts ]
     quickProp (prefix "fromList . toList round trip") $
         forAll expression $ \tree ->
             let x = interpret tree in EA.fromList (EA.toList x) === x

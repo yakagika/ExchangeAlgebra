@@ -1927,34 +1927,17 @@ postNetStates keyOf algebra = (mkAlgFromMap retained, totals)
 -- * Basic functions
 ------------------------------------------------------------------
 
--- | Returns the value of each term, as a list.
--- The traversal visits keys with the same hash in 'Ord' order.
+-- | Return values in the same order as 'toList'. For valid inputs, each
+-- value corresponds to the term at the same position in 'toList'.
 -- Complexity: linear in the number of terms, plus sorting within collisions.
 vals :: (HatVal v, HatBaseClass b) => Alg v b -> [v]
-vals Zero = []
-vals (v:@_) = [v]
-vals (AsMap m _) =
-    reverse $
-        foldlHashMapByHash
-            (\values _ -> foldPair (flip (:)) (flip (:)) values)
-            []
-            m
+vals = collectTerms const (const True) Foldable.foldr foldlHashMapByHash
 
-
--- | Returns the hat base of each term, as a list.
--- The traversal visits keys with the same hash in 'Ord' order before
--- prepending terms to the result.
+-- | Return hat bases in the same order as 'toList'. For valid inputs, each
+-- hat base corresponds to the term at the same position in 'toList'.
 -- Complexity: linear in the number of terms, plus sorting within collisions.
 bases :: (HatVal v, HatBaseClass b) => Alg v b -> [b]
-bases Zero = []
-bases (_:@b) = [b]
-bases (AsMap m _) = foldlHashMapByHash f [] m
-    where
-        f ::  (HatVal v, HatBaseClass b) => [b] -> BasePart b -> Pair v ->  [b]
-        f xs b = foldPair (g Hat b) (g Not b) xs
-
-        g ::  (HatVal v, HatBaseClass b) => Hat -> BasePart b -> [b] -> v -> [b]
-        g h b ys _ = (merge h b):ys
+bases = collectTerms (flip const) (const True) Foldable.foldr foldlHashMapByHash
 
 {-# INLINE fromList #-}
 -- | convert List to Alg n b
@@ -2080,7 +2063,7 @@ sigmaFromMap kvs f =
 -- >>> toList Zero :: [Alg Double (HatBase CountUnit)]
 -- []
 toList :: (HatVal v, HatBaseClass b) => Alg v b -> [Alg v b]
-toList = collectTerms Foldable.foldr foldlHashMapByHash
+toList = collectTerms Single (not . isZeroValue) Foldable.foldr foldlHashMapByHash
 
 -- Keep the original tie order for the stable sort in toASCList. Equal
 -- decimal amounts can have different scales, which Show exposes.
@@ -2090,30 +2073,34 @@ toListWith :: (HatVal v, HatBaseClass b)
                 -> [Alg v b] -> Map.HashMap (BasePart b) (Pair v) -> [Alg v b])
            -> Alg v b
            -> [Alg v b]
-toListWith = collectTerms (\cons -> Foldable.foldl' (flip cons))
+toListWith = collectTerms Single (not . isZeroValue) (\cons -> Foldable.foldl' (flip cons))
 
 -- | Prepend each base as a group, folding its two sides independently.
+-- The raw projections retain explicit zeros for validation. List conversion
+-- skips them in maps. A singleton always contributes its one term.
 {-# INLINE collectTerms #-}
-collectTerms :: forall v b. (HatVal v, HatBaseClass b)
-             => ((v -> [Alg v b] -> [Alg v b]) -> [Alg v b] -> Seq v -> [Alg v b])
-             -> (([Alg v b] -> BasePart b -> Pair v -> [Alg v b])
-                  -> [Alg v b] -> Map.HashMap (BasePart b) (Pair v) -> [Alg v b])
+collectTerms :: forall v b a. (HatVal v, HatBaseClass b)
+             => (v -> b -> a)
+             -> (v -> Bool)
+             -> ((v -> [a] -> [a]) -> [a] -> Seq v -> [a])
+             -> (([a] -> BasePart b -> Pair v -> [a])
+                  -> [a] -> Map.HashMap (BasePart b) (Pair v) -> [a])
              -> Alg v b
-             -> [Alg v b]
-collectTerms _ _ Zero = []
-collectTerms _ _ (v :@ b) = [v `Single` b]
-collectTerms foldSide foldMapPairs (AsMap m _) = foldMapPairs f [] m
+             -> [a]
+collectTerms _ _ _ _ Zero = []
+collectTerms project _ _ _ (v :@ b) = [project v b]
+collectTerms project keep foldSide foldMapPairs (AsMap m _) = foldMapPairs f [] m
     where
-        f :: (HatVal v, HatBaseClass b) =>  [Alg v b] -> BasePart b -> Pair v -> [Alg v b]
+        f :: [a] -> BasePart b -> Pair v -> [a]
         f xs b (HatOne v) = g Hat b v xs
         f xs b (NotOne v) = g Not b v xs
         f xs b (PairSeq hs ns) =
             foldSide (g Hat b) (foldSide (g Not b) xs ns) hs
 
-        g :: (HatVal v, HatBaseClass b) => Hat -> BasePart b -> v -> [Alg v b] -> [Alg v b]
+        g :: Hat -> BasePart b -> v -> [a] -> [a]
         g h b v ys
-            | isZeroValue v = ys
-            | otherwise     = (v `Single` (merge h b)):ys
+            | keep v    = project v (merge h b) : ys
+            | otherwise = ys
 
 {-# INLINE foldEntries #-}
 -- | Strict left fold over scalar entries without building an intermediate list.

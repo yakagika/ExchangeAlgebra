@@ -355,6 +355,11 @@ testAdditionOrderProperties = do
                     (\acc v b -> M.insertWith (++) b [v] acc) M.empty expected
             in conjoin ((actualValues === expectedValues) : L.map (=== expected) paths)
 
+    quickProp "vals and bases match toList for zero, single, and multiple terms" $
+        forAll algShapes $ \xs -> conjoin
+            [ (EA.vals x, EA.bases x) === (L.map EA._val ts, L.map EA._hatBase ts)
+            | x <- xs, let ts = EA.toList x ]
+
     quickProp "toList round trip and addition order with a repeated hat base" $
         forAll genPostings $ \postings ->
             let (left, right) = splitAt (length postings `div` 2) postings

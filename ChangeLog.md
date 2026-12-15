@@ -46,6 +46,13 @@
   For valid terms, `map id x == x`. Remove any `reverse` you used to restore
   their order. Terms that change base or side keep their previous placement.
 
+- **Breaking (0.8).** `Algebra.vals` and `Algebra.bases` now follow
+  `Algebra.toList` order. Previously, `zip (vals x) (bases x)` could pair
+  a value with the wrong hat base. Use `toList x` to read whole terms or
+  zip the two lists directly without reordering either one. The structural
+  errors that `validateConsolidationWorksheet` reports for one source or
+  adjustment now follow this order too. The set of errors is unchanged.
+
 - **Breaking:** `ExchangeAlgebra.Simulation.Optimize` and its `.Annealing` and
   `.GA` modules moved to `exchangealgebra-simulation`. Add that package to the
   dependencies of each component that uses them. Keep existing imports under
