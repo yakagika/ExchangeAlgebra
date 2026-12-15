@@ -3,8 +3,6 @@ module MixedPath where
 import qualified OldPath as Old
 import qualified ExchangeAlgebra.Simulate as OldSimulate
 import qualified ExchangeAlgebra.Simulation.Analysis as Analysis
-import qualified ExchangeAlgebra.Optimize as OldOptimize
-import qualified ExchangeAlgebra.Simulation.Optimize as Optimize
 import qualified ExchangeAlgebra.Render.Simulation as OldSimulationOutput
 import qualified ExchangeAlgebra.Simulation.Output as SimulationOutput
 import ExchangeAlgebra.Algebra.Base (HatBase)
@@ -82,9 +80,6 @@ mixedOutput = OutputStatements.accountLedgerRowsJournal [Cash] Old.journalClient
 mixedAnalysis matrix = do
     inverse <- OldSimulate.leontiefInverse matrix
     Analysis.rippleEffect 1 inverse
-
-mixedOptimize :: OldOptimize.Direction -> Optimize.Direction
-mixedOptimize = id
 
 mixedSimulationOutput :: OldSimulationOutput.Header -> SimulationOutput.Header
 mixedSimulationOutput = id

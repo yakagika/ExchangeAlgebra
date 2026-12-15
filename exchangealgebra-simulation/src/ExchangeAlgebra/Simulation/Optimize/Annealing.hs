@@ -106,7 +106,7 @@ instance Solver (Annealing a) where
 
     optimize _ cfg obj x0
         | acSteps cfg < 0
-        = error ("ExchangeAlgebra.Optimize.Annealing: acSteps must be >= 0, got "
+        = error ("ExchangeAlgebra.Simulation.Optimize.Annealing: acSteps must be >= 0, got "
                  ++ show (acSteps cfg))
         | otherwise
         = do e0 <- energyOf dir "initial candidate" (obj x0)
@@ -135,20 +135,20 @@ energyOf :: Monad m => Direction -> String -> m Double -> m Double
 energyOf dir what mScore = do
     s <- mScore
     if isNaN s || isInfinite s
-        then error ("ExchangeAlgebra.Optimize.Annealing: objective returned "
+        then error ("ExchangeAlgebra.Simulation.Optimize.Annealing: objective returned "
                     ++ "a non-finite score (" ++ show s ++ ") at " ++ what)
         else return (orient dir s)
 
 checkTemperature :: Int -> Double -> Double
 checkTemperature step t
     | isNaN t || isInfinite t || t < 0
-    = error ("ExchangeAlgebra.Optimize.Annealing: acSchedule returned an "
+    = error ("ExchangeAlgebra.Simulation.Optimize.Annealing: acSchedule returned an "
              ++ "invalid temperature (" ++ show t ++ ") at step " ++ show step)
     | otherwise = t
 
 checkProbability :: Int -> Double -> Double
 checkProbability step p
     | isNaN p || isInfinite p || p < 0 || p > 1
-    = error ("ExchangeAlgebra.Optimize.Annealing: acAccept returned an "
+    = error ("ExchangeAlgebra.Simulation.Optimize.Annealing: acAccept returned an "
              ++ "invalid probability (" ++ show p ++ ") at step " ++ show step)
     | otherwise = p

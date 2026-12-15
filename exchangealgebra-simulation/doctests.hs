@@ -10,4 +10,5 @@ main = doctest
     , "src/ExchangeAlgebra/Simulation/Network/Flows.hs"
     , "src/ExchangeAlgebra/Simulation/Network/Csv.hs"
     , "src/ExchangeAlgebra/Simulation/Network/Journal.hs"
+    , "src/ExchangeAlgebra/Simulation/Optimize.hs"
     ]

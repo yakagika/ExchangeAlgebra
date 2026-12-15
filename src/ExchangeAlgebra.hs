@@ -75,7 +75,10 @@
       and "ExchangeAlgebra.Simulate.Policy" — simulation protocols and ledger policies.
     * For trade networks, add @exchangealgebra-simulation@ and import
       @ExchangeAlgebra.Simulation.Network@.
-    * "ExchangeAlgebra.Simulation.Optimize" — optimization solvers.
+    * For optimization, add @exchangealgebra-simulation@ and import
+      @ExchangeAlgebra.Simulation.Optimize@ for the solver interface,
+      @ExchangeAlgebra.Simulation.Optimize.Annealing@ for simulated annealing,
+      or @ExchangeAlgebra.Simulation.Optimize.GA@ for the genetic algorithm.
 
     == Full examples
 

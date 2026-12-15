@@ -33,3 +33,6 @@ ExchangeAlgebra.Simulation.Template.Vocabulary.Axes	30
 ExchangeAlgebra.Simulation.Template.Vocabulary.Keys	25
 ExchangeAlgebra.Simulation.Template.Vocabulary.Product	16
 ExchangeAlgebra.Simulation.Types	132
+ExchangeAlgebra.Simulation.Optimize	8
+ExchangeAlgebra.Simulation.Optimize.Annealing	10
+ExchangeAlgebra.Simulation.Optimize.GA	14

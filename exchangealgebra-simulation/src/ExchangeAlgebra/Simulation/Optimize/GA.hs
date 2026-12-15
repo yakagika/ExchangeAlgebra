@@ -125,7 +125,7 @@ instance Solver GA where
         evalOne c = do
             s <- obj c
             if isNaN s || isInfinite s
-                then error ("ExchangeAlgebra.Optimize.GA: objective returned "
+                then error ("ExchangeAlgebra.Simulation.Optimize.GA: objective returned "
                             ++ "a non-finite score (" ++ show s ++ ")")
                 else return (c, orient dir s)
 
@@ -189,7 +189,7 @@ makeChildren cfg pool = goN
       where
         go 0 g acc = case acc of
             Just (c, _) -> (c, g)
-            Nothing     -> error "ExchangeAlgebra.Optimize.GA: empty tournament"
+            Nothing     -> error "ExchangeAlgebra.Simulation.Optimize.GA: empty tournament"
         go k g acc =
             let (i, g') = uniformR (0, V.length pool - 1) g
                 cand    = pool V.! i
@@ -284,7 +284,7 @@ validateConfig cfg x0
            ++ show (lo, hi) ++ " (need finite lo <= hi)")
     | otherwise = return ()
   where
-    bad msg = error ("ExchangeAlgebra.Optimize.GA: " ++ msg)
+    bad msg = error ("ExchangeAlgebra.Simulation.Optimize.GA: " ++ msg)
     badRate r  = isNaN r || isInfinite r || r < 0 || r > 1
     badScale s = isNaN s || isInfinite s || s < 0
     badBound bs = U.ifoldr

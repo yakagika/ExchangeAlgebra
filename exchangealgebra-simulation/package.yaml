@@ -55,6 +55,9 @@ library:
   - ExchangeAlgebra.Simulation.Network.Csv
   - ExchangeAlgebra.Simulation.Network.Flows
   - ExchangeAlgebra.Simulation.Network.Journal
+  - ExchangeAlgebra.Simulation.Optimize
+  - ExchangeAlgebra.Simulation.Optimize.Annealing
+  - ExchangeAlgebra.Simulation.Optimize.GA
   - ExchangeAlgebra.Simulation.Posting
   - ExchangeAlgebra.Simulation.Random
   - ExchangeAlgebra.Simulation.Random.Internal

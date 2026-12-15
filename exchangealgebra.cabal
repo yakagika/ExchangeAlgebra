@@ -51,9 +51,6 @@ extra-source-files:
     test/fixtures/export-surface-p2/ExchangeAlgebra.Journal.Transfer.Rule.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Journal.Transfer.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Journal.txt
-    test/fixtures/export-surface-p2/ExchangeAlgebra.Optimize.Annealing.txt
-    test/fixtures/export-surface-p2/ExchangeAlgebra.Optimize.GA.txt
-    test/fixtures/export-surface-p2/ExchangeAlgebra.Optimize.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Render.Simulation.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Simulate.Analysis.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Simulate.Engine.txt
@@ -79,6 +76,9 @@ extra-source-files:
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Network.Flows.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Network.Journal.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Network.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Optimize.Annealing.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Optimize.GA.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Optimize.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Posting.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Random.Internal.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Random.txt
@@ -228,16 +228,10 @@ library
       ExchangeAlgebra.Journal.Stream
       ExchangeAlgebra.Journal.Transfer
       ExchangeAlgebra.Journal.Transfer.Rule
-      ExchangeAlgebra.Optimize
-      ExchangeAlgebra.Optimize.Annealing
-      ExchangeAlgebra.Optimize.GA
       ExchangeAlgebra.Render.Simulation
       ExchangeAlgebra.Simulate
       ExchangeAlgebra.Simulate.Analysis
       ExchangeAlgebra.Simulation.Analysis
-      ExchangeAlgebra.Simulation.Optimize
-      ExchangeAlgebra.Simulation.Optimize.Annealing
-      ExchangeAlgebra.Simulation.Optimize.GA
       ExchangeAlgebra.Simulation.Output
       ExchangeAlgebra.Simulate.Engine
       ExchangeAlgebra.Simulate.Lite
@@ -468,7 +462,6 @@ test-suite ExchangeAlgebra-test
       IO.InputOutputSpec
       IO.AccountNamesSpec
       Simulate.SimulateSpec
-      Simulation.OptimizeSpec
       Algebra.ExactSumSpec
       Admission.Spec
       Algebra.ProjWildcardSpec

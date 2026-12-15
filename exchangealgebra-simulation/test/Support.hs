@@ -1,4 +1,4 @@
-module Support (assertEqual, withTestTemporaryFile) where
+module Support (assertEqual, assertNear, withTestTemporaryFile) where
 
 import Control.Exception (bracket, try, SomeException)
 import System.Directory (getTemporaryDirectory, removeFile)
@@ -8,6 +8,15 @@ import System.IO (openBinaryTempFile, hClose)
 assertEqual :: (Eq a, Show a) => String -> a -> a -> IO ()
 assertEqual label expected actual
     | expected == actual = putStrLn ("[PASS] " ++ label)
+    | otherwise = do
+        putStrLn ("[FAIL] " ++ label)
+        putStrLn ("  expected: " ++ show expected)
+        putStrLn ("  actual  : " ++ show actual)
+        exitFailure
+
+assertNear :: String -> Double -> Double -> IO ()
+assertNear label expected actual
+    | abs (expected - actual) <= 1e-9 = putStrLn ("[PASS] " ++ label)
     | otherwise = do
         putStrLn ("[FAIL] " ++ label)
         putStrLn ("  expected: " ++ show expected)

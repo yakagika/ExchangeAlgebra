@@ -9,9 +9,6 @@ ExchangeAlgebra.Journal.Internal	16
 ExchangeAlgebra.Journal.Transfer.Rule	12
 ExchangeAlgebra.Journal.Transfer	12
 ExchangeAlgebra.Journal	115
-ExchangeAlgebra.Optimize.Annealing	10
-ExchangeAlgebra.Optimize.GA	14
-ExchangeAlgebra.Optimize	8
 ExchangeAlgebra.Render.Simulation	5
 ExchangeAlgebra.Simulate.Analysis	2
 ExchangeAlgebra.Simulate.Engine	49

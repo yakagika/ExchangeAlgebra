@@ -46,6 +46,16 @@
   For valid terms, `map id x == x`. Remove any `reverse` you used to restore
   their order. Terms that change base or side keep their previous placement.
 
+- **Breaking:** `ExchangeAlgebra.Simulation.Optimize` and its `.Annealing` and
+  `.GA` modules moved to `exchangealgebra-simulation`. Add that package to the
+  dependencies of each component that uses them. Keep existing imports under
+  `ExchangeAlgebra.Simulation.Optimize`. The three compatibility modules
+  `ExchangeAlgebra.Optimize`, `ExchangeAlgebra.Optimize.Annealing`, and
+  `ExchangeAlgebra.Optimize.GA` were removed. In those imports, replace
+  `ExchangeAlgebra.Optimize` with `ExchangeAlgebra.Simulation.Optimize`.
+  Runtime error messages from the annealing and genetic algorithm solvers now
+  begin with their full module names under `ExchangeAlgebra.Simulation`.
+
 - **Breaking:** The four public `ExchangeAlgebra.Simulation.Network` modules
   moved to `exchangealgebra-simulation`. Add that package to the components
   that use them. Existing imports under `Simulation.Network` stay the same.

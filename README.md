@@ -190,7 +190,8 @@ These modules convert external postings safely and expose deterministic account-
 
 ### Optimization
 
-These modules define a common solver interface and two concrete stochastic strategies.
+On the development branch, add `exchangealgebra-simulation` to your dependencies
+to use the following modules. In version 0.7, `exchangealgebra` provides all three.
 
 - `ExchangeAlgebra.Simulation.Optimize` — defines the strategy-agnostic, monadic `Solver` interface.
 - `ExchangeAlgebra.Simulation.Optimize.Annealing` — implements simulated annealing over arbitrary candidate types.
@@ -359,8 +360,9 @@ describes the simulation entry points, their planned move in 0.8, and how to run
 Simulation code lives under two module prefixes with different futures.
 
 - `ExchangeAlgebra.Simulation.*` holds components that a model uses besides
-  the runner: trade networks, matrix analysis, optimization, and CSV output of
-  results. These modules are kept after 0.6.
+  the runner. On the development branch, `exchangealgebra-simulation` provides
+  trade networks and optimization. Matrix analysis and CSV output of results
+  remain in `exchangealgebra`.
 - `ExchangeAlgebra.Simulate.*` holds the simulation runners and their support:
   the classic state-space engine, the Lite front-end, ledger policies, spill
   files, random helpers, and Chart plotting.
@@ -377,7 +379,8 @@ Components (`Simulation.*`):
   list of terms (`[t]`) to `writeFuncResults` or `writeFuncResultsWithContext`.
   Both functions write one row per entry in list order. An empty list
   produces only the header.
-- `ExchangeAlgebra.Simulation.Optimize` — see **Optimization** below.
+- `ExchangeAlgebra.Simulation.Optimize` and its `.Annealing` and `.GA` modules
+  provide [optimization solvers](#optimization) in `exchangealgebra-simulation`.
 
 Runners (`Simulate.*`):
 

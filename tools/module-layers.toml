@@ -46,7 +46,6 @@ IO = "IO"
 "IO.Output.Csv" = "IO"
 "IO.Output.Statements" = "IO"
 Simulate = "Simulation"
-Optimize = "Simulation"
 "Render.Simulation" = "IO"
 Simulation = "Simulation"
 "Simulation.Array" = "Simulation"
@@ -74,6 +73,9 @@ exposed = [
   "Simulation.Network.Csv",
   "Simulation.Network.Flows",
   "Simulation.Network.Journal",
+  "Simulation.Optimize",
+  "Simulation.Optimize.Annealing",
+  "Simulation.Optimize.GA",
   "Simulation.Posting",
   "Simulation.Random",
   "Simulation.Random.Internal",

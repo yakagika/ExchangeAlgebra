@@ -37,9 +37,6 @@ import qualified ExchangeAlgebra.IO.Output as Output
 import qualified ExchangeAlgebra.IO.Output.Statements as OutputStatements
 
 import qualified ExchangeAlgebra.Simulation.Analysis as Analysis
-import qualified ExchangeAlgebra.Simulation.Optimize as Optimize
-import qualified ExchangeAlgebra.Simulation.Optimize.Annealing as Annealing
-import qualified ExchangeAlgebra.Simulation.Optimize.GA as GA
 import qualified ExchangeAlgebra.Simulation.Output as SimulationOutput
 
 import qualified ExchangeAlgebra.Accounting.Transaction as Transaction
@@ -121,15 +118,6 @@ assistClient = length Assist.allAccountInfos
 outputClient = OutputStatements.accountLedgerRowsJournal [Cash] journalClient
 
 analysisClient = Analysis.leontiefInverse
-
-optimizeClient :: Optimize.Direction
-optimizeClient = Optimize.Minimize
-
-annealingClient :: Annealing.Annealing Double
-annealingClient = Annealing.Annealing
-
-gaClient :: GA.GA
-gaClient = GA.GA
 
 simulationOutputClient
     :: SimulationOutput.Header -> SimulationOutput.Header

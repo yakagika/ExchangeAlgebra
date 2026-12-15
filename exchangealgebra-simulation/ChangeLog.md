@@ -4,6 +4,10 @@
 
 ### Added
 
+- Import `ExchangeAlgebra.Simulation.Optimize` for the `Solver` interface,
+  `ExchangeAlgebra.Simulation.Optimize.Annealing` for simulated annealing,
+  and `ExchangeAlgebra.Simulation.Optimize.GA` for the genetic algorithm.
+  All three modules retain their names and APIs from `exchangealgebra` 0.7.
 - Import `ExchangeAlgebra.Simulation.Network` for trade networks and input
   coefficients. Its `.Flows`, `.Csv` and `.Journal` modules provide industrial
   flows, CSV input and journal summation. These modules retain their names

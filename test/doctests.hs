@@ -49,9 +49,6 @@ main = doctest  [ "-isrc"
                 , "src/ExchangeAlgebra/IO/Input/Checked.hs"
                 , "src/ExchangeAlgebra/IO/Input/Assist.hs"
                 , "src/ExchangeAlgebra/Accounting/Statements/Group.hs"
-                  -- optimization layer: not re-exported from the umbrella,
-                  -- so listed explicitly to check its examples too.
-                , "src/ExchangeAlgebra/Simulation/Optimize.hs"
                   -- 0.5.1.0 umbrellas (re-export only): not reachable from the
                   -- top-level umbrella, so listed explicitly.
                 , "src/ExchangeAlgebra/Accounting.hs"

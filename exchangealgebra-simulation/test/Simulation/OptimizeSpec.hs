@@ -15,7 +15,7 @@ import Control.Exception (try, SomeException)
 import Support (assertEqual, assertNear)
 
 -- ================================================================
--- ExchangeAlgebra.Optimize: pluggable solvers (Annealing / GA)
+-- ExchangeAlgebra.Simulation.Optimize: pluggable solvers (Annealing / GA)
 -- ================================================================
 
 -- | Shared annealing configuration: minimize over 'Double' with a
