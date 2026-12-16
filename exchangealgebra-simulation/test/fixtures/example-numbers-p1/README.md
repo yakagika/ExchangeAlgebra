@@ -10,14 +10,16 @@ example's seed 42, in-house ratio 0.4, ten entities, and nine producing
 industries. It keeps the original matrix size. The copied calculation covers
 the generated input coefficients, `leontiefInverse`, and `rippleEffect` for
 industry 9. It does not run the classic simulation engine. Each of the 243
-numeric rows contains the matrix coordinate, the Double's hexadecimal bits,
-and its `show` output.
+numeric rows contains the matrix coordinate, the hexadecimal bits of the
+`Double`, and its `show` output.
 
 The current `fixed-price-io` example compares two production plans for six
-firms. The `contract-economy-spill` example restores both journals and checks
-them against a run with full retention. Neither produces this matrix fixture.
+firms. The `contract-economy-spill` example restores the accounting and contract
+journals and checks them against a `KeepAll` run. Neither produces this matrix
+fixture.
 
-Regenerate after an intentional baseline change from the repository root:
+After an intentional baseline change, regenerate `ripple-analysis.tsv` from the
+repository root:
 
 ```bash
 EA_REGEN_GOLDEN=1 stack test exchangealgebra-simulation:test:simulation-network

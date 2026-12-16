@@ -25,20 +25,21 @@
 
 - **Breaking (0.8).** Add `exchangealgebra-simulation` to use
   `ExchangeAlgebra.Simulation.Analysis` and `ExchangeAlgebra.Simulation.Output`.
-  Both keep their module names. The private `Simulation.Array` helper moves
-  with them. See [Migrating to 0.8](README.md#migrating-to-08).
+  Both keep their module names. See [Migrating to 0.8](README.md#migrating-to-08).
 
 - The six-firm `fixed-price-io` example now uses `exchangealgebra-simulation`,
   `Double`, and a new random sequence. The CSV columns stay the same. Install
   `uv` for Python plots. For spill and restoration, run `contract-economy-spill`
-  in place of the 200-firm `fixed-price-io-spill`. The new example compares
-  both restored journals with a `KeepAll` run of the open contract economy.
+  in place of the 200-firm `fixed-price-io-spill`. The new example restores
+  the accounting and contract journals and compares both with a `KeepAll` run
+  of the open contract economy.
 
 - **Breaking:** `writeFuncResults` and `writeFuncResultsWithContext` now take
   a formatter for the `Time` column and a list of terms in row order.
   The term type no longer needs a `StateTime` instance. To preserve the
   previous CSV output, import `Data.Text` qualified as `T` and replace
-  `(tStart, tEnd)` with `(T.pack . show) [tStart .. tEnd]`.
+  the argument `(tStart, tEnd)` with the two arguments `(T.pack . show)` and
+  `[tStart .. tEnd]`.
 
 - **Breaking (0.8).** `Algebra.toList` now returns terms in addition order
   within each base and side. Earlier versions reversed each such sequence.
@@ -119,10 +120,13 @@
 
 - **Breaking (0.8).** Removed `ExchangeAlgebra.Simulate` and its `Engine`,
   `Lite`, `Policy`, `Random`, `Spill`, `Analysis`, and `Visualize` modules.
-  Use `ExchangeAlgebra.Simulation.Model` and `Eval` to run models, `Ledger`
-  for retention, `Random` for named draws, `Spill` for new journal files,
-  and `Analysis` for matrix calculations. The old engines no longer expose
-  `modifyArray`. Replace `ExchangeAlgebra.Render.Simulation` with
+  Run models with `ExchangeAlgebra.Simulation.Model` and
+  `ExchangeAlgebra.Simulation.Eval`. Use `ExchangeAlgebra.Simulation.Ledger`
+  for retention, `ExchangeAlgebra.Simulation.Random` for named draws,
+  `ExchangeAlgebra.Simulation.Spill` for journal history files, and
+  `ExchangeAlgebra.Simulation.Analysis` for matrix calculations. Neither
+  `exchangealgebra` nor `exchangealgebra-simulation` exports `modifyArray`.
+  Import it from `Data.Array.MArray` in the `array` package. Replace `ExchangeAlgebra.Render.Simulation` with
   `ExchangeAlgebra.Simulation.Output`.
 - Removed the `visualize` flag and the direct dependencies on `Chart`,
   `Chart-cairo`, `array`, `random`, `parallel`, `async`, and `unicode-show`.

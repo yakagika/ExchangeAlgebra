@@ -45,7 +45,7 @@ Requirements:
 - Cabal 3.0 or later
 
 For the development version of the simulation package, include both packages
-at the same revision in the Git dependency above. Add the following lines
+at the same revision in the Git entry of `extra-deps`. Add the following lines
 under `commit` at the same indentation as `commit`:
 
 ```yaml
@@ -95,9 +95,11 @@ cd my-examples
 # then edit freely as a starting point
 ```
 
-Check the [example catalog](examples/README.md#versions-that-build-each-example)
-for the versions and dependencies of each example. Run the development
-simulation examples from the repository root with both local packages.
+Check [Versions that build each example](examples/README.md#versions-that-build-each-example)
+for the versions and dependencies of each example. In a full clone, build the
+simulation examples from the repository root. In a copy made with `degit`,
+run `stack build` in the copy, such as `my-examples`. It uses the commit pinned
+in the copied `stack.yaml`.
 
 ## Module Overview
 
@@ -240,7 +242,7 @@ In the classic model, `stock(t=1, c=6) = 30.0` with both value types.
 At `stock(t=100, c=6)`, the results were `767.960563480499` with `MoneyDouble`
 and `767.9605634804993` with `MoneyDecimal`.
 
-The earlier 200-company benchmark compared `fixed-price-io-spill` with its
+The earlier 200-firm benchmark compared `fixed-price-io-spill` with its
 `MoneyDecimal` counterpart `sim2` (removed in 0.6.0.0). In those runs,
 `MoneyDecimal` ran **~5–7× slower** in wall-clock and used **~15% more memory**
 than `MoneyDouble` (consistent at `EA_LASTC`/`EA_LASTTERM` of 40/30 and 80/50 —
@@ -336,7 +338,7 @@ stack build
 stack exec -- ebex1      # Introductory bookkeeping example
 # Create the output directories listed in examples/README.md before running fixed-price-io.
 stack exec -- fixed-price-io          # six firms, 100 terms, CSV files and optional Python plots
-stack exec -- contract-economy-spill  # restore both journals and compare them with KeepAll
+stack exec -- contract-economy-spill  # restore the journals and compare them with a KeepAll run
 ```
 
 The repository also keeps short executable samples under `test/api-samples/`; CI compiles and
@@ -351,7 +353,8 @@ features in a few dozen lines:
 ## Simulation
 
 Use `exchangealgebra-simulation` from the same revision as the core library.
-Import the modules you need directly. The root module exports no names.
+Import the modules you need directly. The `ExchangeAlgebra.Simulation`
+module itself exports no names.
 
 | Task | Module under `ExchangeAlgebra.Simulation` | Entry points |
 |---|---|---|
@@ -364,14 +367,15 @@ Import the modules you need directly. The root module exports no names.
 
 For matrix analysis, use a square array with lower bounds `(1, 1)`.
 Pass an industry index within the array bounds to `rippleEffect`.
-For the two function writers, pass a formatter for the `Time` column
-and a list of terms in the order you want the rows to appear.
+For `writeFuncResults` and `writeFuncResultsWithContext`, pass a formatter
+for the `Time` column and a list of terms in the order you want the rows to appear.
 
 ### Save and restore journal history
 
 Open a new binary file for each run. Call `streamModelWith` with
-`RowsAndEntries` and pass `spillChunk handle` as the sink. Each completed
-term contributes one record containing entries from both journals.
+`RowsAndEntries` and pass `spillChunk h` as the sink, where `h` is the
+handle of that file. Each completed term contributes one record containing
+entries from the accounting and contract journals.
 The first record includes the opening entries. The file excludes the
 carryover entries that the evaluator generates.
 
@@ -391,12 +395,12 @@ stack exec -- contract-economy-spill
 
 The example writes `examples/simulation/result/open.bin` with a two-term
 window, compares both restored journals with a `KeepAll` run, and prints
-cumulative imports by producer. It exits with an error if the journals differ.
+cumulative imports by producer. It exits with an error if either journal differs.
 
 ### Plot the results
 
-The six-firm example writes stock and profit CSV files before it calls
-Python through `uv`. From the repository root, follow the
+`fixed-price-io` writes stock and profit CSV files for six firms before it
+calls Python through `uv`. From the repository root, follow the
 [output directory instructions](examples/README.md#output-directories-must-exist-before-running),
 then run `stack exec -- fixed-price-io`. If plotting fails, the CSV files
 remain available. To [regenerate the plots](examples/README.md#python-visualization)
@@ -412,18 +416,28 @@ uv run --script examples/basic/visualize_fixedPriceIO.py
 
 - Version 0.8 removes `ExchangeAlgebra.Simulate` and its submodules.
   Port classic and Lite models to `ExchangeAlgebra.Simulation.Model` and
-  `ExchangeAlgebra.Simulation.Eval`. Use `Simulation.Random` for named draws,
-  `Simulation.Ledger` for retention, and `Simulation.Spill` for new history
-  files. Read older files with the version that wrote them.
+  `ExchangeAlgebra.Simulation.Eval`. Use `ExchangeAlgebra.Simulation.Random`
+  for named draws, `ExchangeAlgebra.Simulation.Ledger` for retention, and
+  `ExchangeAlgebra.Simulation.Spill` for journal history files. Read files
+  written by `ExchangeAlgebra.Simulate.Spill` with the version that wrote them.
 - Add `exchangealgebra-simulation` for analysis, CSV output, networks, and
   optimization. Keep existing imports under `ExchangeAlgebra.Simulation`.
   Replace the removed `ExchangeAlgebra.Render.Simulation` with
   `ExchangeAlgebra.Simulation.Output` and use `ExchangeAlgebra.Simulation.Analysis`
-  for the two matrix functions. For both function writers, replace a term
-  range `(first, lastTerm)` with `(T.pack . show) [first .. lastTerm]`
-  after importing `Data.Text` qualified as `T`.
+  for `leontiefInverse` and `rippleEffect`. In calls to `writeFuncResults`
+  and `writeFuncResultsWithContext`, import `Data.Text` qualified as `T` and
+  replace the argument `(first, lastTerm)` with the two arguments
+  `(T.pack . show)` and `[first .. lastTerm]`.
+- Rename imports of the five deprecated compatibility modules.
+  `ExchangeAlgebra.Simulate.Analysis` and `ExchangeAlgebra.Simulate.Network`
+  become `ExchangeAlgebra.Simulation.Analysis` and
+  `ExchangeAlgebra.Simulation.Network`. In imports of `ExchangeAlgebra.Optimize`,
+  `ExchangeAlgebra.Optimize.Annealing`, and `ExchangeAlgebra.Optimize.GA`,
+  replace the prefix `ExchangeAlgebra.Optimize` with
+  `ExchangeAlgebra.Simulation.Optimize`.
 - Remove the `visualize` flag from your build settings. Version 0.8 removes
-  the Chart plotting functions. Use [Python](#plot-the-results) with CSV output.
+  the Chart plotting functions. Write CSV files and
+  [plot the results with Python](#plot-the-results).
 
 ### Migrating to 0.7.0.0
 
@@ -489,7 +503,9 @@ and value instances as described here. See the
 - **Module moves.** Version 0.7.0.0 removes the deprecated accounting and
   algebra compatibility modules. See [Removed in the changelog](ChangeLog.md#removed-1)
   for replacement imports. Version 0.8 removes the five deprecated simulation
-  compatibility modules. See [Migrating to 0.8](#migrating-to-08).
+  compatibility modules: `ExchangeAlgebra.Simulate.Analysis`,
+  `ExchangeAlgebra.Simulate.Network`, `ExchangeAlgebra.Optimize`,
+  `ExchangeAlgebra.Optimize.Annealing`, and `ExchangeAlgebra.Optimize.GA`. See [Migrating to 0.8](#migrating-to-08).
 - **Exact variants are merged.** The `*Exact` functions and
   `ExchangeAlgebra.Algebra.Exact` and `ExchangeAlgebra.Journal.Exact` modules
   are removed. Ordinary functions provide the same readouts; for example,

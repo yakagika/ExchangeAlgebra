@@ -306,15 +306,18 @@ use `Sim --iters 1` as the benchmark arguments.
   observation row. Before timing, each case builds and forces its input, runs
   the model once, and checks for one observation row per producer per term.
 
-Criterion builds and forces both ledger fixtures before timing their operations.
+Criterion builds and forces the `Sim/ledger` and `Sim/carry` fixtures before timing their operations.
 
 ### Compare final journals across builds
 
 From the repository root, set `EA_SIM_DUMP` to an absolute directory path and
 run `bench-core` on each build. Each dump contains four `.bin` files for the
-closed and open inputs with both retention policies. Each run uses eight producers,
+closed and open inputs with `KeepAll` and `CarryoverAfter 1`. Each run uses eight producers,
 12 terms, and seed 1729. Each file contains the final accounting and contract
-journals for one condition.
+journals for one condition. The commands below create one `dump_root`. Run the
+first `bench-core` command from the baseline checkout root and the second from
+the candidate checkout root, with the same `dump_root`. Run the comparison from
+either root.
 
 ```bash
 dump_root=$(mktemp -d)
@@ -324,10 +327,8 @@ EA_SIM_COMPARE="$dump_root/baseline:$dump_root/candidate" \
   stack bench exchangealgebra-examples:bench-core
 ```
 
-Run the two dump commands from the baseline and candidate checkout roots, respectively.
-Keep the same `dump_root` when you switch checkouts.
 For each file pair, `EA_SIM_COMPARE` prints `bytes-equal` for identical files or
-decodes both files and compares both journals through `Journal.toMap`. It prints
+decodes both files and compares each journal through `Journal.toMap`. It prints
 `map-equal` when both maps match and `differ` when decoding fails or a map differs.
 It prints `missing` with the affected directory for an absent expected dump and
 `unexpected` for an extra `.bin` file. Any `differ`, `missing`, or `unexpected`

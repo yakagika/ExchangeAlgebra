@@ -28,12 +28,13 @@ It then produces 10 units in `default-prod` or 12 in `plus-prod`, even if it
 lacks materials. The firm buys those missing inputs at the start of the next
 term. It takes its own inputs from its product stock.
 
-Both runs use seed 2025 and the same table of input coefficients.
+Both production plans use seed 2025 and the same table of input coefficients.
 In `examples/basic/result/csv/fixedPriceIO/io.csv`, each row identifies an
 input good and each column identifies a producer. The coefficients in a
 column sum to 0.4, including the firm's own input.
 
-Each scenario directory beside `io.csv` contains two files for terms 1 through 100.
+The `default-prod` and `plus-prod` directories next to `io.csv` each contain
+two files for terms 1 through 100.
 The `Time` column precedes the six firms in numerical order.
 
 - `stock.csv` gives the closing quantity of each firm's own product.
