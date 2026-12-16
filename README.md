@@ -47,9 +47,8 @@ Requirements:
   To use it, install the Cairo / Pango / Freetype system libraries (on macOS:
   `brew install cairo pango`) and enable `visualize` with
   `stack build --flag exchangealgebra:visualize` or set `visualize: true`
-  under `flags` → `exchangealgebra` in `stack.yaml`. The `fixed-price-io` and
-  `fixed-price-io-spill` examples import this module; `examples/stack.yaml`
-  enables the flag.
+  under `flags` → `exchangealgebra` in `stack.yaml`. The `fixed-price-io`
+  example uses Python for plots and runs without this module.
 
 ## How to consume this package
 
@@ -70,7 +69,7 @@ Clone the repository and build from the root:
 git clone https://github.com/yakagika/ExchangeAlgebra.git
 cd ExchangeAlgebra
 stack build
-stack exec -- fixed-price-io        # or ebex1, ebex2, ...
+stack exec -- contract-economy-spill  # compare restored journals with KeepAll
 ```
 
 See the [examples directory](https://github.com/yakagika/ExchangeAlgebra/tree/master/examples)
@@ -230,14 +229,15 @@ entry :: Alg MoneyDecimal (HatBase AccountTitles)
 entry = 10.5 .@ Not :< Cash .+ 10.5 .@ Not :< Sales
 ```
 
-**FP vs exact, made concrete (measured).** In the bundled `fixed-price-io`, the same
-stock value matches both types where it lands on an exactly-representable result
-(`stock(t=1, c=6) = 30.0` under `MoneyDouble` *and* `MoneyDecimal`), but diverges
-in the last ULP once FP rounding accumulates over terms
-(`stock(t=100, c=6)`: `767.960563480499` under `MoneyDouble` vs
-`767.9605634804993` under `MoneyDecimal`). The cost of that exactness is real and
-was measured: in the 200-company model (all-pairs purchases over a spill-to-disk
-ledger; `fixed-price-io-spill`, and `sim2`, its `MoneyDecimal` version removed in 0.6.0.0),
+**Measurements with the classic engine.** The six-firm measurements and the
+boundary pattern described here refer to the 0.7 examples. The current
+`fixed-price-io` uses `Double` throughout and a different random sequence.
+In the classic model, `stock(t=1, c=6) = 30.0` with both value types.
+At `stock(t=100, c=6)`, the results were `767.960563480499` with `MoneyDouble`
+and `767.9605634804993` with `MoneyDecimal`.
+
+The earlier 200-company benchmark compared `fixed-price-io-spill` with its
+`MoneyDecimal` counterpart `sim2` (removed in 0.6.0.0). In those runs,
 `MoneyDecimal` ran **~5–7× slower** in wall-clock and used **~15% more memory**
 than `MoneyDouble` (consistent at `EA_LASTC`/`EA_LASTTERM` of 40/30 and 80/50 —
 e.g. 23.3 s → 4.4 s and 1.42 GB → 1.19 GB at 80/50). The boxed `Integer`-mantissa
@@ -337,8 +337,9 @@ and its [README](https://github.com/yakagika/ExchangeAlgebra/blob/master/example
 ```bash
 stack build
 stack exec -- ebex1      # Introductory bookkeeping example
-stack exec -- fixed-price-io       # 100-term simulation (+ Python visualization)
-stack exec -- fixed-price-io-spill   # spill-to-disk simulation (constant memory, binary spill + restore)
+# Create the output directories listed in examples/README.md before running fixed-price-io.
+stack exec -- fixed-price-io          # six firms, 100 terms, CSV files and optional Python plots
+stack exec -- contract-economy-spill  # restore both journals and compare them with KeepAll
 ```
 
 The repository also keeps short executable samples under `test/api-samples/`; CI compiles and
@@ -466,8 +467,10 @@ disk; local measurements of that pattern reduced residency by about 15x. See the
 `Tuning long simulations` Haddock section in `ExchangeAlgebra.Simulate.Policy` for the
 `LedgerPolicy` record-syntax example.
 
-A runnable end-to-end example (multi-scenario run with binary spill, `KeepRecentTerms`, and
-restore) is `examples/basic/fixedPriceIOSpill.hs` (the `fixed-price-io-spill` executable).
+For the new evaluator, run `contract-economy-spill`
+([`spillContractEconomy.hs`](examples/simulation/spillContractEconomy.hs)).
+It keeps two recent terms, restores both journals from disk, and compares them
+with a `KeepAll` run. The comparison loads the full history into memory.
 
 ### A note on visualization
 

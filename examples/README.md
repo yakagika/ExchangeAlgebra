@@ -9,9 +9,9 @@ This directory keeps only general examples, which show how to use the library
 without depending on any particular study:
 
 - teaching examples of introductory bookkeeping (`ebex1`–`ebex9`),
-- the simplest simulation model, a fixed-price input-output economy
-  (`fixed-price-io`), and a larger version of it that exercises spill-to-disk
-  ledgers (`fixed-price-io-spill`),
+- a fixed-price input-output economy (`fixed-price-io`),
+- trade under contracts (`contract-economy`) and recovery of the full history
+  from disk (`contract-economy-spill`),
 - micro-benchmarks of the core operations (`benchmark/`).
 
 Models built for a particular research study do not live here. Each study
@@ -79,7 +79,8 @@ stack exec -- ebex1
 Inside the full repository, building from the root (`/stack.yaml`) treats `..` and
 `examples/` as local packages and ignores `examples/stack.yaml`. Run the standalone
 flow only if you specifically want to verify the Hackage-version experience.
-The standalone `examples/stack.yaml` enables `visualize` for the plotting examples.
+For the three simulation executables, build from the repository root.
+Its Stack configuration enables `split-network` and includes `exchangealgebra-simulation`.
 
 ## Building & Running
 
@@ -99,17 +100,23 @@ of them at once.
 
 ### Output directories must exist before running
 
-Examples write CSV / PNG artifacts under `examples/**/result/`. The runtime will fail with
-an I/O error if the relevant directory is missing (these outputs are not tracked in the
-repository). Create the expected directories up front:
+From the repository root, create the directories for the bookkeeping CSVs
+and both production plans. A missing CSV directory stops the example.
+A missing figure directory prevents Python from saving the plots.
 
 ```bash
-# Run from the repository root — creates every output directory used by the examples
-mkdir -p examples/basic/result/csv                                        # ebex1, ebex2, ebex6, ebex7, ebex8, ebex9
-mkdir -p examples/basic/result/csv/fixedPriceIO                            # fixed-price-io CSV
-mkdir -p examples/basic/result/fig/fixedPriceIO                            # fixed-price-io PNG
-mkdir -p examples/basic/result/csv/fixedPriceIOSpill                        # fixed-price-io-spill CSV
+mkdir -p examples/basic/result/csv
+mkdir -p examples/basic/result/csv/fixedPriceIO/default-prod examples/basic/result/csv/fixedPriceIO/plus-prod
+mkdir -p examples/basic/result/fig/fixedPriceIO/default-prod examples/basic/result/fig/fixedPriceIO/plus-prod
+mkdir -p examples/simulation/result
 ```
+
+`contract-economy-spill` also creates its output directory if needed.
+Each run replaces `examples/simulation/result/open.bin`. The program writes
+both journals to this file after each term, then reads the full history into
+memory. It prints the carryover terms, cumulative imports by producer, and
+`Restored journals == KeepAll: True` when both journals match.
+Use the same build to write and read the binary file.
 
 The generated artifacts (`examples/**/result/**`) are git-ignored and regenerated on every
 run.
@@ -118,12 +125,13 @@ run.
 
 Run the commands from the root of a full clone. The standalone
 `examples/stack.yaml` uses Stackage `lts-24.65` and pins the Hackage release
-`exchangealgebra-0.7.0.1`. The table lists the examples retained in this checkout.
+`exchangealgebra-0.7.0.1`. The table distinguishes the current simulations from earlier versions.
 
 | Example | Kind | Builds with | How to reproduce | Notes |
 |---|---|---|---|---|
 | `basic/elementaryBookkeepingEx*` | teaching | Hackage `exchangealgebra-0.7.0.1`; tag `v0.7.0.1` | `git checkout v0.7.0.1 && cd examples && stack build` | Uses the 0.7 API. Use tag `v0.6.1.1` for the 0.6 API. |
-| `basic/fixedPriceIO`, `fixedPriceIOSpill` (named `simulateEx1`, `simulateEx2Fast` before 0.6.0.0) | simulation | Hackage `exchangealgebra-0.7.0.1`; tag `v0.7.0.1`. SICE reproduction: commit `543e268` (`0.5.0.0` release). | `git checkout v0.7.0.1 && cd examples && stack build`<br>`git checkout 543e268 && cd examples && stack build` | General simulation examples using the 0.7 API (executables `sim1` → `fixed-price-io`, `sim2fast` → `fixed-price-io-spill`). `simulateEx2` (`sim2`), the `MoneyDecimal` version of `simulateEx2Fast`, is removed in 0.6.0.0; use tag `v0.5.3.0` or commit `543e268` to build it. |
+| `fixed-price-io`, `contract-economy`, `contract-economy-spill` | simulation | Local `exchangealgebra-simulation` | `stack build exchangealgebra-examples` from the repository root | The six-firm example uses `Double` and a new random sequence. Its results differ from those in 0.7. |
+| Earlier `basic/fixedPriceIO`, `fixedPriceIOSpill` (named `simulateEx1`, `simulateEx2Fast` before 0.6.0.0) | simulation | Hackage `exchangealgebra-0.7.0.1`; tag `v0.7.0.1`. SICE reproduction: commit `543e268` (`0.5.0.0` release). | `git checkout v0.7.0.1 && cd examples && stack build`<br>`git checkout 543e268 && cd examples && stack build` | General simulation examples using the 0.7 API (executables `sim1` → `fixed-price-io`, `sim2fast` → `fixed-price-io-spill`). `simulateEx2` (`sim2`), the `MoneyDecimal` version of `simulateEx2Fast`, is removed in 0.6.0.0; use tag `v0.5.3.0` or commit `543e268` to build it. |
 | `benchmark/` | benchmark | Hackage `exchangealgebra-0.7.0.1`; tag `v0.7.0.1` | `git checkout v0.7.0.1 && cd examples && stack build` | Remains in this repository. |
 
 ## Research using exchangealgebra
@@ -153,7 +161,7 @@ This catalog is generated from `family.yaml` files and the Cabal component
 stanzas. Run benchmark and harness components with their dedicated commands
 rather than `stack run`.
 
-### `basic/` — Introductory bookkeeping examples and the simplest classic-engine simulations. The series progresses from journals and statements to multi-company simulations.
+### `basic/` — Introductory bookkeeping exercises and a fixed-price input-output economy.
 
 | executable | main | kind | notes |
 |---|---|---|---|
@@ -166,14 +174,13 @@ rather than `stack run`.
 | `ebex7` | `basic/elementaryBookkeepingEx7.hs` | executable | Lecture ch.16-18: bad debts / allowance for doubtful accounts (replenishment & reset methods), fixed-asset acquisition & disposal (gain/loss, indirect method), depreciation (indirect/direct, monthly proration). Uses the closing-entry builders in `ExchangeAlgebra.Accounting.Entries` |
 | `ebex8` | `basic/elementaryBookkeepingEx8.hs` | executable | Lecture ch.19-23: share issuance, dividends + legal reserve, correction entries via `reversingEntry` (the seq audit trail is shown with `writeAccountOf`), the four deferral/accrual accounts + next-period reversal, consumption-tax & corporate-income-tax settlement |
 | `ebex9` | `basic/elementaryBookkeepingEx9.hs` | executable | Lecture ch.24-25: full accounting cycle: period transactions → closing adjustments (COGS / depreciation / allowance / deferral) → 8-column worksheet (`writeWorksheet`) → income-summary closing → post-closing trial balance (`writePostClosingTrialBalance`) → B/S & P/L |
-| `fixed-price-io` | `basic/fixedPriceIO.hs` | executable | The simplest simulation model: a fixed-price input-output economy of 6 companies over 100 terms. Each company produces a steady output from random input coefficients and buys the inputs it lacks from the other companies (Haskell + Python plots) |
-| `fixed-price-io-spill` | `basic/fixedPriceIOSpill.hs` | executable | A larger version of `fixed-price-io` (200 companies) that spills ledger chunks to disk and restores them; uses the `MoneyDouble` (IEEE-754) value type |
+| `fixed-price-io` | `basic/fixedPriceIO.hs` | executable | Runs six firms for 100 terms with output of 10 or 12 units per firm. Both runs use the same random input coefficients. Writes stocks and gross profits to CSV and calls Python to plot them. Requires the `split-network` flag. |
 
 **Papers:** SICE Japanese paper
 
-**Ownership:** `dual-use`. **Methods:** deterministic, stochastic, classic-engine
+**Ownership:** `dual-use`. **Methods:** deterministic, stochastic, fixed-price input-output
 
-**Notes:** The bookkeeping sequence starts with chapter 3 journal and BS/PL output, then adds a time axis, custom currency units, dated notes, and sigma aggregation across 100 companies. Chapters 9-15 cover cash over/short, petty cash, overdrafts, trade returns, advances, cards, notes, and sundry balances; chapters 16-18 cover doubtful debts, fixed assets, and depreciation; chapters 19-23 cover shares, dividends, reserves, correction audit trails, accruals, deferrals, and tax; chapters 24-25 cover the full accounting cycle, worksheet, closing, and final statements. fixed-price-io is the simplest simulation model: 100 terms, six companies, with plots. fixed-price-io-spill is a 200-company model with spill-to-disk.
+**Notes:** The bookkeeping sequence starts with chapter 3 journal and BS/PL output, then adds a time axis, custom currency units, dated notes, and sigma aggregation across 100 companies. Chapters 9-15 cover cash over/short, petty cash, overdrafts, trade returns, advances, cards, notes, and sundry balances; chapters 16-18 cover doubtful debts, fixed assets, and depreciation; chapters 19-23 cover shares, dividends, reserves, correction audit trails, accruals, deferrals, and tax; chapters 24-25 cover the full accounting cycle, worksheet, closing, and final statements.
 
 ### `benchmark/` — Criterion micro-benchmarks for core algebra and journal operations. They expose scaling behavior for construction, netting, projection, and journal workloads.
 
@@ -189,11 +196,12 @@ rather than `stack run`.
 
 **Notes:** Run bench-core with stack bench; an optional Criterion HTML report can be written under the gitignored result directory.
 
-### `simulation/` — This example uses `ExchangeAlgebra.Simulation.Model` and the fixed-price input-output template from the separate `exchangealgebra-simulation` package to model a small economy in which firms trade under contracts. The example builds only when the `split-network` flag is enabled.
+### `simulation/` — Contract economies with the fixed-price input-output template from `exchangealgebra-simulation`. Both examples require the `split-network` flag.
 
 | executable | main | kind | notes |
 |---|---|---|---|
 | `contract-economy` | `simulation/runContractEconomy.hs` | executable | Runs the closed economy first and then the open economy for terms 0 through 3, passing 1729 as the seed for each run. Prints stock levels, the number of distinct notes in each journal, and cumulative import quantities in producer order to standard output. Pass `closed` or `open` to run just one economy. |
+| `contract-economy-spill` | `simulation/spillContractEconomy.hs` | executable | Runs the open economy for terms 0 through 11 with a two-term window. Writes both journals to `examples/simulation/result/open.bin`, restores the full history, and prints cumulative imports by producer. Exits with an error if no carryover occurred or either restored journal differs from the `KeepAll` run. |
 
 **Papers:** None.
 
@@ -203,44 +211,22 @@ rather than `stack run`.
 
 ## Python visualization
 
-`fixed-price-io` invokes a companion Python script (`visualize_*.py`) via `uv run --script`
-after the simulation finishes. Each script starts with [PEP 723 inline script metadata](https://peps.python.org/pep-0723/), so
-`uv` builds an ephemeral virtual environment and installs the declared dependencies on demand:
+`fixed-price-io` writes the CSV files for both scenarios before it calls
+`uv`. The script uses pandas, NumPy, and Matplotlib. Its inline metadata
+specifies the dependencies, which `uv` installs in an isolated environment.
 
-```python
-# Header of every visualize_*.py
-# /// script
-# requires-python = ">=3.10"
-# dependencies = [
-#     "pandas>=2.0",
-#     "matplotlib>=3.7",
-#     "numpy>=1.24",
-# ]
-# ///
-```
+For each scenario, look for `stock_python.png` and `profit_python.png` under
+`examples/basic/result/fig/fixedPriceIO/<scenario>/`, where `<scenario>` is
+`default-prod` or `plus-prod`. If `uv` is missing or the script fails, the
+executable reports the failure and exits successfully with the CSV files intact.
 
-**Your host Python is not touched** — `pandas` / `matplotlib` / `numpy` are isolated inside
-the uv-managed environment. Subsequent runs hit the uv cache and finish in a few hundred
-milliseconds.
-
-The Haskell-side invocations follow a uniform pattern:
-
-```haskell
-exitCode <- rawSystem "uv"
-    ["run", "--script", "examples/basic/visualize_fixedPriceIO.py"]
-```
-
-### Running a Python script on its own
-
-If the CSVs already exist, you can plot without involving Haskell:
+To regenerate the plots from the CSV files, run this command from the repository root.
 
 ```bash
 uv run --script examples/basic/visualize_fixedPriceIO.py
 ```
 
-### Examples that do not need Python
-
-`ebex1`〜`ebex9` and `fixed-price-io-spill` do not call any Python script, so they run fine without `uv`.
+The bookkeeping and contract examples run without Python.
 
 ## Troubleshooting
 

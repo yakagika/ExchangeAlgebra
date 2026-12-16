@@ -26,6 +26,12 @@
 
 ### Changed
 
+- The six-firm `fixed-price-io` example now uses `exchangealgebra-simulation`,
+  `Double`, and a new random sequence. The CSV columns stay the same. Install
+  `uv` for Python plots. For spill and restoration, run `contract-economy-spill`
+  in place of the 200-firm `fixed-price-io-spill`. The new example compares
+  both restored journals with a `KeepAll` run of the open contract economy.
+
 - **Breaking:** `writeFuncResults` and `writeFuncResultsWithContext` now take
   a formatter for the `Time` column and a list of terms in row order.
   The term type no longer needs a `StateTime` instance. To preserve the

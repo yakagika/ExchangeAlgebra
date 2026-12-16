@@ -1,462 +1,258 @@
+{-# LANGUAGE DeriveAnyClass #-}
 {-# LANGUAGE DeriveGeneric #-}
-{-# LANGUAGE TypeSynonymInstances #-}
-{-# LANGUAGE FlexibleInstances #-}
-{-# LANGUAGE MultiParamTypeClasses #-}
+{-# LANGUAGE DerivingStrategies #-}
+{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeFamilies #-}
 
--- ライブラリ内 module
-import           ExchangeAlgebra.Journal
-import qualified ExchangeAlgebra.Algebra  as EA
-import           ExchangeAlgebra.Accounting.Account
-import           ExchangeAlgebra.Accounting.Exchange
-import qualified ExchangeAlgebra.Journal  as EJ
-import qualified ExchangeAlgebra.Accounting.Closing as Closing
-import qualified ExchangeAlgebra.Accounting.Transfer as Transfer
-import ExchangeAlgebra.Accounting.Transfer ((.->), (|%), TransferShare(Relabel))
-import           ExchangeAlgebra.Algebra.Value    (MoneyDecimal)  -- exact accounting value type
+-- | Six firms buy missing inputs at one yen per unit, then produce a fixed quantity.
+-- The fixed-price template supplies the input table and production technology.
+-- Each term ends with a stock observation and a reading of that term's sales and purchases.
+-- Start with 'Event' for the model and 'main' for the two runs.
+module Main (main) where
 
-import           ExchangeAlgebra.Simulate
-import qualified ExchangeAlgebra.Simulate as ES
-import qualified ExchangeAlgebra.Simulate.Visualize as ESV
-import           ExchangeAlgebra.Simulation.Output
+import Control.DeepSeq (NFData)
+import Data.Binary (Binary)
+import Data.Hashable (Hashable)
+import Data.Map.Strict (Map)
+import qualified Data.Map.Strict as Map
+import qualified Data.Set as Set
+import qualified Data.Text as Text
+import GHC.Generics (Generic)
+import System.Exit (ExitCode(..), die)
+import System.IO ( Handle
+                 , IOMode(WriteMode)
+                 , hPutStrLn
+                 , withFile )
+import System.IO.Error (tryIOError)
+import System.Process (rawSystem)
 
--- 外部ライブラリ
-import qualified Data.HashMap.Strict     as HM
-import qualified Data.Map.Strict         as M
-import qualified Data.List               as L
-import qualified Data.Text               as T
-import qualified Control.Monad           as CM
-import           Control.Monad
-import           Control.Monad.State
-import           Control.Monad.ST
-import           Data.Array.ST
-import           Data.Array.IO
-import           Data.Array (Array)
-import           Data.STRef
-import           System.Random
-import Control.Concurrent.Async (mapConcurrently,forConcurrently_)
-
--- for python visualization
-import              System.IO
-import              System.Process
-import              System.Exit
-
-
-------------------------------------------------------------------
--- * 時間構造の定義
-------------------------------------------------------------------
-type Term = Int
-
-instance StateTime Term where
-    initTerm = 1
-    lastTerm = 100
-    nextTerm = \x -> x + 1
-    prevTerm = \x -> x - 1
-
-------------------------------------------------------------------
--- ** 初期化用のパラメータ定義
-------------------------------------------------------------------
-
-data InitVar = InitVar {_initStock         :: Double -- 初期保有量
-                       ,_steadyProduction  :: Double -- 定常的な生産
-                       ,_inhouseRatio      :: Double -- 粗付加価値率
-                       } deriving (Eq, Show)
-
-instance InitVariables InitVar where
-
-
-------------------------------------------------------------------
--- * イベントの定義
-------------------------------------------------------------------
-
-data EventName = SalesPurchase
-               | Production
-               | Plank
-               deriving (Ord, Show, Enum, Eq, Bounded, Generic)
-
-instance Hashable EventName where
-
-instance Note EventName where
-    plank = Plank
-
--- Event にするための宣言
-instance Event EventName where
-
+import ExchangeAlgebra.Accounting.Account (AccountTitles(..))
+import ExchangeAlgebra.Algebra.Base (CountUnit(Amount, Yen), (.#))
+import qualified ExchangeAlgebra.Algebra.Base as Base
+import ExchangeAlgebra.IO.Output.Csv (writeCSV)
+import qualified ExchangeAlgebra.Journal as Journal
+import ExchangeAlgebra.Simulation.Context ( Act
+                                          , Entries
+                                          , Side(..)
+                                          , Sided(..)
+                                          , (.+)
+                                          , (.@)
+                                          , accounts
+                                          , atStart
+                                          , me
+                                          , own
+                                          , param
+                                          , population
+                                          , post
+                                          , sigma
+                                          , stage )
+import ExchangeAlgebra.Simulation.Eval (Run(..), Setup(..))
+import ExchangeAlgebra.Simulation.Ledger (LedgerPolicy(CarryoverAfter))
+import ExchangeAlgebra.Simulation.Model
+import ExchangeAlgebra.Simulation.Template.FixedPriceIO ( SelfInputStock(SelfInputInProducts)
+                                                        , located
+                                                        , observeFirms
+                                                        , output
+                                                        , producers
+                                                        , randomCoefficients
+                                                        , randomTable
+                                                        , unconstrained )
+import ExchangeAlgebra.Simulation.Template.InputOutput.Technology ( Coefficients
+                                                                 , TechnologyPolicy
+                                                                 , coefficient )
+import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes ( AccountBase
+                                                          , AccountKey
+                                                          , Good(..)
+                                                          , Quantity
+                                                          , SectorId(..) )
+import ExchangeAlgebra.Simulation.Template.Vocabulary.Product (identityProducts, ownerOf)
+import ExchangeAlgebra.Simulation.Types ( Readers(readNet)
+                                        , Signed(getSigned)
+                                        , Term
+                                        , singleTermWindow
+                                        , toTerm
+                                        , unTerm )
 
 ------------------------------------------------------------------
--- * 状態系の定義
+-- * The economy
 ------------------------------------------------------------------
 
-------------------------------------------------------------------
--- ** 定常的な生産
-------------------------------------------------------------------
-type StedyProd = Double
+-- | Events in execution order. Purchases start in term 2.
+data Event
+  = SalesPurchase -- ^ Fill each firm's opening deficit of other firms' goods.
+  | Production    -- ^ Produce even when the firm lacks inputs.
+  deriving stock (Eq, Ord, Show, Enum, Bounded, Generic)
+  deriving anyclass (Hashable, Binary, NFData)
 
--- |STRef として定義
-newtype SP s = SP (STRef s StedyProd)
+-- | Parameters common to all firms throughout one scenario.
+data Economy = Economy
+  { steadyProduction :: !Quantity                      -- ^ Units per firm per term.
+  , technology       :: !(TechnologyPolicy AccountKey) -- ^ Fixed input requirements.
+  }
 
--- | UpdatableSTRef としてインスタンス宣言
-instance UpdatableSTRef SP s StedyProd where
-   _unwrapURef (SP x) = x
-   _wrapURef x = (SP x)
+-- | Each producer owns the accounts for its own good and the materials it buys.
+data FixedPrice
 
--- | Updatable としてインスタンス宣言
-instance Updatable Term InitVar SP s where
-    type Inner SP s = STRef s StedyProd
-    unwrap = _unwrapURef
-    initialize _ _ e = newURef (_steadyProduction e)
-    updatePattern _ = return DoNothing
+instance ModelSig FixedPrice where
+  type EventT       FixedPrice = Event
+  type KeyT         FixedPrice = SectorId
+  type BaseT        FixedPrice = AccountBase
+  type ParamsT      FixedPrice = Economy
+  type AgentParamsT FixedPrice = Good
 
+  stageOf _ SalesPurchase = stage purchases
+  stageOf _ Production    = stage production
 
-------------------------------------------------------------------
--- ** 交換代数の定義
-------------------------------------------------------------------
-
--- | 取引主体ID
-type Company = Int
-
-fstC = 1
-lastC = 6
-
--- | 主体の集合
-companies = [fstC .. lastC]
-
--- 交換代数元にするための宣言
-instance Element Company where
-    wildcard = -1
-instance BaseClass Company where
-
-type HatBase2 = HatBase ( AccountTitles
-                         , Company      -- 財を区別するためのID
-                         , Company      -- 経済主体ID
-                         , CountUnit) -- 単位系
-
-instance ExBaseClass HatBase2 where
-    getAccountTitle (h :< (a,c,e,u))   = a
-    setAccountTitle (h :< (a,c,e,u)) b = h :< (b,c,e,u)
-
-
--- | 取引
--- Accounting value type is MoneyDecimal (exact, construction-order-independent).
--- ABM params / coefficients / random draws stay Double and convert (realToFrac)
--- at the boundary where they enter the ledger; reported stock/profit convert back.
-type Transaction = EJ.Journal (EventName,Term) MoneyDecimal HatBase2
-
-compressPreviousTerm :: Term -> Transaction -> Transaction
-compressPreviousTerm t le =
-    EJ.fromMap $
-        L.foldl'
-            (\acc ev -> HM.adjust compress (ev, t) acc)
-            (EJ.toMap le)
-            [fstEvent .. lastEvent]
-
--- | 元帳
-newtype Ledger s = Ledger (STRef s Transaction)
-
-instance UpdatableSTRef Ledger s Transaction where
-   _unwrapURef (Ledger x) = x
-   _wrapURef x = (Ledger x)
-
--- | 自産業の生産財を100単位保持
-initLedger :: Double -> ST s (Ledger s)
-initLedger d = newURef
-             $ EJ.fromList
-             [ realToFrac d .@ Not :<(Products,e,e,Amount) .| (plank,initTerm)
-             | e <- companies]
-
--- 一般化の適用
-instance Updatable Term InitVar Ledger s where
-    type Inner Ledger s = STRef s Transaction
-    unwrap = _unwrapURef
-
-    initialize _ _ e = initLedger (_initStock e)
-
-    updatePattern _  = return Modify
-
-    -- 過去のTermを次の期のTermに変更して追加する
-    modify g t e x = do
-        le <- readURef x
-        let previous = EJ.toAlg $ termJournal (t - 1) le
-        -- Invariant: the model ledger contains finite, nonnegative posting values.
-        closing <- either (error . show) pure $ Closing.closingEntries previous
-        let added = EA.bar (previous .+ closing) .| (plank, t)
-            next = compressPreviousTerm (t - 1) (le .+ added)
-        writeURef x next
-
-
-
-------------------------------------------------------------------
--- ** 投入係数の定義
-------------------------------------------------------------------
-
--- 投入係数行列
-type InputCoefficient = Double
-
-type Col = Company
-type Row = Company
--- | (Commodity1, Commodity2) の配列
-newtype ICTable s = ICTable (STArray s (Row, Col) InputCoefficient)
-
-instance UpdatableSTArray ICTable s (Row, Col) InputCoefficient where
-  _unwrapUArray (ICTable arr) = arr
-  _wrapUArray arr = ICTable arr
-
--- | 乱数リストを生成 (0 ~ 1.0 の範囲)
-generateRandomList :: StdGen -> Prelude.Int -> ([Double], StdGen)
-generateRandomList g n = let (xs, g') = runState (replicateM n (state $ randomR (0, 1.0)))
-                                                 (updateGen g 1000)
-                       in let ys = L.map (\x -> if x < 0.1 then 0 else x) xs
-                       in (ys, g')
-
--- ** 1つの Term に対する投入係数を生成 (乱数を使用, 列和 = 1)
-initTermCoefficients :: StdGen -> Double -> M.Map Company [InputCoefficient]
-initTermCoefficients g inhouseRatio =
-    let generateRow g =
-            let (vals, g') = generateRandomList g lastC
-                total = sum vals
-                normalized = L.map (\x -> (x / total)*inhouseRatio) vals -- 祖付加価値分差し引き
-            in (normalized, g')
-        (rows, _) = foldl (\(m, g0) c2 -> let (row, g1) = generateRow g0 in (M.insert c2 row m, g1)) (M.empty, g) companies
-    in rows
-
-
--- ** 生産関数の初期状態 (STArray を使用, Term ごとに固定)
-initICTables :: StdGen -> Double -> ST s (ICTable s)
-initICTables g inhouseRatio = do
-    arr <- newUArray ((fstC, fstC), (lastC, lastC)) 0  -- 初期値は0
-    let termCoefficients = initTermCoefficients g inhouseRatio
-    forM_ companies $ \c2 -> do
-        let row = termCoefficients M.! c2  -- Term ごとに固定
-        forM_ (zip companies row) $ \(c1, coef) ->
-            writeUArray arr (c1, c2) coef
-    return arr
-
--- | 生産関数の更新
--- 前の期の簿記から計算する
--- ただし,今回は価格固定なので変化なし
-instance Updatable Term InitVar ICTable s where
-    type Inner ICTable s = STArray s (Row, Col) InputCoefficient
-    unwrap (ICTable a) = a
-    initialize g _ e = initICTables g (_inhouseRatio e)
-    updatePattern _ = return DoNothing
-
-------------------------------------------------------------------
--- * World の定義
-------------------------------------------------------------------
--- | 状態空間の定義
-data World s = World { _ledger  :: Ledger s -- ^ 元帳
-                     , _ics     :: ICTable s  -- ^ 投入係数
-                     , _sp      :: SP s -- ^ 定常的な生産量
-                     }
-                     deriving (Generic)
-
-------------------------------------------------------------------
--- * 汎用関数の定義
-------------------------------------------------------------------
--- | 一単位の財の簿記を取得する
-getOneProduction :: World s -> Term -> Company -> ST s Transaction
-getOneProduction wld t c = do
-    let arr =  (_ics wld)  -- ICTable を取得
-    inputs <- CM.forM companies $ \c2 -> do
-        -- c を生産するために必要な c2 の投入係数
-        coef <- readUArray arr (c2, c)
-        -- c2 の消費を記録（係数 0 は明示的に Zero へ正規化し、0:@base のゼロ投稿を作らない）
-        return $ if coef == 0
-                    then EJ.Zero
-                    else realToFrac coef .@ Hat :<(Products, c2, c, Amount) .| (Production,t)
-        -- すべての中間投入を結合
-    let totalInput = EJ.fromList inputs
-        -- 生産と投入の合計
-        result = (1 .@ Not :<(Products, c, c, Amount) .| (Production,t)) .+ totalInput
-    return result
-
-
--- | 一期の製品在庫保有量を取得する
-getTermStock :: World s -> Term -> Company ->  ST s Double
-getTermStock wld t e = do
-    le <- readURef (_ledger wld)
-    let tj = (.-) $ termJournal t le
-        plusStock = norm $ EJ.projWithBase [Not:<(Products,e,e,Amount)] tj
-        minusStock = norm $ EJ.projWithBase [Hat:<(Products,e,e,Amount)] tj
-
-    return $ realToFrac (plusStock - minusStock)  -- exact MoneyDecimal -> Double for reporting
-
--- | 一期の粗利益を取得する
-getTermGrossProfit :: World s -> Term -> Company -> ST s Double
-getTermGrossProfit wld t e = do
-    le <- readURef (_ledger wld)
-    let termTr = termJournal t le
-        -- Invariant: these distinct model accounts are classified and form an acyclic table.
-        rules :: Transfer.TransferTable HatBase2
-        rules = either (error . show) id $ Transfer.mkTransferTable
-            [ (Sales, (.#), (.#), (.#))           .-> (GrossProfit, (.#), (.#), (.#)) |% Relabel
-            , (Purchases, (.#), (.#), (.#))       .-> (GrossProfit, (.#), (.#), (.#)) |% Relabel
-            , (WageExpenditure, (.#), (.#), (.#)) .-> (GrossProfit, (.#), (.#), (.#)) |% Relabel
-            , (Depreciation, (.#), (.#), (.#))    .-> (GrossProfit, (.#), (.#), (.#)) |% Relabel
-            , (ValueAdded, (.#), (.#), (.#))      .-> (GrossProfit, (.#), (.#), (.#)) |% Relabel
-            ]
-        entries :: Transaction
-        entries = either (error . show) id $ Transfer.transferEntriesBy id rules termTr
-        tr = termTr .+ entries
-        plus  = norm $ EJ.projWithBase [Not:<(GrossProfit,(.#),e,Yen)] tr
-        minus = norm $ EJ.projWithBase [Hat:<(GrossProfit,(.#),e,Yen)] tr
-    return $ realToFrac (plus - minus)  -- exact MoneyDecimal -> Double for reporting
-
--- | 記帳
-journal :: World s ->  Transaction -> ST s ()
-journal wld Zero = return ()
-journal wld js   = modifyURef (_ledger wld) (\x -> x .+ js)
-
--- | 指定した期のJorunalのみを抽出
-termJournal :: Term -> Transaction -> Transaction
-termJournal t = EJ.filterWithNote (\(e,t') _ -> t' == t )
-
--- | 投入係数の取得
--- 1単位の e1 の生産に必要な e2
-getInputCoefficient :: World s -> Company -> Company -> ST s InputCoefficient
-getInputCoefficient wld e1 e2 =  do
-                let ics = (_ics wld)
-                readUArray ics (e2,e1)
-
-
--- | 初期の投入係数行列の取得
--- 1期の投入係数行列を取得する
--- 最終需要を抜かした9*9
-getInputCoefficients :: World RealWorld -> (Company,Company) -> IO (IOArray (Company,Company) Double)
-getInputCoefficients wld (i,j) = do
-    let arr = (_ics wld)
-    result <- newArray ((i, i), (j, j)) 0
-    forM_ [i .. j] $ \e1 ->
-        forM_ [i .. j] $ \e2 -> do
-            c <- stToIO $ readUArray arr (e1,e2)
-            writeArray result (e1,e2) c
-    return result
-
-------------------------------------------------------------------
--- * イベントの定義
-------------------------------------------------------------------
-
--- | イベントのインスタンス宣言
--- deriving Generic をしていれば
--- 空のインスタンス宣言で自動でinitSS,updateSSが使えるようになる
-instance StateSpace Term InitVar EventName World s where
-    event = event'
-
-short :: Company -> Company -> Term -> Transaction -> MoneyDecimal
-short i j t le
-    = norm $ EJ.projWithBase [Hat:<(Products,j, i,Amount)]
-           $ (.-)
-           $ termJournal t le
-
-buildShortageMap :: Term -> Transaction -> M.Map (Company, Company) MoneyDecimal
-buildShortageMap t le =
-    let termAlg = EJ.toAlg $ (.-) $ termJournal t le
-    in L.foldl' go M.empty (EA.toList termAlg)
+-- | Open with 20 units of each firm's own product and no purchased materials.
+initialEconomy :: Map SectorId Good -> Coefficients -> Quantity -> Setup FixedPrice
+initialEconomy firms table plan = Setup
+  { setupParams    = Economy { steadyProduction = plan
+                             , technology       = unconstrained table }
+  , setupAgents    = firms
+  , setupShared    = ()
+  , setupAccounts  = atStart [sigma (Map.toAscList firms) opening]
+  , setupContracts = atStart [] }
   where
-    go acc (v :@ (Hat :< (Products, j, i, Amount))) = M.insertWith (+) (i, j) v acc
-    go acc _                                         = acc
+    opening :: (SectorId, Good) -> Entries AccountBase
+    opening (sector, good) = 20 .@ Not :< (Products, good, ownerOf sector, Amount)
 
-purchases :: Term -> World s -> ST s Transaction
-purchases t wld = do
-    le <- readURef (_ledger wld)
-    let shortageMap = buildShortageMap t le
-        o i j = M.findWithDefault 0 (i, j) shortageMap
-    return $ sigma companies $ \i
-           -> sigma (companies L.\\ [i]) $ \j
-           -> ( (o i j) .@ Not :<(Products, j, i, Amount) -- 発注側 購入財
-           .+ (o i j) .@ Hat :<(Cash,(.#),i,Yen)        -- 発注側 購入額
-           .+ (o i j) .@ Not :<(Purchases,(.#),i,Yen)   -- 発注額 仕入高
-           .+ (o i j) .@ Not :<(Cash,(.#),j,Yen)        -- 受注側 販売額
-           .+ (o i j) .@ Not :<(Sales,(.#),j,Yen)       -- 受注側 売上高
-           .+ (o i j) .@ Hat :<(Products, j, j,Amount) ) -- 受注側 販売材
-           .| (SalesPurchase,t)
+-- | Read each other good's opening balance. The buyer pays for the full shortfall.
+-- This economy records purchases at delivery, so its gross profit uses Purchases.
+purchases :: Act FixedPrice ()
+purchases = do
+  buyer  <- me
+  firms  <- population
+  ledger <- accounts
 
-event' :: World s -> Term -> EventName -> ST s ()
+  let purchase :: (SectorId, Good) -> Entries AccountBase
+      purchase (seller, good) =
+        let customer = ownerOf buyer
+            supplier = ownerOf seller
+            material = (RawMaterials, good, customer, Amount)
+
+            shortage :: Quantity
+            shortage = max 0
+                     $ negate
+                     $ getSigned
+                     $ readNet ledger material
+        in    shortage .@ Not :< material
+           .+ shortage .@ Hat :< (Cash,      (.#), customer, Yen)
+           .+ shortage .@ Not :< (Purchases, (.#), customer, Yen)
+           .+ shortage .@ Not :< (Cash,      (.#), supplier, Yen)
+           .+ shortage .@ Not :< (Sales,     (.#), supplier, Yen)
+           .+ shortage .@ Hat :< (Products,  good, supplier, Amount)
+
+  let sellers = Map.toAscList $ Map.delete buyer firms
+  post $ sigma sellers purchase
+
+-- | The template takes self inputs from Products and other inputs from RawMaterials.
+-- Any resulting shortage of the latter is visible at the next SalesPurchase.
+production :: Act FixedPrice ()
+production = do
+  sector <- me
+  good   <- own id
+  policy <- param technology
+  plan   <- param steadyProduction
+  post $ output policy SelfInputInProducts (located sector ()) good plan
 
 ------------------------------------------------------------------
--- 不足分を販売・購入する
-event' wld t SalesPurchase = do
-    toAdd <- purchases t wld
-    journal wld toAdd
-
-------------------------------------------------------------------
--- | 定常的な生産分を生産する
--- 投入制約なし (原材料がなくても生産可能)
-event' wld t Production = do
-    le <- readURef (_ledger wld)
-    -- 定常的な生産量
-    sp <- readURef (_sp wld)
-    forM_ companies $ \e1 -> do
-        op <- getOneProduction wld t e1  -- 1単位の生産簿記を取得
-        journal wld (realToFrac sp .* op)  -- 生産処理を記帳
-
-------------------------------------------------------------------
-event' wld t Plank = return ()
-
-------------------------------------------------------------------
--- * 実行
+-- * Term reports
 ------------------------------------------------------------------
 
--- * directories
-fig_dir = "examples/basic/result/fig/fixedPriceIO/"
-csv_dir = "examples/basic/result/csv/fixedPriceIO/"
+-- | Net units of each firm's own product after sales, self inputs, and production.
+stocks :: Observation FixedPrice
+stocks = observeFirms TermEnd "stock" $ \sector good ledger ->
+  getSigned $ readNet ledger (Products, good, ownerOf sector, Amount)
 
+-- | Gross profit in yen. Only Sales and Purchases contribute to the gross profit
+-- transfer in this model. Both occur on the Not side in this term's entries.
+grossProfit :: Journals FixedPrice -> SectorId -> Double
+grossProfit journals sector = amount Sales - amount Purchases
+  where
+    amount :: AccountTitles -> Double
+    amount title = Journal.norm
+                 $ Journal.projWithBase [Base.Not Base.:< (title, (.#), ownerOf sector, Yen)]
+                 $ accountJournal journals
+
+-- | Write the period number and one numeric field per firm in sector order.
+writeTerm :: Handle -> Term -> [Double] -> IO ()
+writeTerm handle term values =
+  hPutStrLn handle $ show (unTerm term) <> concatMap ((',' :) . show) values
+
+-- | Write balances from the observation and flows from the current term alone.
+writeResults :: Handle -> Handle -> TermChunk FixedPrice -> IO ()
+writeResults stockFile profitFile chunk = do
+  journals <- maybe (die "Missing term entries") pure (chunkJournals chunk)
+  let term = chunkTerm chunk
+  writeTerm stockFile term (map obsValue (chunkRows chunk))
+  writeTerm profitFile term (map (grossProfit journals) sectors)
+
+------------------------------------------------------------------
+-- * Scenarios and output
+------------------------------------------------------------------
+
+-- | Producer numbers also give the order of the columns in all three tables.
+sectors :: [SectorId]
+sectors = map SectorId [1 .. 6]
+
+-- | The two scenarios share the coefficient file in this directory.
+csvDirectory :: FilePath
+csvDirectory = "examples/basic/result/csv/fixedPriceIO/"
+
+-- | Input goods by row, consuming firms by column. Missing coefficients are zero.
+writeTable :: Coefficients -> IO ()
+writeTable table = writeCSV (csvDirectory <> "io.csv") (header : rows)
+  where
+    header :: [Text.Text]
+    header = "" : [Text.pack (show number) | SectorId number <- sectors]
+
+    rows :: [[Text.Text]]
+    rows = [ Text.pack (show number) : map (Text.pack . show . coefficient table good) sectors
+           | SectorId number <- sectors
+           , let good = Good number ]
+
+-- | Run one production plan and write the two series before discarding each term.
+runScenario :: Run Term -> String -> Setup FixedPrice -> IO ()
+runScenario run name economy =
+  withFile (directory <> "stock.csv") WriteMode $ \stockFile ->
+  withFile (directory <> "profit.csv") WriteMode $ \profitFile -> do
+    hPutStrLn stockFile (header "Stock")
+    hPutStrLn profitFile (header "Profit")
+    result <- streamModelWith @FixedPrice (withRetention (CarryoverAfter singleTermWindow))
+                                          economy
+                                          run
+                                          stocks
+                                          RowsAndEntries
+                                          (writeResults stockFile profitFile)
+    either (die . show) (const (pure ())) result
+  where
+    directory = csvDirectory <> name <> "/"
+
+    header :: String -> String
+    header label = "Time" <> concat ["," <> label <> "_" <> show i | SectorId i <- sectors]
+
+-- | Draw the coefficients once. The input ratio includes self inputs in each column.
+-- A missing uv executable or a failed plot leaves both scenarios' CSVs available.
 main :: IO ()
 main = do
-    let seed = 2025
-    let gen = mkStdGen seed
-        defaultEnv = InitVar {_initStock           = 20
-                             ,_inhouseRatio        = 0.4
-                             ,_steadyProduction    = 10}
+  products <- either (die . show) pure $ identityProducts (Set.fromList sectors)
+  let inhouseRatio = 0.4
+  specification <- either (die . show) pure $ randomTable products inhouseRatio 0.1
 
-        plusEnv = defaultEnv {_steadyProduction = 12 }
-        envs =  [defaultEnv,plusEnv]
-        envNames = ["default-prod","plus-prod"]
+  let run   = Run (toTerm 1, toTerm 100) 2025
+      table = randomCoefficients (runSeed run) specification
 
-    ------------------------------------------------------------------
-    print "start simulation"
-    results <- mapConcurrently (runSimulation gen) envs
-    let resMap = M.fromList
-               $ zip envNames results
+      economy :: Quantity -> Setup FixedPrice
+      economy = initialEconomy (producers products) table
 
+  writeTable table
+  runScenario run "default-prod" (economy 10)
+  runScenario run "plus-prod" (economy 12)
 
-    ------------------------------------------------------------------
-    print "writing data..."
-    -- coefficient Table
-    matWithFinalDemand <- getInputCoefficients (resMap M.! "default-prod") (fstC,lastC)
-    writeIOMatrix (csv_dir ++ "io.csv") matWithFinalDemand
-
-    let header_func_stock  = [(T.pack $ "Stock_" ++ show i, \w t -> getTermStock w t i)
-                             | i <- [fstC..lastC]]
-        header_func_profit = [(T.pack $ "Profit_" ++ show i, \w t -> getTermGrossProfit w t i)
-                             | i <- [fstC..lastC]]
-
-    forConcurrently_ envNames $ \n -> do
-        let wld = resMap M.! n
-        ESV.writeFuncResults header_func_stock  (T.pack . show)
-            [initTerm .. lastTerm] wld (csv_dir ++ n ++ "/stock.csv")
-        ESV.writeFuncResults header_func_profit (T.pack . show)
-            [initTerm .. lastTerm] wld (csv_dir ++ n ++ "/profit.csv")
-
-    ------------------------------------------------------------------
-    print "visualizing with Haskell..."
-    forConcurrently_ envNames $ \n -> do
-        ESV.plotLineVector getTermStock
-                           ((fstC,initTerm),(lastC,lastTerm))
-                           (resMap M.! n)
-                           (fig_dir ++ n ++ "/")
-                           (T.pack "Stock")
-
-        ESV.plotLineVector getTermGrossProfit
-                   ((fstC,initTerm),(lastC,lastTerm))
-                   (resMap M.! n)
-                   (fig_dir ++ n ++ "/")
-                   (T.pack "GrossProfit")
-
-    print "visualizing with Python..."
-    exitCode <- rawSystem "uv" ["run", "--script", "examples/basic/visualize_fixedPriceIO.py"]
-    case exitCode of
-        ExitSuccess -> print "Python visualization completed successfully"
-        ExitFailure n -> print $ "Python visualization failed with exit code: " ++ show n
-
-    print "end"
+  result <- tryIOError
+          $ rawSystem "uv" ["run", "--script", "examples/basic/visualize_fixedPriceIO.py"]
+  case result of
+    Left problem             -> putStrLn ("Plotting failed: " <> show problem)
+    Right (ExitFailure code) -> putStrLn ("Plotting failed with exit code " <> show code)
+    Right ExitSuccess        -> putStrLn "Python plots written."

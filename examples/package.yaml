@@ -99,14 +99,15 @@ executables:
 
   fixed-price-io:
     <<: *exe-defaults
+    when: &simulation-conditions
+    - condition: os(darwin)
+      ghc-options: ['-optl-Wl,-no_warn_duplicate_libraries']
+    - condition: flag(split-network)
+      then:
+        dependencies: [exchangealgebra-simulation]
+      else:
+        buildable: false
     main:                fixedPriceIO.hs
-    source-dirs:         basic
-
-  # 200-company simulation with spill-to-disk on MoneyDouble (fast FP), used as
-  # the performance-roadmap baseline.
-  fixed-price-io-spill:
-    <<: *exe-defaults
-    main:                fixedPriceIOSpill.hs
     source-dirs:         basic
 
   repr-baseline:
@@ -128,15 +129,14 @@ executables:
 
   contract-economy:
     <<: *exe-defaults
-    when:
-    - condition: os(darwin)
-      ghc-options: ['-optl-Wl,-no_warn_duplicate_libraries']
-    - condition: flag(split-network)
-      then:
-        dependencies: [exchangealgebra-simulation]
-      else:
-        buildable: false
+    when: *simulation-conditions
     main:                runContractEconomy.hs
+    source-dirs:         simulation
+
+  contract-economy-spill:
+    <<: *exe-defaults
+    when: *simulation-conditions
+    main:                spillContractEconomy.hs
     source-dirs:         simulation
 
 benchmarks:
