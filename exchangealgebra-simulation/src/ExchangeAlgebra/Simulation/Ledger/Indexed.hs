@@ -104,7 +104,7 @@ import GHC.Generics (Generic)
 import ExchangeAlgebra.Algebra (Alg, foldEntries)
 import qualified ExchangeAlgebra.Algebra as Algebra
 import ExchangeAlgebra.Algebra.Base (Element, Hat(..), HatBaseClass(..))
-import ExchangeAlgebra.Algebra.Element (matchesQuery)
+import ExchangeAlgebra.Algebra.Element (haveWildcard, matchesQuery)
 import ExchangeAlgebra.Accounting.Exchange (ExBaseClass(..))
 import ExchangeAlgebra.Journal (Journal, Note)
 import qualified ExchangeAlgebra.Journal as Journal
@@ -320,11 +320,20 @@ componentsOf :: (Note n, Partition b) => Ledger n b -> Group b -> [PartKey b]
 componentsOf ledger group = sort $ HashMap.keys $
     HashMap.lookupDefault HashMap.empty group (groupIndex ledger)
 
--- | Select matching keys with ExchangeAlgebra's 'matchesQuery' predicate.
--- Only query wildcards are patterns; stored wildcards are ordinary values.
--- Complexity: O(m + r log r) for m stored keys and r matches.
+-- | Select matching bases in ascending order. Only query wildcards act as patterns.
+-- A query without wildcards returns the query base on a match. It equals
+-- the stored base under @(==)@, but fields ignored by @(==)@ come from
+-- the query. A wildcard query returns the matching stored bases.
+-- An exact lookup takes expected O(1) time independent of the number m
+-- of bases in the component. Wildcard queries take O(m + r log r) for r matches.
 selectAscending :: Element a => a -> HashMap a value -> [(a, value)]
-selectAscending query = sortOn fst . filter (matchesQuery query . fst) . HashMap.toList
+selectAscending query totals
+    -- An empty component needs no evaluation of the query base.
+    | HashMap.null totals = []
+    | haveWildcard query  = sortOn fst (filter (matchesQuery query . fst) (HashMap.toList totals))
+    | otherwise = case HashMap.lookup query totals of
+        Just value -> [(query, value)]
+        Nothing    -> []
 
 -- | Resolve a query within one component's net index, in ascending base order.
 -- Only wildcards in @base q@ match arbitrary coordinates; stored wildcards are
@@ -332,8 +341,13 @@ selectAscending query = sortOn fst . filter (matchesQuery query . fst) . HashMap
 -- Missing components and queries with no matches return @[]@. Matched bases
 -- whose balances reached zero after the last carryover remain in the result;
 -- bases dropped by carryover are absent.
--- Law: IX-8b. Complexity: O(m + r log r), where m is the component's base count
--- and r is the number of matches. The journal and other components are not scanned.
+--
+-- A query without wildcards returns the query base on a match. It equals
+-- the stored base under @(==)@, but fields ignored by @(==)@ come from
+-- the query. A wildcard query returns the matching stored bases.
+-- An exact lookup takes expected O(1) time independent of the number m
+-- of bases in the component. Wildcard queries take O(m + r log r) for r matches.
+-- Law: IX-8b.
 queryIn :: (Note n, Partition b) => Ledger n b -> PartKey b -> b -> [(BasePart b, Signed)]
 queryIn ledger key query =
     [(coordinates, Signed value) | (coordinates, value) <- selectAscending (base query) totals]
@@ -353,8 +367,13 @@ sidesIn ledger key = HashMap.lookupDefault HashMap.empty key (sideIndex ledger)
 -- one component and sorted by base. Matching is one-way as in 'queryIn'; the
 -- query's hat is ignored and the 'PostSide' argument selects the side.
 -- An absent note, component, side, or match returns @[]@.
--- Law: IX-4. Complexity: O(m + r log r), where m is the component's base count in this
--- note-side index and r is the number of matches. No journal scan is performed.
+--
+-- A query without wildcards returns the query base on a match. It equals
+-- the stored base under @(==)@, but fields ignored by @(==)@ come from
+-- the query. A wildcard query returns the matching stored bases.
+-- An exact lookup takes expected O(1) time independent of the number m
+-- of bases in the component. Wildcard queries take O(m + r log r) for r matches.
+-- Law: IX-4.
 flowIn :: (Note n, Partition b)
        => Ledger n b
        -> n

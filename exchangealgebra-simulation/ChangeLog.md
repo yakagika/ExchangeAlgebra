@@ -46,3 +46,11 @@
   and side. With `KeepAll`, concatenating the journals of successive
   `RowsAndEntries` chunks from a nonempty run reproduces the final accounting
   and contract journals in that order, including opening entries.
+- `Ledger.Indexed.queryIn` and `Ledger.Indexed.flowIn` look up a query without
+  wildcards directly instead of scanning the component. On a match they return
+  the query base, which equals the stored base under `(==)`. Fields that `(==)`
+  ignores therefore come from the query. Wildcard queries still return the
+  matching stored bases in ascending order.
+- `Ledger.Indexed.component` returns the stored balances without copying the
+  component, and `Ledger.Indexed.carryBeforeClosing` rebuilds only the notes
+  that receive carried balances. Results stay the same.

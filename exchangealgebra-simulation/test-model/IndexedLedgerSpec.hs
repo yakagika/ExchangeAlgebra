@@ -22,7 +22,7 @@ import Data.Binary.Put (runPut)
 import qualified Data.ByteString.Lazy as Bytes
 import qualified Data.HashMap.Strict as HashMap
 import qualified Data.HashSet as HashSet
-import Data.List (isInfixOf, sort)
+import Data.List (isInfixOf, sort, sortOn)
 import Data.Maybe (fromMaybe)
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
@@ -33,9 +33,11 @@ import Test.Hspec ( Spec
                   , describe
                   , expectationFailure
                   , it
+                  , shouldBe
                   , shouldThrow)
 
 import ExchangeAlgebra.Algebra hiding (map, filter)
+import ExchangeAlgebra.Algebra.Element (matchesQuery)
 import ExchangeAlgebra.Accounting.Closing ( ClosingSide(..)
                                              , SettleRule
                                              , closingSide
@@ -1510,9 +1512,75 @@ testClosing = do
         forAll (oneof [genIntegerCase, genFractionalCase]) $ \sample ->
             forAll (chooseInt (0, 4)) $ \dest -> checkClosing dest (build sample)
 
+-- | The tag distinguishes stored and requested elements with the same identity.
+data Tagged = Tagged Tiny Int deriving Show
+
+instance Eq Tagged where
+    Tagged a _ == Tagged b _ = a == b
+
+instance Ord Tagged where
+    compare (Tagged a _) (Tagged b _) = compare a b
+
+instance Hashable Tagged where
+    -- Force the two concrete keys into one collision bucket.
+    hashWithSalt salt (Tagged a _) = hashWithSalt salt (a == Any)
+
+instance Element Tagged where
+    wildcard = Tagged Any 0
+
+-- | Keep all bases together so a partial wildcard can match several entries.
+type TaggedBase = HatBase (Tiny, Tagged)
+
+instance Partition TaggedBase where
+    type PartKey TaggedBase = ()
+    partKey _ _ = ()
+    type Group TaggedBase = ()
+    groupOf _ _ = ()
+
+-- | Compare amount bits and base identities with independent component scans.
+checkSelection :: Spec
+checkSelection = do
+    it "returns query tags for exact matches and agrees with component scans" $
+        mapM_ (\q -> checkQuery (const q) q)
+            [ (First, Tagged First 99)
+            , (Second, Tagged Second 99)
+            , (First, Tagged Second 99)
+            ]
+    it "returns stored tags for wildcard matches and agrees with component scans" $
+        mapM_ (checkQuery id)
+            [ (First, wildcard)
+            , (wildcard, Tagged First 99)
+            , wildcard
+            ]
+  where
+    increases, decrease :: Posting Double TaggedBase
+    increases =
+        entry NotSide (checked 3) (First, Tagged Second 20) <>
+        entry NotSide (checked 4) (First, Tagged First 10) <>
+        entry NotSide (checked 5) (First, Tagged Any 30)
+    decrease = entry HatSide (checked 3) (First, Tagged Second 20)
+    -- The two single-side ledgers give flow magnitudes from net balances.
+    book, notBook, hatBook :: Ledger Int TaggedBase
+    notBook = post 1 increases emptyLedger
+    hatBook = post 1 decrease emptyLedger
+    book    = post 1 decrease notBook
+    scan :: Ledger Int TaggedBase -> (Tiny, Tagged) -> [((Tiny, Tagged), Signed)]
+    scan ledger q = sortOn fst $ filter (matchesQuery q . fst)
+                  $ HashMap.toList (component ledger ())
+    observe amount rows =
+        [(a, b, tag, castDoubleToWord64 (amount value)) | ((a, Tagged b tag), value) <- rows]
+    checkQuery resultBase q = do
+        let expected ledger = [(resultBase key, value) | (key, value) <- scan ledger q]
+        observe getSigned (queryIn book () (Not :< q)) `shouldBe` observe getSigned (expected book)
+        observe id (flowIn book 1 () NotSide (Hat :< q))
+            `shouldBe` observe getSigned (expected notBook)
+        observe id (flowIn book 1 () HatSide (Not :< q))
+            `shouldBe` observe (abs . getSigned) (expected hatBook)
+
 -- | Register indexed-ledger laws and fixed regressions with Hspec.
 indexedLedgerSpec :: Spec
 indexedLedgerSpec = describe "indexed ledger" $ do
+    checkSelection
     it "IX-1 integer net" $ quickProperty "IX-1 integer net" propIntegerNet
     it "IX-2 exact net E1" $ quickProperty "IX-2 exact net E1" propExactNet
     it "IX-3 component partition agrees with wildcard query before and after carry" $
