@@ -146,7 +146,7 @@ benchmarks:
   bench-core:
     main:                Bench.hs
     source-dirs:         benchmark
-    other-modules:       [Paths_exchangealgebra_examples]
+    other-modules:       [Paths_exchangealgebra_examples, SimBench]
     dependencies:
     - criterion          >= 1.6 && < 1.7
     ghc-options:
@@ -154,7 +154,12 @@ benchmarks:
     - -rtsopts
     when:
     - condition: flag(split-network)
-      dependencies: [exchangealgebra-simulation]
+      source-dirs:       simulation
+      other-modules:     [ContractEconomy]
+      dependencies:
+      - exchangealgebra-simulation
+      - bytestring       >= 0.11 && < 0.13
+      - filepath         >= 1.4 && < 1.6
     - condition: os(darwin)
       ghc-options:
       - '-optl-Wl,-no_warn_duplicate_libraries'

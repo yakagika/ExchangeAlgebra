@@ -424,6 +424,7 @@ benchmark bench-core
   main-is: Bench.hs
   other-modules:
       Paths_exchangealgebra_examples
+      SimBench
   hs-source-dirs:
       benchmark
   ghc-options: -O2 -rtsopts
@@ -446,7 +447,13 @@ benchmark bench-core
     , unordered-containers >=0.2.19 && <0.3
   default-language: Haskell2010
   if flag(split-network)
+    other-modules:
+        ContractEconomy
+    hs-source-dirs:
+        simulation
     build-depends:
-        exchangealgebra-simulation
+        bytestring >=0.11 && <0.13
+      , exchangealgebra-simulation
+      , filepath >=1.4 && <1.6
   if os(darwin)
     ghc-options: -optl-Wl,-no_warn_duplicate_libraries

@@ -280,8 +280,59 @@ closing takes 120.3 ms with `--shared-columns` against 94.3 ms without it.
 
 Tested with exchangealgebra-0.7.0.1 on 2026-12-01.
 
+## Benchmark the simulation evaluator
+
+Run the `Sim` group from the repository root against the local simulation package.
+
+```bash
+stack bench exchangealgebra-examples:bench-core --benchmark-arguments 'Sim --time-limit 1'
+```
+
+For a smoke run that executes each case once and skips statistical analysis,
+use `Sim --iters 1` as the benchmark arguments.
+
+- `Sim/ledger` uses one indexed component containing 8, 64, or 512 bases. It measures
+  exact `queryIn` hits and misses, a wildcard `queryIn` that matches every base,
+  an exact `flowIn` hit, and `component`.
+- `Sim/carry` runs `carryBeforeClosing` on 64 or 512 contracts across four terms and
+  retains the last two terms. The fixture checks that 0%, 50%, or approximately 90%
+  of the contracts have zero outstanding balances. The 90% cases close 58 of 64
+  or 461 of 512 contracts. Integer cases fulfill one unit in one entry. Decimal
+  cases fulfill one unit in two entries of 0.1 and 0.9.
+- `Sim/model` runs a synthetic closed `ContractEconomy` with 8, 32, or 128 producers
+  for 10 or 30 terms. Its input-output table has four domestic customers per good,
+  with a coefficient sum of 10/32 in every row. Each run uses `KeepAll` or
+  `CarryoverAfter 1`, starts with seed 1729, and consumes every `firmSeries`
+  observation row. Before timing, each case builds and forces its input, runs
+  the model once, and checks for one observation row per producer per term.
+
+Criterion builds and forces both ledger fixtures before timing their operations.
+
+### Compare final journals across builds
+
+From the repository root, set `EA_SIM_DUMP` to an absolute directory path and
+run `bench-core` on each build. Each dump contains four `.bin` files for the
+closed and open inputs with both retention policies. Each run uses eight producers,
+12 terms, and seed 1729. Each file contains the final accounting and contract
+journals for one condition.
+
+```bash
+dump_root=$(mktemp -d)
+EA_SIM_DUMP="$dump_root/baseline" stack bench exchangealgebra-examples:bench-core
+EA_SIM_DUMP="$dump_root/candidate" stack bench exchangealgebra-examples:bench-core
+EA_SIM_COMPARE="$dump_root/baseline:$dump_root/candidate" \
+  stack bench exchangealgebra-examples:bench-core
+```
+
+Run the two dump commands from the baseline and candidate checkout roots, respectively.
+Keep the same `dump_root` when you switch checkouts.
+For each file pair, `EA_SIM_COMPARE` prints `bytes-equal` for identical files or
+decodes both files and compares both journals through `Journal.toMap`. It prints
+`map-equal` when both maps match and `differ` when decoding fails or a map differs.
+It prints `missing` with the affected directory for an absent expected dump and
+`unexpected` for an extra `.bin` file. Any `differ`, `missing`, or `unexpected`
+result makes the comparison exit with status 1.
+
 ## Roadmap follow-ups (not yet done)
 
-- Parameterize the `fixed-price-io-spill` simulation scale (`lastC`) via CLI or environment
-  variable to benchmark end-to-end runs.
 - Wire a CI job to detect regressions automatically.

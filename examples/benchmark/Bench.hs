@@ -41,7 +41,7 @@
 -- build / lookup / union operations where that hashing actually bites.
 module Main (main) where
 
-import           Criterion.Main
+import           Criterion.Main            hiding (defaultMain)
 import           Control.Exception       (evaluate)
 import           Control.DeepSeq          (NFData (..), force)
 import           Data.Bits                ((.&.), (.|.), shiftL)
@@ -70,6 +70,7 @@ import qualified ExchangeAlgebra.Accounting.TrialBalance.Balance as TrialBalance
 import qualified ExchangeAlgebra.IO.Output.Statements     as EW
 import qualified ExchangeAlgebra.Algebra.Posting as LP
 import qualified ExchangeAlgebra.Simulation.Network as Network
+import           SimBench                  (defaultMain, simBenchmarks)
 import           System.Random            (mkStdGen)
 
 -- | Complete benchmark coordinates for owner and two synthetic dimensions.
@@ -721,7 +722,7 @@ pairBenchmarks =
 
 main :: IO ()
 main = defaultMain $ gateShared "I" False ++ gateShared "D2" True ++ gateInteger
-    ++ referenceGate ++ pairBenchmarks ++
+    ++ referenceGate ++ pairBenchmarks ++ simBenchmarks ++
     -- The large operand is a Liner. The small operand hits one existing and
     -- one new base key. All inputs are forced before each timed operation.
     [ bgroup "Alg/big-plus-small"
