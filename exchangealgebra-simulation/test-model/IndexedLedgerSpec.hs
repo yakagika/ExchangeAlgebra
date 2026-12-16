@@ -276,6 +276,7 @@ propExactNet = forAll genFractionalCase $ \sample ->
     in conjoin (map agrees parts)
 
 -- | IX-3: components partition posted bases until carryover drops zero balances.
+-- An all-wildcard query returns the same stored bases and balance bits.
 propComponents :: Property
 propComponents = checkCoverage $ forAll genComponentCase $ \sample ->
     let before = build sample
@@ -288,12 +289,13 @@ propComponents = checkCoverage $ forAll genComponentCase $ \sample ->
         retained :: Set.Set TestPart
         retained = Set.filter ((/= 0) . netAt before) parts
 
+        keys :: [TestKey]
+        keys = Set.toList (Set.map keyOf parts)
+
         -- Check each partition against its expected domain and exact net readout.
         check :: TestLedger -> Set.Set TestPart -> Bool
-        check ledger expected = actual == expected && disjoint && values
+        check ledger expected = actual == expected && disjoint && values && queriesAgree
           where
-            keys = Set.toList (Set.map keyOf parts)
-
             members :: TestKey -> Set.Set TestPart
             members = Set.fromList . HashMap.keys . component ledger
 
@@ -304,9 +306,24 @@ propComponents = checkCoverage $ forAll genComponentCase $ \sample ->
 
             values = and [value == netAt ledger part
                          | key <- keys, (part, value) <- HashMap.toList (component ledger key)]
+
+            queriesAgree = all agrees keys
+
+            agrees :: TestKey -> Bool
+            agrees key = sort [(part, balanceBits value)
+                              | (part, value) <- HashMap.toList (component ledger key)]
+                      == [(part, balanceBits value)
+                         | (part, value) <- queryIn ledger key wildcardQuery]
+
+        wildcardQuery :: TestBase
+        wildcardQuery = merge HatNot (wildcard :: TestPart)
+
+        balanceBits :: Signed -> Word64
+        balanceBits = castDoubleToWord64 . getSigned
     in cover 30 (Set.size retained < Set.size parts) "zero balance before carry"
      $ counterexample (show sample)
-     $ conjoin [property (check before parts), property (check after retained)]
+     $ conjoin [counterexample "before carry" (check before parts)
+               , counterexample "after carry" (check after retained)]
 
 -- | IX-3/IX-1/IX-10: cancellation remains selectable before carry, then reposting
 -- restores the dropped base with exact bounded integer addition and group membership.
@@ -1393,7 +1410,8 @@ indexedLedgerSpec :: Spec
 indexedLedgerSpec = describe "indexed ledger" $ do
     it "IX-1 integer net" $ quickProperty "IX-1 integer net" propIntegerNet
     it "IX-2 exact net E1" $ quickProperty "IX-2 exact net E1" propExactNet
-    it "IX-3 component partition" $ quickProperty "IX-3 component partition" propComponents
+    it "IX-3 component partition agrees with wildcard query before and after carry" $
+        quickProperty "IX-3 component partition and wildcard query" propComponents
     it "IX-3/IX-1 settled base reposting and IX-10 membership" $
         quickProperty "IX-3/IX-1 settled base reposting" propSettledReposting
     it "IX-4 flows and clear" $ quickProperty "IX-4 flows and clear" propFlows

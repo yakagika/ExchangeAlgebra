@@ -89,6 +89,7 @@ import Data.Foldable (foldl')
 import Control.DeepSeq (NFData(..))
 import Control.Monad (replicateM)
 import Data.Binary (Binary(..), Get, Put)
+import Data.Coerce (coerce)
 import Data.Hashable (Hashable)
 import Data.HashMap.Strict (HashMap)
 import qualified Data.HashMap.Strict as HashMap
@@ -305,11 +306,11 @@ netAt ledger coordinates = Signed $
 
 -- | Read all indexed balances of a component, including bases whose balances
 -- reached zero after the last carryover. Carryover drops those zero-balance bases.
--- An absent component returns an empty map. Complexity: expected O(1) lookup
--- plus O(m) to wrap the m balances in v'Signed'. Map order is unspecified.
+-- An absent component returns an empty map. Map order is unspecified.
+-- The expected O(1) lookup returns the existing map with balances typed as v'Signed'.
 -- Law: IX-3.
 component :: (Note n, Partition b) => Ledger n b -> PartKey b -> HashMap (BasePart b) Signed
-component ledger key = HashMap.map Signed $
+component ledger key = coerce $
     HashMap.lookupDefault HashMap.empty key (netIndex ledger)
 
 -- | List the components ever posted to in a group, in ascending key order.
