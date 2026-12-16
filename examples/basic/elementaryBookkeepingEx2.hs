@@ -10,7 +10,6 @@ import qualified    ExchangeAlgebra         as EA
 import              ExchangeAlgebra
 import qualified ExchangeAlgebra.Accounting.Transfer as Transfer
 import Control.Monad (unless)
-import              ExchangeAlgebra.Simulate
 
 import qualified ExchangeAlgebra.Accounting.Statements as Statements
 import qualified ExchangeAlgebra.Accounting.TrialBalance as TrialBalance

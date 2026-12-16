@@ -84,13 +84,14 @@ finish world = do
       pure (M.Journals (Indexed.journal accounts) (Indexed.journal contracts))
 
 -- | Show preserves no sequence information. Read the Not side for diagnostics.
-valuesOf :: Book -> HM.HashMap (NoteT Production) [Double]
+valuesOf :: HM.HashMap k (A.Alg Double AccountBase) -> HM.HashMap k [Double]
 valuesOf = HM.map (reverse . A.foldEntries collect [])
   where
     collect xs v (B.Not B.:< _) = v : xs
     collect xs _ _              = xs
 
-checkBook :: Book -> Book -> IO ()
+checkBook :: (Eq k, Show k)
+          => HM.HashMap k (A.Alg Double AccountBase) -> HM.HashMap k (A.Alg Double AccountBase) -> IO ()
 checkBook want actual = do
   HM.map A.toASCList actual `shouldBe` HM.map A.toASCList want
   (actual == want, valuesOf actual) `shouldBe` (True, valuesOf want)
@@ -129,3 +130,45 @@ orderSpec = describe "Within-base order under KeepAll" $ do
         checkBook (expected [(first, added), (second, [initial])]) (J.toMap (select a))
         checkBook (expected [(second, added)]) (J.toMap (select b))
         pure [a, b]
+  describe "Hat and Not on one base under KeepAll" $
+    it "keeps both terms in posting order in each ledger" $ do
+      first <- termAt 1
+      run <- runOf 1 1
+      report <- requireRight (M.runModelWith @Offsetting (M.withRetention KeepAll)
+                              offsetSetup run M.finalJournals)
+      Just books <- pure (M.reportJournals report)
+      checkBook (offsetExpected first 5) (J.toMap (M.accountJournal books))
+      checkBook (offsetExpected first 11) (J.toMap (M.contractJournal books))
+
+-- | A model that reverses each posting on the same bases within one term.
+data Offsetting
+
+data OffsetEvent = Offset
+  deriving stock (Bounded, Enum, Eq, Generic, Ord, Show)
+  deriving anyclass (Binary, Hashable, NFData)
+
+instance ModelSig Offsetting where
+  type EventT Offsetting = OffsetEvent
+  type KeyT   Offsetting = SectorId
+  type BaseT  Offsetting = AccountBase
+  stageOf _ Offset = C.stage $ do
+    C.post (move 5)
+    C.post (back 5)
+    C.postContract (move 11 .+ back 11)
+
+back :: Double -> C.Entries AccountBase
+back v = v .@ C.Hat :< goods .+ v .@ C.Not :< materials
+
+offsetSetup :: Eval.Setup Offsetting
+offsetSetup = Eval.Setup
+  { Eval.setupParams    = ()
+  , Eval.setupAgents    = Map.singleton (SectorId 1) ()
+  , Eval.setupShared    = ()
+  , Eval.setupAccounts  = C.atStart []
+  , Eval.setupContracts = C.atStart [] }
+
+-- | Written without the evaluator: the four terms in the order the stage adds them.
+offsetExpected :: Term -> Double -> HM.HashMap (NoteT Offsetting) (A.Alg Double AccountBase)
+offsetExpected term v = HM.singleton (Model Offset, term) $ A.fromList
+  [ v A..@ (B.Not B.:< goods), v A..@ (B.Hat B.:< materials)
+  , v A..@ (B.Hat B.:< goods), v A..@ (B.Not B.:< materials) ]

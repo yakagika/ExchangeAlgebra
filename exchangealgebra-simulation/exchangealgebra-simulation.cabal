@@ -158,7 +158,6 @@ test-suite simulation-network
   type: exitcode-stdio-1.0
   main-is: Main.hs
   other-modules:
-      Simulation.MarketSpec
       Simulation.NetworkSpec
       Simulation.OptimizeSpec
       Support
@@ -168,7 +167,6 @@ test-suite simulation-network
   ghc-options: -Wall -threaded -rtsopts -feager-blackholing -with-rtsopts=-N2
   build-depends:
       base >=4.19 && <5
-    , binary ==0.8.*
     , containers >=0.6 && <0.8
     , deepseq >=1.4 && <1.6
     , directory ==1.3.*
@@ -176,6 +174,5 @@ test-suite simulation-network
     , exchangealgebra-simulation
     , random ==1.2.*
     , text >=2.0 && <2.2
-    , unordered-containers >=0.2.19 && <0.3
     , vector ==0.13.*
   default-language: Haskell2010
