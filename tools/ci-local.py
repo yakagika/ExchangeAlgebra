@@ -26,6 +26,10 @@ Usage:
     uv run --script tools/ci-local.py                  # build-test, build-test-no-visualize, orphan-instances, build-test-ghc98
     uv run --script tools/ci-local.py --job build-test # one job
     uv run --script tools/ci-local.py --list           # print the steps without running them
+    uv run --script tools/ci-local.py --job build-test --step "Build simulation with -Werror"
+
+Because `--step` runs only the steps you specify, use a tree where you have
+already run any prerequisite steps, such as a build.
 """
 
 from __future__ import annotations
@@ -156,6 +160,8 @@ def check_supported(job: str, data: dict) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--job", action="append", help="job name in ci.yml (repeatable)")
+    parser.add_argument("--step", metavar="NAME", action="append", type=str.strip,
+                        help="exact step name in the selected jobs (repeatable)")
     parser.add_argument("--list", action="store_true", help="print the steps and exit")
     args = parser.parse_args()
 
@@ -171,24 +177,42 @@ def main() -> int:
         print("ci.yml uses syntax this reader does not interpret:\n  " + "\n  ".join(problems), file=sys.stderr)
         return 2
 
-    failures = []
+    if args.step:
+        selected = [job for job in jobs if job in selected]
+
+    steps = []
     for job in selected:
         for step in jobs[job]["steps"]:
             keys = step["keys"]
-            if "run" not in keys:
-                continue
-            name = keys.get("name") or f"(unnamed step at line {step['line']})"
-            if SKIP_NAME.match(name):
-                continue
-            local = localize(keys["run"])
-            print(f"[{job}] {name}\n  $ {local}", flush=True)
-            if args.list:
-                continue
-            result = subprocess.run(["bash", "-c", local], cwd=root)
-            status = "PASS" if result.returncode == 0 else f"FAIL (exit {result.returncode})"
-            print(f"  -> {status}", flush=True)
-            if result.returncode != 0:
-                failures.append(f"{job}: {name}")
+            name = keys.get("name", "")
+            if "run" in keys and not SKIP_NAME.match(name):
+                steps.append((job, step))
+
+    if args.step:
+        names = {step["keys"].get("name") for _, step in steps}
+        missing = [name for name in args.step if not name or name not in names]
+        if missing:
+            print("unknown step(s): " + ", ".join(repr(name) for name in missing), file=sys.stderr)
+            print("selectable steps in the selected jobs:", file=sys.stderr)
+            for job, step in steps:
+                if name := step["keys"].get("name"):
+                    print(f"  [{job}] {name}", file=sys.stderr)
+            return 2
+        steps = [(job, step) for job, step in steps if step["keys"].get("name") in args.step]
+
+    failures = []
+    for job, step in steps:
+        keys = step["keys"]
+        name = keys.get("name") or f"(unnamed step at line {step['line']})"
+        local = localize(keys["run"])
+        print(f"[{job}] {name}\n  $ {local}", flush=True)
+        if args.list:
+            continue
+        result = subprocess.run(["bash", "-c", local], cwd=root)
+        status = "PASS" if result.returncode == 0 else f"FAIL (exit {result.returncode})"
+        print(f"  -> {status}", flush=True)
+        if result.returncode != 0:
+            failures.append(f"{job}: {name}")
     if failures:
         print("failed steps:\n  " + "\n  ".join(failures), file=sys.stderr)
         return 1
