@@ -2,12 +2,17 @@
 #
 # Intended for users who sparse-clone or `degit` only the examples/
 # subtree. Running `stack build` from inside this directory fetches the
-# upstream library pinned below.
+# upstream library packages pinned below.
+#
+# Until exchangealgebra 0.8 and exchangealgebra-simulation are on Hackage,
+# the pin is a commit of the GitHub repository, because the examples use the
+# simulation package. After the release the pin returns to Hackage versions.
 #
 # Developers working in this repository should build from the repository
 # root using /stack.yaml, which treats `..` and `examples/` as local
-# packages so edits to src/ are picked up immediately. See the project's
-# CLAUDE.md for the rationale of keeping both files.
+# packages so edits to src/ are picked up immediately. This file builds the
+# examples against the pinned library instead, as a user outside the
+# repository would.
 #
 resolver: lts-24.65
 
@@ -15,8 +20,12 @@ packages:
 - '.'
 
 extra-deps:
-- exchangealgebra-0.7.0.1
+- git: https://github.com/yakagika/ExchangeAlgebra.git
+  commit: 15a6e54e4db37bf61a78c74cdc42a6f8dc460474
+  subdirs:
+  - .
+  - exchangealgebra-simulation
 
 flags:
-  exchangealgebra:
-    visualize: true
+  exchangealgebra-examples:
+    split-network: true

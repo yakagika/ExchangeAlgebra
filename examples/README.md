@@ -66,9 +66,12 @@ cd my-examples
 
 ### Standalone builds
 
-A companion `examples/stack.yaml` is checked in, pinning the released
-`exchangealgebra-0.7.0.1` from Hackage via `extra-deps`. So after a sparse
-checkout or `degit`, the following just works:
+A companion `examples/stack.yaml` is checked in. The simulation examples use
+`exchangealgebra-simulation`, which is not yet on Hackage. Until it and
+`exchangealgebra` 0.8 are released, the file pins a commit of this GitHub
+repository, takes both library packages from that commit, and enables the
+`split-network` flag. After a sparse checkout or `degit`, the following commands
+build every example:
 
 ```bash
 cd examples       # or my-examples in the degit case
@@ -76,11 +79,10 @@ stack build
 stack exec -- ebex1
 ```
 
-Inside the full repository, building from the root (`/stack.yaml`) treats `..` and
-`examples/` as local packages and ignores `examples/stack.yaml`. Run the standalone
-flow only if you specifically want to verify the Hackage-version experience.
-For the three simulation executables, build from the repository root.
-Its Stack configuration enables `split-network` and includes `exchangealgebra-simulation`.
+Inside the full repository, building from the root (`/stack.yaml`) treats `..`,
+`examples/`, and `exchangealgebra-simulation/` as local packages and ignores
+`examples/stack.yaml`. Use the standalone build only to check what a user
+outside the repository builds.
 
 ## Building & Running
 
@@ -124,13 +126,14 @@ run.
 ## Versions that build each example
 
 Run the commands from the root of a full clone. The standalone
-`examples/stack.yaml` uses Stackage `lts-24.65` and pins the Hackage release
-`exchangealgebra-0.7.0.1`. The table distinguishes the current simulations from earlier versions.
+`examples/stack.yaml` uses Stackage `lts-24.65`. At a release tag it pins the
+Hackage release of that tag; on the development branch it pins a commit of this
+repository. The table distinguishes the current simulations from earlier versions.
 
 | Example | Kind | Builds with | How to reproduce | Notes |
 |---|---|---|---|---|
 | `basic/elementaryBookkeepingEx*` | teaching | Hackage `exchangealgebra-0.7.0.1`; tag `v0.7.0.1` | `git checkout v0.7.0.1 && cd examples && stack build` | Uses the 0.7 API. Use tag `v0.6.1.1` for the 0.6 API. |
-| `fixed-price-io`, `contract-economy`, `contract-economy-spill` | simulation | Local `exchangealgebra-simulation` | `stack build exchangealgebra-examples` from the repository root | The six-firm example uses `Double` and a new random sequence. Its results differ from those in 0.7. |
+| `fixed-price-io`, `contract-economy`, `contract-economy-spill` | simulation | Local `exchangealgebra-simulation`, or the commit pinned in `examples/stack.yaml` | `stack build exchangealgebra-examples` from the repository root, or `cd examples && stack build` | The six-firm example uses `Double` and a new random sequence. Its results differ from those in 0.7. |
 | Earlier `basic/fixedPriceIO`, `fixedPriceIOSpill` (named `simulateEx1`, `simulateEx2Fast` before 0.6.0.0) | simulation | Hackage `exchangealgebra-0.7.0.1`; tag `v0.7.0.1`. SICE reproduction: commit `543e268` (`0.5.0.0` release). | `git checkout v0.7.0.1 && cd examples && stack build`<br>`git checkout 543e268 && cd examples && stack build` | General simulation examples using the 0.7 API (executables `sim1` → `fixed-price-io`, `sim2fast` → `fixed-price-io-spill`). `simulateEx2` (`sim2`), the `MoneyDecimal` version of `simulateEx2Fast`, is removed in 0.6.0.0; use tag `v0.5.3.0` or commit `543e268` to build it. |
 | `benchmark/` | benchmark | Hackage `exchangealgebra-0.7.0.1`; tag `v0.7.0.1` | `git checkout v0.7.0.1 && cd examples && stack build` | Remains in this repository. |
 

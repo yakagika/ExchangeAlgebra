@@ -158,6 +158,49 @@ jobs:
       - name: Check P2 compatibility clients (core only)
         run: EA_CORE_ONLY=1 STACK_ARGS="--system-ghc --no-install-ghc" bash test/compat-clients/check.sh
 
+  # The examples as a user who copied only examples/ builds them: with
+  # examples/stack.yaml and the library pin written there, not with the
+  # packages of this checkout. The other jobs build from the root, where the
+  # examples use the local library, so a pin that no longer builds would pass
+  # them. tools/check-standalone.sh describes how ci-local.py runs this job
+  # before the pinned commit is on GitHub.
+  standalone-examples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # ghcup's install of GHC takes about 3 minutes; restore it instead.
+      - name: Cache GHC 9.10.3
+        uses: actions/cache@v4
+        with:
+          path: /usr/local/.ghcup/ghc/9.10.3
+          key: ${{ runner.os }}-ghcup-ghc-9.10.3
+
+      - uses: haskell-actions/setup@v2
+        with:
+          enable-stack: true
+          stack-version: latest
+          ghc-version: '9.10.3'
+
+      - name: Cache Stack dependencies (standalone examples)
+        uses: actions/cache@v4
+        with:
+          path: ~/.stack
+          key: ${{ runner.os }}-deps-standalone-${{ hashFiles('examples/stack.yaml', 'examples/stack.yaml.lock', 'examples/package.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-deps-standalone-
+
+      - name: Cache build products (standalone examples)
+        uses: actions/cache@v4
+        with:
+          path: examples/.stack-work-standalone
+          key: ${{ runner.os }}-work-standalone-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-work-standalone-
+
+      - name: Build examples with the pin in examples/stack.yaml
+        run: STACK_ARGS="--system-ghc --no-install-ghc" bash tools/check-standalone.sh
+
   # Orphan instances: every instance the library, the examples, the tests and
   # the benchmark define outside the module of its class or type must be in the
   # baseline (test/fixtures/export-surface-p2/orphans.txt). GHC reports orphans

@@ -1,5 +1,6 @@
 .stack-work/
 .stack-work-orphans/
+.stack-work-standalone/
 *~
 .DS_Store
 dist
