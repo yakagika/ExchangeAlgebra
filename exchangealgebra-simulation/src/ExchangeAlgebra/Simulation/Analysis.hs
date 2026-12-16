@@ -49,6 +49,7 @@ module ExchangeAlgebra.Simulation.Analysis
     , rippleEffect
     ) where
 
+import Control.Exception (PatternMatchFail(..), throwIO)
 import Control.Monad (forM_, when)
 import Data.Array.IO (IOArray, getBounds, newArray, readArray, writeArray)
 import Data.Ix (range)
@@ -76,10 +77,9 @@ identity n = newArray ((1, 1), (n, n)) 0 >>= \arr -> do
 inverse :: IOArray (Int, Int) Double -> IO (IOArray (Int, Int) Double)
 inverse mat = do
     bnds <- getBounds mat
-    -- @inverse@ is only ever called on a 1-indexed square matrix, so the bounds
-    -- are @((1,1),(n,n))@; matching @((1,1),(n,_))@ is intentionally partial
-    -- (audited invariant) — a non-1-indexed matrix is a programmer error here.
-    let ((1,1),(n,_)) = bnds
+    n <- case bnds of
+        ((1,1),(rows,_)) -> pure rows
+        _ -> throwIO (PatternMatchFail "inverse: expected matrix origin (1,1)")
     inv <- identity n
 
     forM_ [1..n] $ \i -> do

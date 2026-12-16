@@ -5,8 +5,8 @@
 
     Released under the MIT license
 
-    CSV output of simulation results. Import this module to stream function
-    results as time-series CSV without requiring Chart.
+    Import this module to stream function results as time-series CSV.
+    To plot the results, read the CSV file with a tool such as Python.
 
     == Operations
 
@@ -21,7 +21,7 @@
 
     Supply a formatter for the @Time@ column and a list of terms in
     row order. For spill-file restoration, see
-    "ExchangeAlgebra.Simulate.Spill". Use 'writeTermIO' for term slices
+    "ExchangeAlgebra.Simulation.Spill". Use 'writeTermIO' for term slices
     and 'writeIOMatrix' for two-dimensional matrices.
 -}
 

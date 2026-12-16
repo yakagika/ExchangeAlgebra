@@ -231,9 +231,7 @@ threadGenes f (x:xs) g =
     in (y : ys, g2)
 
 -- | One standard-normal draw via Box–Muller. The first uniform is lifted
---   away from zero so @log u1@ stays finite. (The unguarded @normal@ in
---   "ExchangeAlgebra.Simulate" has a @log 0@ failure mode and must not be
---   copied here.)
+--   away from zero so @log u1@ stays finite.
 gauss :: StdGen -> (Double, StdGen)
 gauss g0 =
     let (u1raw, g1) = uniformR (0 :: Double, 1) g0

@@ -1,10 +1,6 @@
 module MixedPath where
 
 import qualified OldPath as Old
-import qualified ExchangeAlgebra.Simulate as OldSimulate
-import qualified ExchangeAlgebra.Simulation.Analysis as Analysis
-import qualified ExchangeAlgebra.Render.Simulation as OldSimulationOutput
-import qualified ExchangeAlgebra.Simulation.Output as SimulationOutput
 import ExchangeAlgebra.Algebra.Base (HatBase)
 import ExchangeAlgebra.Accounting.Account (AccountTitles(Cash))
 import qualified ExchangeAlgebra.Accounting.Account as Account
@@ -76,13 +72,6 @@ mixedInput :: Core.Alg Double (HatBase Account.AccountTitles)
 mixedInput = Input.postingFromSide Account.Debit Cash 1
 
 mixedOutput = OutputStatements.accountLedgerRowsJournal [Cash] Old.journalClient
-
-mixedAnalysis matrix = do
-    inverse <- OldSimulate.leontiefInverse matrix
-    Analysis.rippleEffect 1 inverse
-
-mixedSimulationOutput :: OldSimulationOutput.Header -> SimulationOutput.Header
-mixedSimulationOutput = id
 
 -- | Feed an identifier from the retained admission entry point to its new owner.
 mixedTransaction :: Bool

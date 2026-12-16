@@ -34,9 +34,8 @@
     == Design notes
 
     * The objective is monadic (@'Candidate' strategy -> m Double@) so that
-      it can run stateful simulations, e.g. the @ST s@ state spaces of
-      "ExchangeAlgebra.Simulate". Solvers only require 'Monad', nothing
-      stronger.
+      it can evaluate a candidate in a stateful simulation. Solvers require
+      only a 'Monad' instance.
     * Randomness is threaded internally by each solver from a seed in its
       'Config' (a pure generator, sequentially updated), so no random-monad
       constraint leaks into the objective. Runs are reproducible given the

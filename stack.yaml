@@ -53,8 +53,6 @@ extra-deps: []
 flags:
   exchangealgebra-examples:
     split-network: true
-  exchangealgebra:
-    visualize: true
 
 # Extra package databases containing global packages
 # extra-package-dbs: []

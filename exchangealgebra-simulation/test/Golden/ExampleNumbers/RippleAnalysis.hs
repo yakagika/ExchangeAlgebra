@@ -2,11 +2,10 @@
 module Golden.ExampleNumbers.RippleAnalysis (numericRows) where
 
 import           Data.Array.IO (IOArray, getAssocs, newListArray)
-import           Data.List (foldl')
+import qualified Data.List as L
 import qualified Data.Map.Strict as M
 import           Data.Word (Word64)
 import           GHC.Float (castDoubleToWord64)
-import           Numeric (showHex)
 import           System.Random (RandomGen (genWord32), StdGen, mkStdGen, randomR)
 
 import           ExchangeAlgebra.Simulation.Analysis (leontiefInverse, rippleEffect)
@@ -19,7 +18,7 @@ type NumericRow = (String, Industry, Industry, Word64, String)
 
 -- | Reproduce the example's first term with seed 42 and in-house ratio 0.4.
 coefficientColumns :: M.Map Industry [Double]
-coefficientColumns = fst $ foldl' addColumn (M.empty, mkStdGen 42) [1 .. 10]
+coefficientColumns = fst $ L.foldl' addColumn (M.empty, mkStdGen 42) [1 .. 10]
   where
     addColumn (columns, generator) industry =
         let (samples, nextGenerator) = drawSamples generator
@@ -33,6 +32,7 @@ coefficientColumns = fst $ foldl' addColumn (M.empty, mkStdGen 42) [1 .. 10]
             clipped = map (\value -> if value < 0.1 then 0 else value) values
         in (clipped ++ [0], nextGenerator)
 
+    draw :: Int -> StdGen -> ([Double], StdGen)
     draw 0 generator = ([], generator)
     draw remaining generator =
         let (value, nextGenerator) = randomR (0, 1.0) generator
@@ -40,7 +40,7 @@ coefficientColumns = fst $ foldl' addColumn (M.empty, mkStdGen 42) [1 .. 10]
         in (value : values, finalGenerator)
 
     skipGenerator generator =
-        foldl' (\current _ -> snd (genWord32 current)) generator [1 .. 1000]
+        L.foldl' (\current _ -> snd (genWord32 current)) generator [1 .. 1000 :: Int]
 
 -- | Calculate the first-term input matrix, inverse, and ninth-industry ripple.
 numericRows :: IO [NumericRow]

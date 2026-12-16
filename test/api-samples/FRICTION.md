@@ -58,6 +58,7 @@
 - 起きたこと: 境界 `((1, 1), (2, 2))`, 要素 `[0, 0.2, 0.3, 0]` の配列では `leontiefInverse` は成功したが, `rippleEffect 3 matrix` は `Error in array index` で実行を止めた. `((0, 0), (1, 1))` では始点 `(1, 1)` を前提にする pattern の非網羅例外になった. この範囲の配列前提は公開 Haddock だけでは掴みにくかった.
 - 回避: `rippleEffect` を見本の実行経路から外し, 逆行列と需要ベクトルから産出を計算した. `rippleEffect` 自体は未使用のままである.
 - API: `ExchangeAlgebra.Simulate.Analysis.rippleEffect` / `leontiefInverse`.
+- 現行の両関数は `exchangealgebra-simulation` の `ExchangeAlgebra.Simulation.Analysis` から import する.
 
 ## 9. 独自基底の会計出力に instance の記述が要る
 

@@ -9,7 +9,10 @@ Import "ExchangeAlgebra.Simulation.Network" for trade networks and input
 coefficients. The adapters in "ExchangeAlgebra.Simulation.Network.Flows",
 "ExchangeAlgebra.Simulation.Network.Csv" and
 "ExchangeAlgebra.Simulation.Network.Journal" provide industrial flows,
-CSV input and journal summation. This entry point exports no names.
+CSV input, and journal summation. Use "ExchangeAlgebra.Simulation.Analysis" for
+Leontief inverses and ripple effects and "ExchangeAlgebra.Simulation.Output"
+for CSV files. Use "ExchangeAlgebra.Simulation.Spill" to write completed
+terms and restore both journals. This entry point exports no names.
 
 > import ExchangeAlgebra.Simulation ()
 

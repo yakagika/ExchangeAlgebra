@@ -21,7 +21,7 @@ extra-source-files:
 - tools/check-export-surface.py
 - tools/check-orphans.py
 
-synopsis:            Exchange Algebra for bookkeeping and economic simulation
+synopsis:            Exchange Algebra for bookkeeping and financial reporting
 category:            Accounting, Finance, Math
 
 description: >-
@@ -31,36 +31,21 @@ description: >-
   the Not direction expresses an increase. Term values are non-negative. The
   package provides journals with notes, accounting
   operations such as closing, transfers, trial balances, and financial
-  statements, CSV input and output, and a state-space framework for economic
-  simulation. See the README for a guide and the changelog for migration notes.
+  statements, and CSV input and output. See the README for a guide and the changelog for migration notes.
 
 dependencies:
 - base                  >= 4.19    && < 5
 - text                  >= 2.0     && < 2.2
 - time                  >= 1.12    && < 1.15
 - containers            >= 0.6     && < 0.8
-- unicode-show          >= 0.1     && < 0.2
-- array                 >= 0.5.5   && < 0.6
-- random                >= 1.2     && < 1.3
 - scientific            >= 0.3.7   && < 0.4
-- parallel              >= 3.2     && < 3.3
 - deepseq               >= 1.4     && < 1.6
 - vector                >= 0.13    && < 0.14
-- async                 >= 2.2     && < 2.3
 - hashable              >= 1.4     && < 1.6
 - unordered-containers  >= 0.2.19  && < 0.3
 - binary                >= 0.8     && < 0.9
 - bytestring            >= 0.11    && < 0.13
 - Decimal               >= 0.5     && < 0.6
-
-flags:
-  visualize:
-    description: >-
-      Build ExchangeAlgebra.Simulate.Visualize, which needs Chart, Chart-cairo
-      and a cairo / pango toolchain. Enable with
-      --flag exchangealgebra:visualize to write PNG charts.
-    manual: true
-    default: false
 
 library:
   source-dirs: src
@@ -107,16 +92,6 @@ library:
   - ExchangeAlgebra.Journal.Stream
   - ExchangeAlgebra.Journal.Transfer
   - ExchangeAlgebra.Journal.Transfer.Rule
-  - ExchangeAlgebra.Render.Simulation
-  - ExchangeAlgebra.Simulate
-  - ExchangeAlgebra.Simulate.Analysis
-  - ExchangeAlgebra.Simulation.Analysis
-  - ExchangeAlgebra.Simulation.Output
-  - ExchangeAlgebra.Simulate.Engine
-  - ExchangeAlgebra.Simulate.Lite
-  - ExchangeAlgebra.Simulate.Policy
-  - ExchangeAlgebra.Simulate.Random
-  - ExchangeAlgebra.Simulate.Spill
   other-modules:
   - ExchangeAlgebra.Accounting.TrialBalance.Accum
   - ExchangeAlgebra.Accounting.Catalog
@@ -135,29 +110,13 @@ library:
   - ExchangeAlgebra.Accounting.Account.Vocabulary
   - ExchangeAlgebra.Accounting.Account.PostingPolicy
   - ExchangeAlgebra.Algebra.Transfer.Representation
-  - ExchangeAlgebra.Simulation.Array
   - ExchangeAlgebra.IO.Input.Conversion
   - ExchangeAlgebra.IO.Input.Checked
   - ExchangeAlgebra.IO.Input.Admission.Engine
   - ExchangeAlgebra.IO.Input.Admission.Evidence
   - ExchangeAlgebra.IO.Input.Admission.Representation
   - ExchangeAlgebra.IO.Input.Admission.Diagnostic
-  when:
-    - condition: flag(visualize)
-      then:
-        dependencies:
-        - Chart                 >= 1.9     && < 1.10
-        - Chart-cairo           >= 1.9     && < 1.10
-        exposed-modules:
-        - ExchangeAlgebra.Simulate.Visualize
-      else:
-        other-modules: []
-  # -feager-blackholing makes thunk-update code eager so that, under parallel
-  # evaluation (the Simulate.Lite ParChunk sparks force Journal messages via
-  # NFData), two threads entering the same thunk do not race a lazy blackhole
-  # and raise a spurious <<loop>>. The flag must be on the module that *builds*
-  # the thunk (the library), not only the spark site, so it is set here as well
-  # as on the example executables. Recommended for all parallel GHC programs.
+  # Mark shared thunks eagerly when parallel clients evaluate journal entries.
   ghc-options:
   - -feager-blackholing
 
@@ -177,10 +136,6 @@ tests:
     - Surface.Accounting
     - Surface.Render.Bookkeeping
     - Surface.Render.Csv
-    - Surface.Render.Simulation
-    - Surface.Simulate.Analysis
-    - Surface.Simulate.Engine
-    - Surface.Simulate.Random
     ghc-options:
     - -threaded
     - -rtsopts
@@ -223,7 +178,6 @@ tests:
     - Accounting.ProcedureLawSpec
     - IO.InputOutputSpec
     - IO.AccountNamesSpec
-    - Simulate.SimulateSpec
     - Algebra.ExactSumSpec
     - Admission.Spec
     - Algebra.ProjWildcardSpec
@@ -233,8 +187,6 @@ tests:
     - Golden.ReadoutBaseline
     - Golden.WireFormat
     - Golden.AdmissionBaseline
-    - Golden.ExampleNumbers.RippleAnalysis
-    - Golden.ExampleNumbers.RippleFixture
     - Journal.CarrySpec
     - Journal.SideTotalsSpec
     - Posting.NoNumPosted
@@ -258,7 +210,6 @@ tests:
     - exchangealgebra
     - directory          >= 1.3 && < 1.4
     - QuickCheck         >= 2.14 && < 3
-    - mtl                >= 2.3 && < 2.4
 
   # The representation tests inspect internal storage through the library sources.
   ExchangeAlgebra-columnar:
@@ -304,10 +255,6 @@ tests:
     - ExchangeAlgebra.Journal.Internal
     - ExchangeAlgebra.Journal.Stream
     - Journal.FusionSpec
-    - ExchangeAlgebra.Simulate
-    - ExchangeAlgebra.Simulate.Spill
-    - ExchangeAlgebra.Simulation.Analysis
-    - ExchangeAlgebra.Simulation.Array
     ghc-options:
     - -feager-blackholing
     dependencies:

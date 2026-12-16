@@ -57,9 +57,6 @@
     == Modules to import directly
 
     * "ExchangeAlgebra.Journal" — note-bearing postings and journal operations.
-    * "ExchangeAlgebra.Simulation.Output" — @writeTermIO@ and @writeIOMatrix@.
-    * "ExchangeAlgebra.Simulate.Spill" — spill writers, checked readers,
-      @restoreJournalFromBinarySpill@ and @restoreJournalFromBinarySpillChecked@.
     * "ExchangeAlgebra.Accounting.Statements.Presentation" — detailed presentation
       configuration beyond t'ReportingContext', t'ReportingScope' and
       'jcciSecondGradeContext'.
@@ -71,14 +68,14 @@
       and provenance validation.
     * "ExchangeAlgebra.IO.Input" and "ExchangeAlgebra.IO.Input.Admission" —
       external input conversion and admission checks.
-    * "ExchangeAlgebra.Simulate.Engine", "ExchangeAlgebra.Simulate.Lite",
-      and "ExchangeAlgebra.Simulate.Policy" — simulation protocols and ledger policies.
-    * For trade networks, add @exchangealgebra-simulation@ and import
-      @ExchangeAlgebra.Simulation.Network@.
-    * For optimization, add @exchangealgebra-simulation@ and import
-      @ExchangeAlgebra.Simulation.Optimize@ for the solver interface,
-      @ExchangeAlgebra.Simulation.Optimize.Annealing@ for simulated annealing,
-      or @ExchangeAlgebra.Simulation.Optimize.GA@ for the genetic algorithm.
+    * For simulations, add @exchangealgebra-simulation@. Define models with
+      @ExchangeAlgebra.Simulation.Model@ and advance them with
+      @ExchangeAlgebra.Simulation.Eval@. Import @ExchangeAlgebra.Simulation.Network@
+      for trade networks, @ExchangeAlgebra.Simulation.Analysis@ for ripple effects,
+      @ExchangeAlgebra.Simulation.Output@ for CSV files, and
+      @ExchangeAlgebra.Simulation.Spill@ to save and restore journal history.
+    * For optimization, use @ExchangeAlgebra.Simulation.Optimize@ in the same
+      package with its @Annealing@ or @GA@ module.
 
     == Full examples
 

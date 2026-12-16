@@ -4,6 +4,14 @@
 
 ### Added
 
+- Import `ExchangeAlgebra.Simulation.Analysis` for `leontiefInverse` and
+  `rippleEffect`, and `ExchangeAlgebra.Simulation.Output` for `Header`,
+  `writeFuncResults`, `writeFuncResultsWithContext`, `writeTermIO`, and
+  `writeIOMatrix`. Both modules moved from `exchangealgebra`. The two
+  function writers take a time formatter and a list of terms in row order.
+  The simulation tests now check all 243 ripple matrix entries and the
+  CSV output of both function writers.
+
 - Import `ExchangeAlgebra.Simulation.Optimize` for the `Solver` interface,
   `ExchangeAlgebra.Simulation.Optimize.Annealing` for simulated annealing,
   and `ExchangeAlgebra.Simulation.Optimize.GA` for the genetic algorithm.

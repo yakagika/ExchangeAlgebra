@@ -13,8 +13,6 @@ module Support (eps
                , TestAlg
                , TransferAlg
                , TransferJournal
-               , removeSpillTestFile
-               , SimTerm
                , SimCompany
                , SimHatBase2
                , readFileStrict
@@ -39,7 +37,6 @@ import qualified ExchangeAlgebra.Algebra  as EA
 import qualified ExchangeAlgebra.Journal  as EJ
 import ExchangeAlgebra.Algebra.Value (MoneyDecimal)
 import qualified ExchangeAlgebra.Accounting.Adjustment as Adjustment
-import ExchangeAlgebra.Simulate (StateTime, initTerm, lastTerm)
 import qualified Data.Map.Strict     as M
 import qualified Data.Text           as T
 import qualified Data.Text.IO        as TIO
@@ -99,16 +96,6 @@ removeSpillTestFile path = do
     _ <- try (removeFile path) :: IO (Either SomeException ())
     pure ()
 
-
--- ================================================================
--- SimulateEx1 reproduction (default scenario only, no parallelism)
--- ================================================================
-
-type SimTerm = Int
-
-instance StateTime SimTerm where
-    initTerm = 1
-    lastTerm = 100
 
 type SimCompany = Int
 

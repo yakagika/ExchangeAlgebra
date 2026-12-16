@@ -4,8 +4,7 @@
 {- |
     Module     : ExchangeAlgebra.Simulation.Array
 
-    Shared mutable-array operation for the classic simulation engine and
-    matrix analysis. This implementation is not a public entry point.
+    Mutable-array update for matrix analysis. This implementation is not a public entry point.
 -}
 module ExchangeAlgebra.Simulation.Array (modifyArray) where
 

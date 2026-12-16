@@ -6,8 +6,8 @@ cabal-version: 1.12
 
 name:           exchangealgebra
 version:        0.7.0.1
-synopsis:       Exchange Algebra for bookkeeping and economic simulation
-description:    Exchange Algebra is an algebraic description of bookkeeping developed by Hiroshi Deguchi. This package represents bookkeeping entries as members of a redundant algebra. The Hat direction of a base expresses a decrease, and the Not direction expresses an increase. Term values are non-negative. The package provides journals with notes, accounting operations such as closing, transfers, trial balances, and financial statements, CSV input and output, and a state-space framework for economic simulation. See the README for a guide and the changelog for migration notes.
+synopsis:       Exchange Algebra for bookkeeping and financial reporting
+description:    Exchange Algebra is an algebraic description of bookkeeping developed by Hiroshi Deguchi. This package represents bookkeeping entries as members of a redundant algebra. The Hat direction of a base expresses a decrease, and the Not direction expresses an increase. Term values are non-negative. The package provides journals with notes, accounting operations such as closing, transfers, trial balances, and financial statements, and CSV input and output. See the README for a guide and the changelog for migration notes.
 category:       Accounting, Finance, Math
 homepage:       https://github.com/yakagika/ExchangeAlgebra#readme
 bug-reports:    https://github.com/yakagika/ExchangeAlgebra/issues
@@ -33,8 +33,6 @@ extra-source-files:
     test/fixtures/admission-baseline-p1/README.md
     test/fixtures/consolidation-worksheet-050/minimal.tsv
     test/fixtures/consolidation-worksheet-050/README.md
-    test/fixtures/example-numbers-p1/README.md
-    test/fixtures/example-numbers-p1/ripple-analysis.tsv
     test/fixtures/export-surface-p2/counts.tsv
     test/fixtures/export-surface-p2/ExchangeAlgebra.Accounting.Account.Jcci.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Accounting.txt
@@ -51,19 +49,11 @@ extra-source-files:
     test/fixtures/export-surface-p2/ExchangeAlgebra.Journal.Transfer.Rule.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Journal.Transfer.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Journal.txt
-    test/fixtures/export-surface-p2/ExchangeAlgebra.Render.Simulation.txt
-    test/fixtures/export-surface-p2/ExchangeAlgebra.Simulate.Analysis.txt
-    test/fixtures/export-surface-p2/ExchangeAlgebra.Simulate.Engine.txt
-    test/fixtures/export-surface-p2/ExchangeAlgebra.Simulate.Lite.txt
-    test/fixtures/export-surface-p2/ExchangeAlgebra.Simulate.Policy.txt
-    test/fixtures/export-surface-p2/ExchangeAlgebra.Simulate.Random.txt
-    test/fixtures/export-surface-p2/ExchangeAlgebra.Simulate.Spill.txt
-    test/fixtures/export-surface-p2/ExchangeAlgebra.Simulate.txt
-    test/fixtures/export-surface-p2/ExchangeAlgebra.Simulate.Visualize.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.txt
     test/fixtures/export-surface-p2/orphans.txt
     test/fixtures/export-surface-p2/README.md
     test/fixtures/export-surface-p2/simulation/counts.tsv
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Analysis.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Cohort.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Context.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Eval.Internal.txt
@@ -79,6 +69,7 @@ extra-source-files:
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Optimize.Annealing.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Optimize.GA.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Optimize.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Output.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Posting.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Random.Internal.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Random.txt
@@ -180,11 +171,6 @@ source-repository head
   type: git
   location: https://github.com/yakagika/ExchangeAlgebra
 
-flag visualize
-  description: Build ExchangeAlgebra.Simulate.Visualize, which needs Chart, Chart-cairo and a cairo / pango toolchain. Enable with --flag exchangealgebra:visualize to write PNG charts.
-  manual: True
-  default: False
-
 library
   exposed-modules:
       ExchangeAlgebra
@@ -229,16 +215,6 @@ library
       ExchangeAlgebra.Journal.Stream
       ExchangeAlgebra.Journal.Transfer
       ExchangeAlgebra.Journal.Transfer.Rule
-      ExchangeAlgebra.Render.Simulation
-      ExchangeAlgebra.Simulate
-      ExchangeAlgebra.Simulate.Analysis
-      ExchangeAlgebra.Simulation.Analysis
-      ExchangeAlgebra.Simulation.Output
-      ExchangeAlgebra.Simulate.Engine
-      ExchangeAlgebra.Simulate.Lite
-      ExchangeAlgebra.Simulate.Policy
-      ExchangeAlgebra.Simulate.Random
-      ExchangeAlgebra.Simulate.Spill
   other-modules:
       ExchangeAlgebra.Accounting.TrialBalance.Accum
       ExchangeAlgebra.Accounting.Catalog
@@ -257,7 +233,6 @@ library
       ExchangeAlgebra.Accounting.Account.Vocabulary
       ExchangeAlgebra.Accounting.Account.PostingPolicy
       ExchangeAlgebra.Algebra.Transfer.Representation
-      ExchangeAlgebra.Simulation.Array
       ExchangeAlgebra.IO.Input.Conversion
       ExchangeAlgebra.IO.Input.Checked
       ExchangeAlgebra.IO.Input.Admission.Engine
@@ -269,30 +244,18 @@ library
   ghc-options: -feager-blackholing
   build-depends:
       Decimal ==0.5.*
-    , array >=0.5.5 && <0.6
-    , async ==2.2.*
     , base >=4.19 && <5
     , binary ==0.8.*
     , bytestring >=0.11 && <0.13
     , containers >=0.6 && <0.8
     , deepseq >=1.4 && <1.6
     , hashable >=1.4 && <1.6
-    , parallel ==3.2.*
-    , random ==1.2.*
     , scientific >=0.3.7 && <0.4
     , text >=2.0 && <2.2
     , time >=1.12 && <1.15
-    , unicode-show ==0.1.*
     , unordered-containers >=0.2.19 && <0.3
     , vector ==0.13.*
   default-language: Haskell2010
-  if flag(visualize)
-    exposed-modules:
-        ExchangeAlgebra.Simulate.Visualize
-    build-depends:
-        Chart ==1.9.*
-      , Chart-cairo ==1.9.*
-  else
 
 test-suite ExchangeAlgebra-columnar
   type: exitcode-stdio-1.0
@@ -337,10 +300,6 @@ test-suite ExchangeAlgebra-columnar
       ExchangeAlgebra.Journal.Internal
       ExchangeAlgebra.Journal.Stream
       Journal.FusionSpec
-      ExchangeAlgebra.Simulate
-      ExchangeAlgebra.Simulate.Spill
-      ExchangeAlgebra.Simulation.Analysis
-      ExchangeAlgebra.Simulation.Array
   hs-source-dirs:
       test
       src
@@ -348,8 +307,6 @@ test-suite ExchangeAlgebra-columnar
   build-depends:
       Decimal ==0.5.*
     , QuickCheck >=2.14 && <3
-    , array >=0.5.5 && <0.6
-    , async ==2.2.*
     , base >=4.19 && <5
     , binary ==0.8.*
     , bytestring >=0.11 && <0.13
@@ -357,12 +314,9 @@ test-suite ExchangeAlgebra-columnar
     , deepseq >=1.4 && <1.6
     , directory ==1.3.*
     , hashable >=1.4 && <1.6
-    , parallel ==3.2.*
-    , random ==1.2.*
     , scientific >=0.3.7 && <0.4
     , text >=2.0 && <2.2
     , time >=1.12 && <1.15
-    , unicode-show ==0.1.*
     , unordered-containers >=0.2.19 && <0.3
     , vector ==0.13.*
   default-language: Haskell2010
@@ -375,8 +329,6 @@ test-suite ExchangeAlgebra-doctest
   ghc-options: -threaded -rtsopts -with-rtsopts=-N
   build-depends:
       Decimal ==0.5.*
-    , array >=0.5.5 && <0.6
-    , async ==2.2.*
     , base >=4.19 && <5
     , binary ==0.8.*
     , bytestring >=0.11 && <0.13
@@ -385,12 +337,9 @@ test-suite ExchangeAlgebra-doctest
     , doctest
     , exchangealgebra
     , hashable >=1.4 && <1.6
-    , parallel ==3.2.*
-    , random ==1.2.*
     , scientific >=0.3.7 && <0.4
     , text >=2.0 && <2.2
     , time >=1.12 && <1.15
-    , unicode-show ==0.1.*
     , unordered-containers >=0.2.19 && <0.3
     , vector ==0.13.*
   default-language: Haskell2010
@@ -405,18 +354,12 @@ test-suite ExchangeAlgebra-surface
       Surface.Accounting
       Surface.Render.Bookkeeping
       Surface.Render.Csv
-      Surface.Render.Simulation
-      Surface.Simulate.Analysis
-      Surface.Simulate.Engine
-      Surface.Simulate.Random
   hs-source-dirs:
       test
       test/compat-clients
   ghc-options: -threaded -rtsopts -with-rtsopts=-N -Wunused-imports
   build-depends:
       Decimal ==0.5.*
-    , array >=0.5.5 && <0.6
-    , async ==2.2.*
     , base
     , binary ==0.8.*
     , bytestring >=0.11 && <0.13
@@ -424,13 +367,10 @@ test-suite ExchangeAlgebra-surface
     , deepseq >=1.4 && <1.6
     , exchangealgebra
     , hashable
-    , parallel ==3.2.*
     , process
-    , random ==1.2.*
     , scientific >=0.3.7 && <0.4
     , text >=2.0 && <2.2
     , time >=1.12 && <1.15
-    , unicode-show ==0.1.*
     , unordered-containers >=0.2.19 && <0.3
     , vector ==0.13.*
   default-language: Haskell2010
@@ -462,7 +402,6 @@ test-suite ExchangeAlgebra-test
       Accounting.ProcedureLawSpec
       IO.InputOutputSpec
       IO.AccountNamesSpec
-      Simulate.SimulateSpec
       Algebra.ExactSumSpec
       Admission.Spec
       Algebra.ProjWildcardSpec
@@ -472,8 +411,6 @@ test-suite ExchangeAlgebra-test
       Golden.ReadoutBaseline
       Golden.WireFormat
       Golden.AdmissionBaseline
-      Golden.ExampleNumbers.RippleAnalysis
-      Golden.ExampleNumbers.RippleFixture
       Journal.CarrySpec
       Journal.SideTotalsSpec
       Posting.NoNumPosted
@@ -490,8 +427,6 @@ test-suite ExchangeAlgebra-test
   build-depends:
       Decimal ==0.5.*
     , QuickCheck >=2.14 && <3
-    , array >=0.5.5 && <0.6
-    , async ==2.2.*
     , base >=4.19 && <5
     , binary ==0.8.*
     , bytestring >=0.11 && <0.13
@@ -500,13 +435,9 @@ test-suite ExchangeAlgebra-test
     , directory ==1.3.*
     , exchangealgebra
     , hashable >=1.4 && <1.6
-    , mtl ==2.3.*
-    , parallel ==3.2.*
-    , random ==1.2.*
     , scientific >=0.3.7 && <0.4
     , text >=2.0 && <2.2
     , time >=1.12 && <1.15
-    , unicode-show ==0.1.*
     , unordered-containers >=0.2.19 && <0.3
     , vector ==0.13.*
   default-language: Haskell2010

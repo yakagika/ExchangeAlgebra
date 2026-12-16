@@ -69,21 +69,13 @@ constructors are not exported, so the invariants (out\/in adjacency agree,
 broken from outside. Build values with the smart constructors and the
 generators; read them with the accessors.
 
-== Using a network with the classic "ExchangeAlgebra.Simulate"
+== Using a fixed network in a model
 
-This module deliberately provides /no/ @Updatable@ instance for the network
-types (the @Updatable t v a s | a s -> t v@ functional dependency makes it
-impossible for the library to fix the user's @(t, v)@). To carry a (read-only)
-network in a classic simulation, wrap it in your own @UpdatableSTRef@ cell:
+Build the network once and pass it to the function that defines your stage.
+For example, a stage can use @suppliersOf@ to look up a buyer's suppliers
+in the same network each term.
 
-@
-newtype NetCell s = NetCell (Data.STRef.STRef s (TradeNetwork Int))
-instance UpdatableSTRef NetCell s (TradeNetwork Int)
-@
-
-and read it inside an event with @readURef@. In the newer
-"ExchangeAlgebra.Simulate.Lite" front-end the network is simply a @carry@
-field (it never changes during a run), with no instance at all.
+> network = completeNetwork [1, 2, 3 :: Int]
 -}
 module ExchangeAlgebra.Simulation.Network
     ( TradeNetwork, InputCoefficients, NetworkError(..)

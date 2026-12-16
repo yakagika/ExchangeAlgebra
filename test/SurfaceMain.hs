@@ -3,10 +3,6 @@ module Main (main) where
 import           Surface.Accounting ()
 import           Surface.Render.Bookkeeping ()
 import           Surface.Render.Csv ()
-import           Surface.Render.Simulation ()
-import           Surface.Simulate.Analysis ()
-import           Surface.Simulate.Engine ()
-import           Surface.Simulate.Random ()
 import           CompatInstance (checkInstances)
 import           System.Process (callProcess)
 
@@ -14,5 +10,5 @@ import           System.Process (callProcess)
 main :: IO ()
 main = do
     checkInstances
-    callProcess "python3" ["tools/check-export-surface.py", "--direct-ghc", "--suite"]
+    callProcess "python3" ["tools/check-export-surface.py", "--direct-ghc"]
     putStrLn "surface ok"

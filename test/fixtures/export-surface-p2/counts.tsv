@@ -9,15 +9,6 @@ ExchangeAlgebra.Journal.Internal	16
 ExchangeAlgebra.Journal.Transfer.Rule	12
 ExchangeAlgebra.Journal.Transfer	12
 ExchangeAlgebra.Journal	115
-ExchangeAlgebra.Render.Simulation	5
-ExchangeAlgebra.Simulate.Analysis	2
-ExchangeAlgebra.Simulate.Engine	49
-ExchangeAlgebra.Simulate.Lite	37
-ExchangeAlgebra.Simulate.Policy	16
-ExchangeAlgebra.Simulate.Random	3
-ExchangeAlgebra.Simulate.Spill	37
-ExchangeAlgebra.Simulate.Visualize	15
-ExchangeAlgebra.Simulate	89
 ExchangeAlgebra	662
 ExchangeAlgebra.Accounting.Account.Jcci	235
 ExchangeAlgebra.Algebra.Element	35

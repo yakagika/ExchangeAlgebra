@@ -30,13 +30,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The library depends on Chart-cairo (ExchangeAlgebra.Simulate.Visualize),
-      # whose cairo/pango bindings need these system libraries.
-      - name: Install system deps (cairo / pango for Chart-cairo)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y pkg-config libcairo2-dev libpango1.0-dev libglib2.0-dev
-
       # Provide GHC 9.10.3 (matches resolver lts-24.65) via ghcup, plus stack.
       # We then run stack with --system-ghc so it uses this GHC instead of
       # downloading its own bindist (whose configure step fails on the runner
@@ -119,7 +112,7 @@ jobs:
       - name: Check user-facing API samples
         run: STACK_ARGS="--system-ghc --no-install-ghc" bash test/api-samples/check.sh
 
-  build-test-no-visualize:
+  build-test-core:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -137,32 +130,32 @@ jobs:
           stack-version: latest
           ghc-version: '9.10.3'
 
-      - name: Cache Stack dependencies (visualize flag off)
+      - name: Cache Stack dependencies (core only)
         uses: actions/cache@v4
         with:
           path: ~/.stack
-          key: ${{ runner.os }}-deps-no-visualize-${{ hashFiles('stack.yaml', 'package.yaml') }}
+          key: ${{ runner.os }}-deps-core-${{ hashFiles('stack.yaml', 'package.yaml') }}
           restore-keys: |
-            ${{ runner.os }}-deps-no-visualize-
+            ${{ runner.os }}-deps-core-
 
-      - name: Cache build products (visualize flag off)
+      - name: Cache build products (core only)
         uses: actions/cache@v4
         with:
           path: .stack-work
-          key: ${{ runner.os }}-work-no-visualize-${{ github.sha }}
+          key: ${{ runner.os }}-work-core-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-work-no-visualize-
+            ${{ runner.os }}-work-core-
 
-      - name: Build + test library (visualize flag off)
-        run: stack build exchangealgebra --flag exchangealgebra:-visualize --test --no-run-benchmarks --system-ghc --no-install-ghc --ghc-options=-j4
+      - name: Build + test library (core only)
+        run: stack build exchangealgebra --test --no-run-benchmarks --system-ghc --no-install-ghc --ghc-options=-j4
 
-      - name: Check admission API boundary (visualize flag off)
+      - name: Check admission API boundary (core only)
         run: STACK_ARGS="--system-ghc --no-install-ghc" bash test/compile-fail/check.sh
 
-      - name: Check P2 export surface (visualize flag off)
-        run: EA_VISUALIZE=0 STACK_ARGS="--system-ghc --no-install-ghc" python3 tools/check-export-surface.py
+      - name: Check P2 export surface (core only)
+        run: STACK_ARGS="--system-ghc --no-install-ghc" python3 tools/check-export-surface.py
 
-      - name: Check P2 compatibility clients (visualize flag off)
+      - name: Check P2 compatibility clients (core only)
         run: EA_CORE_ONLY=1 STACK_ARGS="--system-ghc --no-install-ghc" bash test/compat-clients/check.sh
 
   # Orphan instances: every instance the library, the examples, the tests and
@@ -171,17 +164,11 @@ jobs:
   # only for modules it compiles, so the check compiles everything from scratch.
   # It does so without optimisation and in its own work directory (see
   # tools/check-orphans.py), in a job of its own so that it runs beside
-  # build-test instead of after it. The sources with the visualize flag off are
-  # a subset of these (no CPP), so one run with the flag on covers both.
+  # build-test instead of after it.
   orphan-instances:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install system deps (cairo / pango for Chart-cairo)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y pkg-config libcairo2-dev libpango1.0-dev libglib2.0-dev
 
       # ghcup's install of GHC takes about 3 minutes; restore it instead.
       - name: Cache GHC 9.10.3
@@ -247,7 +234,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-work-ghc98-
 
-      - name: Build + test core, e-invoice, and simulation packages (GHC 9.8, visualize flag off)
+      - name: Build + test core, e-invoice, and simulation packages (GHC 9.8)
         run: stack --stack-yaml stack-ghc98.yaml build exchangealgebra exchangealgebra-einvoice exchangealgebra-simulation --test --no-run-benchmarks --system-ghc --no-install-ghc --ghc-options=-j4
 
   # Optional formal-verification job: LiquidHaskell refinement checks for the

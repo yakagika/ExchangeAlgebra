@@ -191,7 +191,7 @@ class CiLocalTests(unittest.TestCase):
         self.assertEqual(result.stdout, "")
         self.assertIn("unknown step(s): 'Check second job'\n", result.stderr)
         self.assertIn("[build-test] Check first job\n", result.stderr)
-        self.assertNotIn("[build-test-no-visualize]", result.stderr)
+        self.assertNotIn("[build-test-core]", result.stderr)
 
     def test_multiple_steps_run_in_workflow_order(self) -> None:
         result = self.run_steps("""
@@ -213,7 +213,7 @@ class CiLocalTests(unittest.TestCase):
         result = self.run_steps("""
             - name: Shared check
               run: echo first
-        """, "--job", "build-test-no-visualize", "--job", "build-test", "--step", "Shared check",
+        """, "--job", "build-test-core", "--job", "build-test", "--step", "Shared check",
             list_only=False, second_job_steps="""
             - name: Shared check
               run: echo second
@@ -222,7 +222,7 @@ class CiLocalTests(unittest.TestCase):
         self.assertEqual(
             result.stdout,
             "[build-test] Shared check\n  $ echo first\nfirst\n  -> PASS\n"
-            "[build-test-no-visualize] Shared check\n  $ echo second\nsecond\n  -> PASS\n",
+            "[build-test-core] Shared check\n  $ echo second\nsecond\n  -> PASS\n",
         )
 
     def test_list_step_prints_only_the_match_without_running_it(self) -> None:

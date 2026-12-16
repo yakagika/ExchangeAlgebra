@@ -2,7 +2,8 @@
 layers = ["Algebra", "Journal", "Accounting", "IO", "Simulation", "SimulationTemplate"]
 umbrella = ["ExchangeAlgebra"]
 shims = []
-removed = ["Simulate.Network"]
+intra = []
+removed = ["Simulate.Network", "Simulate", "Render.Simulation", "Simulate.Analysis", "Simulate.Engine", "Simulate.Lite", "Simulate.Policy", "Simulate.Random", "Simulate.Spill", "Simulate.Visualize"]
 
 [assign]
 Algebra = "Algebra"
@@ -45,8 +46,6 @@ IO = "IO"
 "IO.Input.Admission.Representation" = "IO"
 "IO.Output.Csv" = "IO"
 "IO.Output.Statements" = "IO"
-Simulate = "Simulation"
-"Render.Simulation" = "IO"
 Simulation = "Simulation"
 "Simulation.Array" = "Simulation"
 "Simulation.Analysis" = "Simulation"
@@ -61,6 +60,8 @@ Simulation = "Simulation"
 
 [simulation]
 exposed = [
+  "Simulation.Analysis",
+  "Simulation.Output",
   "Simulation.Cohort",
   "Simulation.Context",
   "Simulation.Eval",
@@ -100,19 +101,12 @@ exposed = [
   "Simulation.Types",
 ]
 hidden = [
+  "Simulation.Array",
   "Simulation.Network.Representation",
   "Simulation.Template.FixedPrice.Market",
   "Simulation.Template.FixedPrice.Transaction",
   "Simulation.Types.Foundation",
 ]
-
-[[intra]]
-from = "Simulation.Engine"
-to = "Simulation.Output"
-
-[[intra]]
-from = "Simulation.Engine"
-to = "Simulation.Visualize"
 
 # These orphans are outside the import graph. Remove them when the dependency
 # supplies the instances or the axes become newtypes.
@@ -120,9 +114,3 @@ to = "Simulation.Visualize"
 item = "Hashable Day, Hashable TimeOfDay in Algebra.Element.Representation"
 reason = "Existing orphan instances; remove when upstream supplies them or axes use newtypes."
 remove_by = "upstream instance or newtype migration"
-
-[[exceptions]]
-from = "Render.Simulation"
-to = "Simulation.Output"
-reason = "Keep the rendering re-export until simulation moves to a separate package in 0.8."
-remove_by = "0.8.0.0"

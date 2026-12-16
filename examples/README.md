@@ -235,7 +235,7 @@ The bookkeeping and contract examples run without Python.
 |`python: rawSystem: posix_spawnp: does not exist`|Old revision that still calls `"python"` directly. Update to the current master branch|
 |`uv: command not found`|uv is not installed. Run `brew install uv` or install the binary|
 |`openFile: does not exist`|One of the `examples/**/result/…` output directories is missing. See "Output directories must exist before running" above|
-|Linker errors involving Cairo / Pango|The main library's own dependencies. Run `brew install cairo pango freetype`|
+|The simulation runs but produces no plots|Install `uv` and follow [Python visualization](#python-visualization) to plot the CSV files.|
 
 ## Layout
 

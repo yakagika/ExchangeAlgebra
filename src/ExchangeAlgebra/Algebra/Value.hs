@@ -383,7 +383,7 @@ addDecimalAtMaxPlaces (Decimal leftPlaces leftMantissa) (Decimal rightPlaces rig
     rescale mantissa extraPlaces = mantissa * 10 ^ extraPlaces
 
 -- 'Binary'/'Hashable' are defined here (not orphan) because 'Data.Decimal' ships
--- neither, and 'Alg'/t'Journal' serialization and the binary spill path require
+-- neither, and 'Alg'/t'Journal' serialization requires
 -- @Binary v@. 'Binary' keeps the (places, mantissa) structure of t'Decimal'.
 -- 'Hashable' hashes the normalized form (trailing zeros removed), so values that
 -- are equal under 'Eq' (@1.0 == 1.00@) have the same hash.

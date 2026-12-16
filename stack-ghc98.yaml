@@ -7,6 +7,3 @@ packages:
 - exchangealgebra-einvoice
 - exchangealgebra-simulation
 extra-deps: []
-flags:
-  exchangealgebra:
-    visualize: false

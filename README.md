@@ -43,12 +43,19 @@ extra-deps:
 Requirements:
 - GHC 9.8 or 9.10 (tested with Stackage `lts-23.28` and `lts-24.65`)
 - Cabal 3.0 or later
-- The plotting module `ExchangeAlgebra.Simulate.Visualize` is off by default.
-  To use it, install the Cairo / Pango / Freetype system libraries (on macOS:
-  `brew install cairo pango`) and enable `visualize` with
-  `stack build --flag exchangealgebra:visualize` or set `visualize: true`
-  under `flags` → `exchangealgebra` in `stack.yaml`. The `fixed-price-io`
-  example uses Python for plots and runs without this module.
+
+For the development version of the simulation package, include both packages
+at the same revision in the Git dependency above. Add the following lines
+under `commit` at the same indentation as `commit`:
+
+```yaml
+    subdirs:
+      - .
+      - exchangealgebra-simulation
+```
+
+Add `exchangealgebra-simulation` to the dependencies of each component that
+imports simulation modules. Bookkeeping alone requires only `exchangealgebra`.
 
 ## How to consume this package
 
@@ -88,13 +95,14 @@ cd my-examples
 # then edit freely as a starting point
 ```
 
-A standalone `examples/stack.yaml` (pinned to the Hackage release) is checked in,
-so `cd examples && stack build` works after a sparse-clone or `degit` without
-needing the rest of the repository.
+Check the [example catalog](examples/README.md#versions-that-build-each-example)
+for the versions and dependencies of each example. Run the development
+simulation examples from the repository root with both local packages.
 
 ## Module Overview
 
-The following entry points describe the 0.6 API. The layers are Algebra, Journal, Accounting, IO, and Simulation.
+The core package provides Algebra, Journal, Accounting, and IO. The separate
+`exchangealgebra-simulation` package provides the simulation modules.
 
 ### Umbrella
 
@@ -196,10 +204,6 @@ to use the following modules. In version 0.7, `exchangealgebra` provides all thr
 - `ExchangeAlgebra.Simulation.Optimize.Annealing` — implements simulated annealing over arbitrary candidate types.
 - `ExchangeAlgebra.Simulation.Optimize.GA` — implements a real-coded genetic algorithm over numeric vectors.
 
-Spill writing, checked reading, and ledger restoration live in `Simulate.Spill`.
-Import `Simulation.Output` for simulation writers; these functions are separate
-from the root bookkeeping API.
-
 Importing both `ExchangeAlgebra` and `ExchangeAlgebra.Journal` unqualified causes name
 collisions on `sigma`, `fromList`, `map`, `filter`, and friends. See the recommended import
 patterns below.
@@ -254,13 +258,13 @@ FP money type instead.)
 **Boundary pattern (simulations).** Keep ABM parameters, input coefficients and
 random draws as `Double`, and convert (`realToFrac`) only where a value *enters
 the ledger*; convert reported stocks/profits back to `Double` for visualization.
-The ledger arithmetic in between is then exact. The bundled bookkeeping and
-simulation examples follow this pattern.
+This pattern applies to a decimal ledger. The current six-firm simulation
+uses `Double` throughout.
 
-**Large scale: precision × memory trade-off.** Retaining every term is `O(n)`
-regardless of value type; `MoneyDecimal` adds a constant factor (~2.5× per value box)
-on top. For very large simulations weigh exactness against that overhead — or use
-the spill-to-disk path (below) to keep memory constant.
+**Memory use.** Retaining all entries takes space proportional to the number
+of entries. A [spill file](#save-and-restore-journal-history) lets you
+save completed terms while keeping a shorter window in memory. Restoring
+the full journals requires memory for the entire history.
 
 **`fromList` ordering contract.** `EJ.fromList` is a strict `O(N)` left fold. When
 two terms share the same note **and** base, they land in one sequence in input
@@ -304,9 +308,6 @@ import           ExchangeAlgebra.Accounting.Exchange
 import qualified ExchangeAlgebra.Algebra           as EA
 import qualified ExchangeAlgebra.Journal           as EJ
 import qualified ExchangeAlgebra.Accounting.Transfer as Transfer
-import qualified ExchangeAlgebra.Simulate          as ES
-import           ExchangeAlgebra.Simulate          -- unqualified, for StateSpace, Updatable, etc.
-import           ExchangeAlgebra.Simulation.Output -- writeTermIO / writeIOMatrix
 ```
 
 Even in Journal-centric code you will frequently reach into the Algebra layer (for the `Alg`
@@ -315,17 +316,13 @@ Algebra layer in as `EA` qualified is the idiomatic style for this library.**
 
 ### Modules to import directly (not re-exported by the umbrellas)
 
-`ExchangeAlgebra.Accounting.Entries`, `ExchangeAlgebra.Simulate.Lite`,
-`ExchangeAlgebra.Simulation.Network`, and `ExchangeAlgebra.Simulate.Policy` are **by design
-imported directly** rather than re-exported from the `ExchangeAlgebra` umbrella. They
-introduce names that would otherwise collide with the Algebra layer (or with one another),
-so the package keeps them off the umbrella and expects an explicit (usually qualified)
-import:
+Import adjusting and closing entries directly from the core package.
+For a simulation, import the model and evaluator from `exchangealgebra-simulation`.
 
 ```haskell
-import           ExchangeAlgebra
-import qualified ExchangeAlgebra.Accounting.Entries     as BK
-import qualified ExchangeAlgebra.Simulate.Lite   as Lite
+import qualified ExchangeAlgebra.Accounting.Entries as Entries
+import qualified ExchangeAlgebra.Simulation.Model as Model
+import qualified ExchangeAlgebra.Simulation.Eval as Eval
 ```
 
 ## Examples
@@ -353,179 +350,80 @@ features in a few dozen lines:
 
 ## Simulation
 
-The core accounting layers above do not depend on the simulation modules. This section
-describes the simulation entry points, their planned move in 0.8, and how to run large simulations.
+Use `exchangealgebra-simulation` from the same revision as the core library.
+Import the modules you need directly. The root module exports no names.
 
-### Simulation: `Simulation.*` and `Simulate.*`
+| Task | Module under `ExchangeAlgebra.Simulation` | Entry points |
+|---|---|---|
+| Define and run a model | `Model` | `mkModel`, `runModel` |
+| Advance one term | `Eval` | `runTerm` |
+| Build a trade network | `Network` | `tradeNetwork`, `inputCoefficients` |
+| Analyze an input-output matrix | `Analysis` | `leontiefInverse`, `rippleEffect` |
+| Write a matrix or time series to CSV | `Output` | `writeIOMatrix`, `writeTermIO`, `writeFuncResults`, `writeFuncResultsWithContext` |
+| Save and restore journal history | `Spill` | `spillChunk`, `restoreSpill`, `restoreJournals` |
 
-Simulation code lives under two module prefixes with different futures.
+For matrix analysis, use a square array with lower bounds `(1, 1)`.
+Pass an industry index within the array bounds to `rippleEffect`.
+For the two function writers, pass a formatter for the `Time` column
+and a list of terms in the order you want the rows to appear.
 
-- `ExchangeAlgebra.Simulation.*` holds components that a model uses besides
-  the runner. On the development branch, `exchangealgebra-simulation` provides
-  trade networks and optimization. Matrix analysis and CSV output of results
-  remain in `exchangealgebra`.
-- `ExchangeAlgebra.Simulate.*` holds the simulation runners and their support:
-  the classic state-space engine, the Lite front-end, ledger policies, spill
-  files, random helpers, and Chart plotting.
+### Save and restore journal history
 
-Components (`Simulation.*`):
+Open a new binary file for each run. Call `streamModelWith` with
+`RowsAndEntries` and pass `spillChunk handle` as the sink. Each completed
+term contributes one record containing entries from both journals.
+The first record includes the opening entries. The file excludes the
+carryover entries that the evaluator generates.
 
-- `ExchangeAlgebra.Simulation.Network` (in `exchangealgebra-simulation` on
-  the development branch, in `exchangealgebra` for 0.7) separates sparse trade-network topology from input coefficients;
-  `.Flows`, `.Csv`, and `.Journal` generate industrial flows, read network CSV
-  files, and sum flows into a `Journal`.
-- `ExchangeAlgebra.Simulation.Analysis` — computes a Leontief inverse and ripple effects.
-- `ExchangeAlgebra.Simulation.Output` — writes simulation results as CSV
-  without Chart. Pass a formatter (`t -> Text`) for the `Time` column and a
-  list of terms (`[t]`) to `writeFuncResults` or `writeFuncResultsWithContext`.
-  Both functions write one row per entry in list order. An empty list
-  produces only the header.
-- `ExchangeAlgebra.Simulation.Optimize` and its `.Annealing` and `.GA` modules
-  provide [optimization solvers](#optimization) in `exchangealgebra-simulation`.
+After closing the file, call `restoreSpill` with its path and the original
+run settings. It checks that records cover the requested terms in order
+and that notes belong to their records. Keep the model and input settings
+with the file. The file has no run identifier, so these checks cannot
+distinguish runs with the same term range. Restoration reconstructs the
+journals in memory. It does not resume the simulation.
 
-Runners (`Simulate.*`):
-
-- `ExchangeAlgebra.Simulate` — provides the classic state-space engine, spill support, and scenario execution, and re-exports the ripple utilities.
-- `ExchangeAlgebra.Simulate.Engine` — re-exports the
-  classic state-space protocol and runners without spill configuration or
-  analysis helpers.
-- `ExchangeAlgebra.Simulate.Lite` — provides the product-HKD, BSP front-end with declarative field rules and stages.
-- `ExchangeAlgebra.Simulate.Policy` — declares retention, spill, and compaction policy for long simulations.
-- `ExchangeAlgebra.Simulate.Spill` — provides spill chunk writers, checked readers, and ledger restoration shared by simulation and reporting layers.
-- `ExchangeAlgebra.Simulate.Random` — re-exports
-  simulation random-number helpers.
-- `ExchangeAlgebra.Simulate.Visualize` — renders simulation grids and time series with Chart/Cairo.
-
-### Planned changes to simulation modules
-
-Version 0.8 is planned to move simulation into a separate
-package, `exchangealgebra-simulation`, whose runner is a new model evaluator.
-The move was planned for 0.7 until November 2026; 0.7 keeps the simulation
-modules of 0.6. The plan affects these modules as follows:
-
-- `Simulation.*` and `Simulate.Spill` move to the new package.
-  `writeFuncResults` and `writeFuncResultsWithContext` no longer require
-  a `StateTime` instance.
-- The classic engine (`Simulate`, `Simulate.Engine`, `Simulate.Random`),
-  `Simulate.Lite`, and `Simulate.Policy` are removed and not moved. Their
-  successor is the model evaluator.
-- `Simulate.Visualize` either moves to the new package behind Chart or is
-  removed; the choice is made in 0.8.
-
-The simulation modules do not emit deprecation warnings in 0.6 or 0.7, because
-the successor package has not been released. Changes to this plan will be recorded in the changelog.
-
-### Which simulation runner to use in 0.6
-
-`ExchangeAlgebra.Simulate.Lite` provides `Generic`-derived world records,
-term-boundary field rules, stages, and `runLite` / `runLiteWithPolicy`.
-`ExchangeAlgebra.Simulate.Engine` is the lower-level classic state-space API
-(`StateTime`, `Updatable`, `UpdatePattern`, and the `runSimulation` family),
-retained for existing models and reproducibility. Both runners are planned for
-removal in 0.8 (see above). For a new model built on 0.6, Lite needs less code;
-keep model logic separate from runner code so that it can be moved to the
-successor evaluator.
-
-### Large-scale simulations (constant memory)
-
-For new Lite simulations, set `spillTo` in a `LedgerPolicy` and run with `runLiteWithPolicy`.
-
-`runSimulation` keeps the entire world state in memory for the whole run, so peak memory
-grows with the number of terms. For long horizons or large agent populations, use the
-**spill-to-disk** variants instead — they periodically write ledger chunks to disk and evict
-old terms, so peak memory becomes **independent of the number of terms**:
-
-```haskell
-import qualified ExchangeAlgebra.Simulate as ES
-
-opts :: ES.SpillOptions Term World Transaction
-opts = (ES.mkBinarySpillOptions everyNTerms spillPath extractPayload)
-         -- keep only the most recent N terms resident; older terms live on disk
-         { ES.spillDeletePolicy = ES.KeepRecentTerms 2 }
-
-main = do
-    _world <- ES.runSimulationWithSpill opts gen env
-    -- restore with ES.readBinarySpillFile, or import
-    -- restoreJournalFromBinarySpill from ExchangeAlgebra.Simulate.Spill
-    pure ()
-```
-
-- `ES.runSimulationWithSpill` / `ES.runScenariosWithSpill` are drop-in replacements for
-  `runSimulation` / `runScenarios` that add periodic spilling.
-- `ES.SpillDeletePolicy` bounds resident memory: `KeepRecentTerms n` keeps a sliding window,
-  `DeleteSpilledChunk` evicts each chunk right after it is written, `NoDelete` keeps everything.
-- Restore spilled data with `ES.readBinarySpillFile` (binary format) or the
-  `restoreJournalFromBinarySpill` helper from `ExchangeAlgebra.Simulate.Spill`.
-
-For policy-driven long runs, `ExchangeAlgebra.Simulate.Policy` keeps `FullAudit` as the
-default to preserve the full audit trail, but a declared `LedgerPolicy` can opt into
-`CompressClosedTerms` so only closed terms are compressed; `norm` / balance stay unchanged,
-the in-progress term keeps its full history, and because the choice is explicit it is not
-the forbidden implicit `bar` / `compress` shortcut. Pair it with `RetainRecent 2` and
-`spillTo = Just ...` to keep recent terms resident while older terms are restorable from
-disk; local measurements of that pattern reduced residency by about 15x. See the
-`Tuning long simulations` Haddock section in `ExchangeAlgebra.Simulate.Policy` for the
-`LedgerPolicy` record-syntax example.
-
-For the new evaluator, run `contract-economy-spill`
-([`spillContractEconomy.hs`](examples/simulation/spillContractEconomy.hs)).
-It keeps two recent terms, restores both journals from disk, and compares them
-with a `KeepAll` run. The comparison loads the full history into memory.
-
-### A note on visualization
-
-`ExchangeAlgebra.Simulate.Visualize` provides Chart-based PNG rendering, but **we recommend
-writing CSV output and visualizing it from a separate Python script** for production-quality
-plotting.
-
-#### Why
-
-- Chart / Chart-cairo transitively pull in cairo / pango / freetype system libraries, which
-  makes the build environment heavier to set up.
-- For academic work, matplotlib / seaborn / pandas are more flexible than Chart.
-- Using CSV as an intermediate format cleanly separates "compute" from "plot".
-- The same CSVs can be reused with R / Julia / Excel if you need them.
-
-#### Recommended workflow
-
-```haskell
--- Haskell side: write the simulation outputs to CSV
-import qualified Data.Text as T
-import ExchangeAlgebra.Simulation.Output (writeFuncResults, writeIOMatrix)
-
-main = do
-    -- ... run the simulation ...
-    writeIOMatrix "result/io.csv" matrix
-    writeFuncResults header (T.pack . show) [initTerm .. lastTerm]
-        world "result/profit.csv"
-```
+From the repository root, run the [contract economy example](examples/simulation/spillContractEconomy.hs):
 
 ```bash
-# Plotting side: run a standalone script with uv + PEP 723 inline deps
-uv run --script visualize.py
+stack build exchangealgebra-examples
+stack exec -- contract-economy-spill
 ```
 
-```python
-# visualize.py
-# /// script
-# requires-python = ">=3.10"
-# dependencies = ["pandas>=2.0", "matplotlib>=3.7"]
-# ///
-import pandas as pd, matplotlib.pyplot as plt
-df = pd.read_csv("result/profit.csv")
-df.plot(); plt.savefig("result/profit.png")
+The example writes `examples/simulation/result/open.bin` with a two-term
+window, compares both restored journals with a `KeepAll` run, and prints
+cumulative imports by producer. It exits with an error if the journals differ.
+
+### Plot the results
+
+The six-firm example writes stock and profit CSV files before it calls
+Python through `uv`. From the repository root, follow the
+[output directory instructions](examples/README.md#output-directories-must-exist-before-running),
+then run `stack exec -- fixed-price-io`. If plotting fails, the CSV files
+remain available. To [regenerate the plots](examples/README.md#python-visualization)
+after installing `uv`, run:
+
+```bash
+uv run --script examples/basic/visualize_fixedPriceIO.py
 ```
-
-Concrete runnable examples of this pattern live under the `examples/` sub-package
-(see [the examples directory on GitHub](https://github.com/yakagika/ExchangeAlgebra/tree/master/examples)).
-
-#### If you still want to plot from Haskell
-
-If keeping everything in Haskell is important to your workflow, `plotLineVector`,
-`plotMultiLines`, and `plotWldsDiffLine` in `ExchangeAlgebra.Simulate.Visualize` write PNGs
-directly and work without any Python setup.
 
 ## Migrating between major versions
+
+### Migrating to 0.8
+
+- Version 0.8 removes `ExchangeAlgebra.Simulate` and its submodules.
+  Port classic and Lite models to `ExchangeAlgebra.Simulation.Model` and
+  `ExchangeAlgebra.Simulation.Eval`. Use `Simulation.Random` for named draws,
+  `Simulation.Ledger` for retention, and `Simulation.Spill` for new history
+  files. Read older files with the version that wrote them.
+- Add `exchangealgebra-simulation` for analysis, CSV output, networks, and
+  optimization. Keep existing imports under `ExchangeAlgebra.Simulation`.
+  Replace the removed `ExchangeAlgebra.Render.Simulation` with
+  `ExchangeAlgebra.Simulation.Output` and use `ExchangeAlgebra.Simulation.Analysis`
+  for the two matrix functions. For both function writers, replace a term
+  range `(first, lastTerm)` with `(T.pack . show) [first .. lastTerm]`
+  after importing `Data.Text` qualified as `T`.
+- Remove the `visualize` flag from your build settings. Version 0.8 removes
+  the Chart plotting functions. Use [Python](#plot-the-results) with CSV output.
 
 ### Migrating to 0.7.0.0
 
@@ -567,13 +465,12 @@ the full per-name migration tables.
   can differ from 0.6. `norm`, `bar`, and closing return the same values for
   finite terms.
 
-The simulation modules of 0.6 are unchanged in 0.7; see
-[Planned changes to simulation modules](#planned-changes-to-simulation-modules).
+For the changes after 0.7, see [Migrating to 0.8](#migrating-to-08).
 
 ### Migrating to 0.6.0.0
 
 `0.6.0.0` is a major (breaking) release. Update imports, transfer composition,
-value instances, and plotting configuration as described here. See the
+and value instances as described here. See the
 [changelog](https://hackage.haskell.org/package/exchangealgebra/changelog) for the full per-name migration tables.
 
 - **Transfers add entries.** Transfer and closing functions return additional
@@ -590,9 +487,9 @@ value instances, and plotting configuration as described here. See the
   accounting owners, or use `import ExchangeAlgebra`, which still provides
   all these accounting names.
 - **Module moves.** Version 0.7.0.0 removes the deprecated accounting and
-  algebra compatibility modules. See [Removed in the changelog](ChangeLog.md#removed)
-  for replacement imports. The five deprecated simulation compatibility
-  modules remain until simulation moves to a separate package in 0.8.0.0.
+  algebra compatibility modules. See [Removed in the changelog](ChangeLog.md#removed-1)
+  for replacement imports. Version 0.8 removes the five deprecated simulation
+  compatibility modules. See [Migrating to 0.8](#migrating-to-08).
 - **Exact variants are merged.** The `*Exact` functions and
   `ExchangeAlgebra.Algebra.Exact` and `ExchangeAlgebra.Journal.Exact` modules
   are removed. Ordinary functions provide the same readouts; for example,
@@ -600,8 +497,6 @@ value instances, and plotting configuration as described here. See the
 - **Text instead of String.** Public API fields carrying human-readable text
   now use `Text`. Enable `OverloadedStrings` or pass text with `Data.Text.pack`;
   see the changelog for the affected fields and the exceptions.
-- **Plotting is opt-in.** The `visualize` flag is off by default. Enable it to
-  use `ExchangeAlgebra.Simulate.Visualize` as described in **Installation**.
 - **Custom `HatVal` instances.** Implement `valueError`, `Accum`, all eight
   accumulator methods, and `roundRational`. Missing methods fail at run time.
   See the **Custom `HatVal` instances implement** item in the changelog for
@@ -628,10 +523,6 @@ ledgers keep working and render identically. Four things to know:
   `ExchangeAlgebra.Algebra.Internal` (the exposed `Alg` representation module,
   which carries no stability guarantee). Rebuild journals with `mkJournal`,
   `(.|)`, or `fromList`.
-- **Spill files are validated**: `readBinarySpillFile` and
-  `restoreJournalFromBinarySpill` now raise on a truncated, stale or gapped
-  file instead of merging a partial ledger; use the `...Checked` variants for an
-  `Either`. `Simulate.Lite` truncates its spill file when a run opens it.
 
 (`0.5.0.0` also includes the `union` zero-base correctness fix first shipped in
 `0.4.1.1`; see the changelog.)
@@ -654,8 +545,7 @@ Licensed under the MIT license. See [LICENSE.txt](LICENSE.txt) for the full text
   Research Square, preprint (Version 1), posted 5 January 2026.
   DOI: [10.21203/rs.3.rs-8485050/v1](https://doi.org/10.21203/rs.3.rs-8485050/v1)
 
-  The ripple-effect simulations reported in this preprint are driven by
-  `ExchangeAlgebra.Simulate` and the ripple examples preserved in tag
+  The preprint used the classic engine and the ripple examples preserved in tag
   [archive/research-examples-pre-p4](https://github.com/yakagika/ExchangeAlgebra/tree/archive/research-examples-pre-p4/examples).
 
 If you use this library in academic work, please cite the preprint above.

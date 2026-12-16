@@ -15,9 +15,6 @@
   The field-based defaults fail to compile with zero or multiple matching fields.
   Existing handwritten instances compile without changes.
 
-- Added the package skeleton for `exchangealgebra-simulation`. The
-  `exchangealgebra` API stays the same.
-
 - Added the cost account `LossOnAbandonmentOfInventories` (棚卸資産廃棄損,
   loss on abandonment of inventories) to `AccountTitles` and `JcciTitles`.
   The Japanese names `棚卸資産廃棄損`, `商品廃棄損`, and `原材料廃棄損`
@@ -25,6 +22,11 @@
   position, so its ordinal increases by one.
 
 ### Changed
+
+- **Breaking (0.8).** Add `exchangealgebra-simulation` to use
+  `ExchangeAlgebra.Simulation.Analysis` and `ExchangeAlgebra.Simulation.Output`.
+  Both keep their module names. The private `Simulation.Array` helper moves
+  with them. See [Migrating to 0.8](README.md#migrating-to-08).
 
 - The six-firm `fixed-price-io` example now uses `exchangealgebra-simulation`,
   `Double`, and a new random sequence. The CSV columns stay the same. Install
@@ -112,6 +114,19 @@
   When both totals are zero, the relative term is zero and empty inputs count
   as balanced even with a positive infinite relative tolerance. Results for
   finite valid tolerances stay the same.
+
+### Removed
+
+- **Breaking (0.8).** Removed `ExchangeAlgebra.Simulate` and its `Engine`,
+  `Lite`, `Policy`, `Random`, `Spill`, `Analysis`, and `Visualize` modules.
+  Use `ExchangeAlgebra.Simulation.Model` and `Eval` to run models, `Ledger`
+  for retention, `Random` for named draws, `Spill` for new journal files,
+  and `Analysis` for matrix calculations. The old engines no longer expose
+  `modifyArray`. Replace `ExchangeAlgebra.Render.Simulation` with
+  `ExchangeAlgebra.Simulation.Output`.
+- Removed the `visualize` flag and the direct dependencies on `Chart`,
+  `Chart-cairo`, `array`, `random`, `parallel`, `async`, and `unicode-show`.
+  Remove the flag from your build settings and plot CSV files with Python.
 
 ## 0.7.0.1 - 2026-11-28
 

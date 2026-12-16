@@ -16,7 +16,6 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "test/fixtures/export-surface-p2"
 CORE = "exchangealgebra"
 SIMULATION = "exchangealgebra-simulation"
-VISUAL_MODULE = "ExchangeAlgebra.Simulate.Visualize"
 
 
 def exposed_modules(package, package_dir):
@@ -28,11 +27,6 @@ def exposed_modules(package, package_dir):
     if not block:
         raise RuntimeError(f"Cannot read the library exposed-modules from {package}.cabal")
     modules = re.findall(r"^      (ExchangeAlgebra(?:\.[A-Za-z0-9_]+)*)$", block.group(1), re.M)
-    visual_exposed = re.search(
-        r"(?m)^  if flag\(visualize\)\n    exposed-modules:\n"
-        r"        ExchangeAlgebra\.Simulate\.Visualize$", cabal)
-    if package == CORE and visual_exposed and os.environ.get("EA_VISUALIZE", "1") != "0":
-        modules.append(VISUAL_MODULE)
     return modules
 
 
@@ -105,17 +99,12 @@ def main():
         help="Add an exposed module to the pinned fixtures (requires --update)")
     parser.add_argument(
         "--direct-ghc", action="store_true", help="Use ghc on PATH inside Stack tests")
-    parser.add_argument(
-        "--suite", action="store_true", help="Skip visualize when its interface is absent")
     args = parser.parse_args()
     core_package = args.package == CORE
     package_dir = ROOT if core_package else ROOT / SIMULATION
     fixtures_dir = FIXTURES if core_package else FIXTURES / "simulation"
-    visual_disabled = core_package and os.environ.get("EA_VISUALIZE", "1") == "0"
     if args.add and not args.update:
         parser.error("--add requires --update")
-    if args.update and visual_disabled:
-        raise RuntimeError("Refresh export fixtures with visualization enabled")
     global COMPILER
     if args.direct_ghc:
         COMPILER = shutil.which("ghc")
@@ -139,10 +128,6 @@ def main():
         [COMPILER, "--numeric-version"], check=True, capture_output=True, text=True,
     ).stdout.strip()
     exposed = set(exposed_modules(args.package, package_dir))
-    if args.suite and core_package and VISUAL_MODULE in exposed:
-        if not interface_paths(package_dir, VISUAL_MODULE):
-            exposed.remove(VISUAL_MODULE)
-            visual_disabled = True
     baseline = fixtures_dir / "counts.tsv"
     if not baseline.exists():
         raise RuntimeError(f"Missing module inventory: {baseline}")
@@ -174,11 +159,9 @@ def main():
             actual_count = len((fixtures_dir / f"{module}.txt").read_text().splitlines())
             if actual_count != int(expected_count):
                 raise RuntimeError(f"The module inventory count differs for {module}")
-        optional = {VISUAL_MODULE} if visual_disabled else set()
-        absent = pinned - exposed - optional
+        absent = pinned - exposed
         if absent:
             raise RuntimeError(f"Previously exposed modules are missing: {sorted(absent)}")
-        pinned.difference_update(optional)
         modules = sorted(pinned)
     failed = False
     counts = []

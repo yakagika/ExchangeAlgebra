@@ -1,6 +1,9 @@
 -- Compile against public modules of exchangealgebra-simulation.
 module NetworkPath where
 
+import qualified ExchangeAlgebra.Simulation.Analysis as Analysis
+import qualified ExchangeAlgebra.Simulation.Output as SimulationOutput
+
 import NewPath (journalClient)
 import qualified ExchangeAlgebra.Simulation.Network as Network
 import qualified ExchangeAlgebra.Simulation.Network.Flows as NetworkFlows
@@ -9,6 +12,12 @@ import qualified ExchangeAlgebra.Simulation.Network.Journal as NetworkJournal
 import qualified ExchangeAlgebra.Simulation.Optimize as Optimize
 import qualified ExchangeAlgebra.Simulation.Optimize.Annealing as Annealing
 import qualified ExchangeAlgebra.Simulation.Optimize.GA as GA
+
+analysisClient = Analysis.leontiefInverse
+
+simulationOutputClient
+    :: SimulationOutput.Header -> SimulationOutput.Header
+simulationOutputClient = id
 
 networkClient :: Network.TradeNetwork Int
 networkClient = Network.completeNetwork [1, 2]

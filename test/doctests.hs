@@ -37,7 +37,6 @@ main = doctest  [ "-isrc"
                 , "src/ExchangeAlgebra/Accounting/Audit.hs"
                 , "src/ExchangeAlgebra/Algebra/Value.hs"
                 , "src/ExchangeAlgebra/Algebra/Value/Class.hs"
-                , "src/ExchangeAlgebra/Simulate/Policy.hs"
                   -- closing-adjustment builders: not re-exported from the
                   -- umbrella, so listed explicitly to check its examples too.
                 , "src/ExchangeAlgebra/Accounting/Entries.hs"
@@ -52,9 +51,5 @@ main = doctest  [ "-isrc"
                   -- 0.5.1.0 umbrellas (re-export only): not reachable from the
                   -- top-level umbrella, so listed explicitly.
                 , "src/ExchangeAlgebra/Accounting.hs"
-                , "src/ExchangeAlgebra/Simulate/Engine.hs"
-                , "src/ExchangeAlgebra/Simulation/Analysis.hs"
-                , "src/ExchangeAlgebra/Simulate/Random.hs"
                 , "src/ExchangeAlgebra/IO/Output/Csv.hs"
-                , "src/ExchangeAlgebra/IO/Output/Statements.hs"
-                , "src/ExchangeAlgebra/Simulation/Output.hs"]
+                , "src/ExchangeAlgebra/IO/Output/Statements.hs"]

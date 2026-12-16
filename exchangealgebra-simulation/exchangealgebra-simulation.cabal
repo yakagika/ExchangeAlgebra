@@ -17,6 +17,9 @@ copyright:      2026 Kaya Akagi
 license:        MIT
 license-file:   LICENSE.txt
 build-type:     Simple
+extra-source-files:
+    test/fixtures/example-numbers-p1/ripple-analysis.tsv
+    test/fixtures/example-numbers-p1/README.md
 extra-doc-files:
     ChangeLog.md
 
@@ -27,6 +30,7 @@ source-repository head
 library
   exposed-modules:
       ExchangeAlgebra.Simulation
+      ExchangeAlgebra.Simulation.Analysis
       ExchangeAlgebra.Simulation.Cohort
       ExchangeAlgebra.Simulation.Context
       ExchangeAlgebra.Simulation.Eval
@@ -42,6 +46,7 @@ library
       ExchangeAlgebra.Simulation.Optimize
       ExchangeAlgebra.Simulation.Optimize.Annealing
       ExchangeAlgebra.Simulation.Optimize.GA
+      ExchangeAlgebra.Simulation.Output
       ExchangeAlgebra.Simulation.Posting
       ExchangeAlgebra.Simulation.Random
       ExchangeAlgebra.Simulation.Random.Internal
@@ -65,6 +70,7 @@ library
       ExchangeAlgebra.Simulation.Template.Vocabulary.Product
       ExchangeAlgebra.Simulation.Types
   other-modules:
+      ExchangeAlgebra.Simulation.Array
       ExchangeAlgebra.Simulation.Network.Representation
       ExchangeAlgebra.Simulation.Template.FixedPrice.Market
       ExchangeAlgebra.Simulation.Template.FixedPrice.Transaction
@@ -73,7 +79,8 @@ library
       src
   ghc-options: -Wall -feager-blackholing
   build-depends:
-      base >=4.19 && <5
+      array >=0.5.5 && <0.6
+    , base >=4.19 && <5
     , binary ==0.8.*
     , bytestring >=0.11 && <0.13
     , containers >=0.6 && <0.8
@@ -95,7 +102,8 @@ test-suite simulation-doctest
       Paths_exchangealgebra_simulation
   ghc-options: -Wall
   build-depends:
-      base >=4.19 && <5
+      array >=0.5.5 && <0.6
+    , base >=4.19 && <5
     , containers >=0.6 && <0.8
     , deepseq >=1.4 && <1.6
     , doctest
@@ -139,6 +147,7 @@ test-suite simulation-model
   ghc-options: -Wall -threaded -with-rtsopts=-N4
   build-depends:
       QuickCheck >=2.14 && <3
+    , array >=0.5.5 && <0.6
     , base >=4.19 && <5
     , binary ==0.8.*
     , bytestring >=0.11 && <0.13
@@ -160,6 +169,9 @@ test-suite simulation-network
   type: exitcode-stdio-1.0
   main-is: Main.hs
   other-modules:
+      Golden.ExampleNumbers.RippleAnalysis
+      Golden.ExampleNumbers.RippleFixture
+      Simulation.AnalysisOutputSpec
       Simulation.NetworkSpec
       Simulation.OptimizeSpec
       Support
@@ -168,7 +180,9 @@ test-suite simulation-network
       test
   ghc-options: -Wall -threaded -rtsopts -feager-blackholing -with-rtsopts=-N2
   build-depends:
-      base >=4.19 && <5
+      array >=0.5.5 && <0.6
+    , base >=4.19 && <5
+    , bytestring >=0.11 && <0.13
     , containers >=0.6 && <0.8
     , deepseq >=1.4 && <1.6
     , directory ==1.3.*

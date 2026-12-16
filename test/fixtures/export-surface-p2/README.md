@@ -32,18 +32,12 @@ STACK_ARGS="--system-ghc --no-install-ghc" python3 tools/check-export-surface.py
 ```
 
 `package.yaml` lists the exposed modules for hpack. The generator
-reads the resulting `exchangealgebra.cabal` list and adds the conditional
-`ExchangeAlgebra.Simulate.Visualize` module when visualization is enabled.
-After a build with `--flag exchangealgebra:-visualize`, set `EA_VISUALIZE=0`
-for the check. A missing or unexpected fixture fails, except that the
-visualization fixture is retained when that flag is off.
+reads the exposed modules from each generated Cabal file. A missing or
+unexpected snapshot fails the check.
 
-Every exposed simulation module requires a snapshot. The fixtures in
-`simulation/` cover the empty simulation root and the four public Network
-modules. The Network snapshots were taken from the original
-module interfaces before moving them, and together contain all 64 names from
-the former `ExchangeAlgebra.Simulate.Network` module. Build
-`exchangealgebra-simulation` from the repository root and select it explicitly
+Every exposed simulation module requires a snapshot in `simulation/`, including
+the empty root, analysis, and output. The private array helper has no public
+snapshot. From the repository root, build and select the simulation package
 to check or update its snapshots:
 
 ```bash
@@ -54,9 +48,7 @@ STACK_ARGS="--system-ghc --no-install-ghc" python3 tools/check-export-surface.py
 `orphans.txt` records the source path and instance declaration in every
 `-Worphans` warning from the library, tests, examples, and benchmarks in the
 default build. The check permits removal or relocation of an existing orphan
-and rejects increases in the count of each instance declaration. With
-`EA_VISUALIZE=0`, it builds only
-the library and its tests, matching the CI job with visualization disabled.
+and rejects increases in the count of each instance declaration.
 Refresh it only after reviewing an intentional instance change:
 
 ```bash

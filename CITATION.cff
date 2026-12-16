@@ -7,8 +7,7 @@ abstract: >-
   A Haskell library implementing Hiroshi Deguchi's Exchange Algebra, an
   algebraic description of bookkeeping systems. Provides bookkeeping
   representation, journal entries with note metadata, transfers that add entries,
-  CSV/Chart IO, and a state-space simulation framework with ripple-effect
-  and Leontief-inverse utilities.
+  trial balances, financial statements, and CSV input and output.
 type: software
 authors:
   - family-names: Akagi
@@ -23,10 +22,6 @@ keywords:
   - exchange-algebra
   - bookkeeping
   - accounting
-  - agent-based-modeling
-  - ripple-effect
-  - simulation
-  - leontief
 
 preferred-citation:
   type: article

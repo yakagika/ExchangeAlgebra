@@ -12,7 +12,7 @@ For the version used in the SICE paper, see
 
 From the repository root, [create the output directories](../README.md#output-directories-must-exist-before-running).
 The root Stack configuration enables `split-network`, which builds the simulation.
-Install [uv](../README.md#requirements) for the optional Python plots.
+Install [uv](../README.md#requirements) to plot the CSV files with Python.
 
 ```bash
 stack build exchangealgebra-examples

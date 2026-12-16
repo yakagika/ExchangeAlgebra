@@ -36,9 +36,6 @@ import qualified ExchangeAlgebra.IO.Output.Csv as OutputCsv
 import qualified ExchangeAlgebra.IO.Output as Output
 import qualified ExchangeAlgebra.IO.Output.Statements as OutputStatements
 
-import qualified ExchangeAlgebra.Simulation.Analysis as Analysis
-import qualified ExchangeAlgebra.Simulation.Output as SimulationOutput
-
 import qualified ExchangeAlgebra.Accounting.Transaction as Transaction
 import qualified ExchangeAlgebra.Accounting.Equivalence as Equivalence
 import qualified ExchangeAlgebra.IO.Input.Admission as Admission
@@ -116,12 +113,6 @@ assistClient :: Int
 assistClient = length Assist.allAccountInfos
 
 outputClient = OutputStatements.accountLedgerRowsJournal [Cash] journalClient
-
-analysisClient = Analysis.leontiefInverse
-
-simulationOutputClient
-    :: SimulationOutput.Header -> SimulationOutput.Header
-simulationOutputClient = id
 
 -- | Use the shared key type and its check through the new accounting path.
 transactionClient :: Transaction.TxKey -> Bool

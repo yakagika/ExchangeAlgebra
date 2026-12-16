@@ -8,8 +8,10 @@ STACK_ARGS="--system-ghc --no-install-ghc" bash test/compat-clients/check.sh
 
 `OldPath.hs` checks umbrella imports, operator fixities, a class method call,
 a constructor pattern, and the `BasePart` associated type. `NewPath.hs` uses
-the defining modules. `MixedPath.hs` combines current paths with retained
-simulation paths. Only `NetworkPath.hs` needs `exchangealgebra-simulation`.
+the defining modules. `MixedPath.hs` combines umbrella imports with the defining
+modules for accounting and journals. Only `NetworkPath.hs` needs
+`exchangealgebra-simulation`. It checks network, optimization, analysis,
+and output imports.
 Set `EA_CORE_ONLY=1` to skip that client when testing the core package alone.
 
 `CompatInstance.hs` defines two client-owned base types. One uses the
