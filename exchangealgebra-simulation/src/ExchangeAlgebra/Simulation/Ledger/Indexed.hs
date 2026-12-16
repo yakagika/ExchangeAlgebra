@@ -629,8 +629,7 @@ carryBeforeClosing expired carryNote ledger = do
     carried <- either (Left . CarryFailed) Right $
         Carry.carryBefore expired carryNote currentJournal
 
-    -- Filter only bases closed in the index and absent from the retained window.
-    let recorded = Journal.fromMap $ HashMap.map retainEntries (Journal.toMap carried)
+    let recorded = Journal.fromMap $ HashMap.mapWithKey retainNote (Journal.toMap carried)
 
     sides <- either (Left . CarryFailed) Right $
         rebuildSides recorded (sideIndex ledger)
@@ -652,13 +651,27 @@ carryBeforeClosing expired carryNote ledger = do
 
     -- Window membership is taken before carry, even if carryNote lies in the window.
     windowBases :: HashSet (BasePart b)
-    windowBases = foldEntries (\bases _ postingBase -> HashSet.insert (base postingBase) bases)
-                              HashSet.empty
-                $ Journal.toAlg
-                $ Journal.filterWithNote (\note _ -> not (expired note)) currentJournal
+    windowBases = HashMap.foldlWithKey' addNote HashSet.empty (Journal.toMap currentJournal)
 
-    retainEntries :: Alg Double b -> Alg Double b
-    retainEntries = foldEntries retainEntry Algebra.Zero
+    addNote :: HashSet (BasePart b) -> n -> Alg Double b -> HashSet (BasePart b)
+    addNote entries note algebra
+        | expired note = entries
+        | otherwise = foldEntries (\seen _ term -> HashSet.insert (base term) seen) entries algebra
+
+    -- Only the destination can contain new terms. Filter it after the merge,
+    -- including any terms already present under the same note.
+    retainNote :: n -> Alg Double b -> Alg Double b
+    retainNote note algebra
+        | note == carryNote = foldEntries retainEntry Algebra.Zero algebra
+        | otherwise = shareWindow algebra
+
+    -- A decoded one-term map has Binary tag 2. The old fold wrote tag 1.
+    -- Inspect the map shape with unionsMerge and share all multi-term values.
+    shareWindow :: Alg Double b -> Alg Double b
+    shareWindow algebra@(_ Algebra.:@ _) = algebra
+    shareWindow algebra = case Algebra.unionsMerge [algebra] of
+        value Algebra.:@ term -> value Algebra..@ term
+        _ -> algebra
 
     retainEntry :: Alg Double b -> Double -> b -> Alg Double b
     retainEntry retained value postingBase

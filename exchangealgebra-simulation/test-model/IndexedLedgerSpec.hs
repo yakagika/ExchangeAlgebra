@@ -1405,6 +1405,111 @@ testMalformedSideEntries = do
     expectSideFailure Carry.NegativeValue (-1) Not
     expectSideFailure Carry.WildcardSide 1 HatNot
 
+-- | Rebuild every note as the original contract carry did. The public
+-- component view supplies the signed nets for each fixture partition.
+closingReference :: (Int -> Bool) -> Int -> TestLedger
+                 -> Either Carry.CarryError (Journal.Journal Int Double TestBase)
+closingReference expired destination before = do
+    carried <- Carry.carryBefore expired destination original
+    pure $ Journal.fromMap $ HashMap.map (foldEntries retain Zero) (Journal.toMap carried)
+  where
+    original = journal before
+    window :: HashSet.HashSet TestPart
+    window = foldEntries (\seen _ term -> HashSet.insert (base term) seen) HashSet.empty
+           $ Journal.toAlg $ Journal.filterWithNote (\note _ -> not (expired note)) original
+    retain :: Alg Double TestBase -> Double -> TestBase -> Alg Double TestBase
+    retain acc value term
+        | HashSet.member part window
+          || HashMap.member part (HashMap.filter (/= 0) (component before (keyOf part))) =
+            acc .+ (value .@ term)
+        | otherwise = acc
+      where
+        part = base term
+
+-- | Compare ordered terms and wire tags, then check both indexes independently.
+-- Fixture totals are within the range of the rational side oracle.
+checkClosing :: Int -> TestLedger -> Property
+checkClosing destination before =
+    case (closingReference expired destination before, carryBeforeClosing expired destination before) of
+        (Right expected, Right after) ->
+            let actual = journal after
+                previous = Map.keysSet (storedSides before)
+                keys = Set.toList (previous <> Map.keysSet (storedSides after))
+                netBits :: HashMap.HashMap TestPart Signed -> HashMap.HashMap TestPart Word64
+                netBits = HashMap.map (castDoubleToWord64 . getSigned)
+                surviving :: TestKey -> HashMap.HashMap TestPart Signed
+                surviving key = HashMap.filter (/= 0) (component before key)
+                observed :: TestKey -> Map.Map TestPart (Double, Double)
+                observed key = Map.fromList (HashMap.toList (sidesIn after key))
+                observedSides :: StoredSides
+                observedSides = Map.fromList [(key, observed key) | key <- keys]
+                flows :: TestLedger -> [(Int, TestKey, PostSide, TestPart, Word64)]
+                flows book =
+                    [(note, key, side, part, castDoubleToWord64 amount)
+                    | note <- HashMap.keys (Journal.toMap (journal before))
+                    , key <- keys
+                    , side <- [NotSide, HatSide]
+                    , (part, amount) <- flowIn book note key side (HatNot :< (wildcard, wildcard, wildcard))]
+            in conjoin
+                [ Journal.toMap actual === Journal.toMap expected
+                , encode actual === encode expected
+                , flows after === flows before
+                , Right (sideBits observedSides) === fmap sideBits (oldRebuildSides expected previous)
+                , sideBits (storedSides after) === sideBits observedSides
+                , conjoin [netBits (component after key) === netBits (surviving key) | key <- keys]
+                , conjoin [componentsOf after title === componentsOf before title | (title, _) <- keys]
+                ]
+        _ -> counterexample "unexpected failure on bounded contract entries" False
+  where
+    expired :: Int -> Bool
+    expired = (< 3)
+
+-- | Exercise closed contracts, a retained residual, and a destination with existing terms.
+testClosing :: IO ()
+testClosing = do
+    let closed = (Cash, Yen, Amount)
+        retained = (Products, Dollar, Yen)
+        open = (Sales, Amount, Dollar)
+        integer = (Cash, Dollar, Amount)
+        fixture :: TestLedger
+        fixture = build $ LedgerCase
+            [ (0, [ (NotSide, 1, closed)
+                  , (NotSide, 1, retained)
+                  , (NotSide, 7, integer)
+                  , (NotSide, 5, open)])
+            , (1, [ (HatSide, 0.1, closed)
+                  , (HatSide, 0.1, retained)
+                  , (HatSide, 7,   integer)])
+            , (2, [ (HatSide, 0.9, closed)
+                  , (HatSide, 0.9, retained)])
+            , (3, [(NotSide, 4, open)])
+            , (4, [ (NotSide, 3, retained)
+                  , (NotSide, 2, retained)
+                  , (NotSide, 3, retained)
+                  , (HatSide, 8, retained)])
+            ] (Not :< open)
+        -- Decode a tag-2 map containing one Not term. Equality alone misses this case.
+        oneMap :: Alg Double TestBase
+        oneMap = decode $ runPut $ do
+            put (2 :: Int)
+            put (1 :: Int)
+            put open
+            put (0 :: Int)
+            put (1 :: Int)
+            put (4 :: Double)
+        single = 4 .@ (Not :< open) :: Alg Double TestBase
+        restored = ledgerWithoutIndexes (Journal.fromMap (HashMap.singleton 4 oneMap))
+    assertTest "one-term map has a distinct wire tag" $
+        oneMap == single && encode oneMap /= encode single
+    assertTest "sequential zero with a nonzero exact residual" $
+        all (\part -> netAt fixture part == 0 && rationalNet part (journal fixture) /= 0)
+            [closed, retained]
+    quickProperty "contract carry reference" $ once $ conjoin
+        [checkClosing dest input | dest <- [1, 3, 7], input <- [fixture, restored]]
+    quickProperty "contract carry generated" $
+        forAll (oneof [genIntegerCase, genFractionalCase]) $ \sample ->
+            forAll (chooseInt (0, 4)) $ \dest -> checkClosing dest (build sample)
+
 -- | Register indexed-ledger laws and fixed regressions with Hspec.
 indexedLedgerSpec :: Spec
 indexedLedgerSpec = describe "indexed ledger" $ do
@@ -1424,6 +1529,7 @@ indexedLedgerSpec = describe "indexed ledger" $ do
         quickProperty "IX-5/IX-9 carry exact rounding" propCarry
     it "IX-2/IX-8b interleaved carry" $
         quickProperty "IX-2/IX-8b interleaved carry" propCarrySequence
+    it "contract carry matches full rebuild, Binary and partition indexes" testClosing
     it "IX-6 ledger Binary" $ quickProperty "IX-6 ledger Binary" propLedgerBinary
     it "IX-11 settlement and determinism" $
         quickProperty "IX-11 settlement and determinism" propSettle
