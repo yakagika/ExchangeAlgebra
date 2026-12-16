@@ -580,7 +580,9 @@ openingPostings input run term (Opening (Ctx action)) = do
       , frameRun       = run }
 
     convert :: (NoteT m, Entries b) -> Either EvalError (NoteT m, Posting Double b)
-    convert (note, entries) = (note,) <$> entriesPosting entries
+    convert (note@(event, _), entries)
+      | event == Carryover = invariant "Carryover notes are reserved for the evaluator"
+      | otherwise = (note,) <$> entriesPosting entries
 
 -- | Validates the run ('validateRun') and the initial journals, then creates the normalized
 -- boundary preceding the first term (Definitions 3.3 and 4.4).

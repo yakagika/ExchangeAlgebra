@@ -1,14 +1,16 @@
+{-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE DerivingStrategies #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeFamilies #-}
 
 -- | A run's whole history, beyond what a carryover policy keeps in the ledgers (Simulation
 -- layer). A driver writes every completed term's entries to a spill file with 'spillChunk' as
 -- (part of) the sink of 'ExchangeAlgebra.Simulation.Model.streamModelWith' under
 -- 'ExchangeAlgebra.Simulation.Model.RowsAndEntries', then reads the file back with
--- 'restoreSpill'. The evaluator is unchanged: the spill holds the chunks the run already hands to
--- its sink.
+-- 'restoreSpill'. Writing a spill does not change the run: the spill holds the chunks the run
+-- already hands to its sink.
 --
 -- A spill holds one record per completed term: the term and the entries of both ledgers posted
 -- in it. The first term's record holds the whole opening, whatever terms its notes name. The
@@ -39,13 +41,22 @@ module ExchangeAlgebra.Simulation.Spill
   , SpillError(..)
   ) where
 
-import Data.Binary (Binary)
+import Control.Exception (evaluate)
+import Data.Bifunctor (first)
+import Data.Binary (Binary, encode, get)
+import Data.Binary.Get (runGetOrFail)
+import qualified Data.ByteString.Lazy as Bytes
+import qualified Data.HashMap.Strict as HashMap
 import Data.Int (Int64)
-import System.IO (Handle)
+import System.IO (Handle, IOMode(ReadMode), withBinaryFile)
 
-import ExchangeAlgebra.Simulation.Internal (ModelSig(..), Run, Sig)
-import ExchangeAlgebra.Simulation.Model (Journals, TermChunk)
-import ExchangeAlgebra.Simulation.Types (EvalError)
+import ExchangeAlgebra.Journal ((.+))
+import qualified ExchangeAlgebra.Journal as Journal
+import ExchangeAlgebra.Simulation.Eval.Internal (validateRun)
+import ExchangeAlgebra.Simulation.Internal
+  (ModelSig(BaseT, CBaseT, TermT), NoteT, Run(runTerms), Sig)
+import ExchangeAlgebra.Simulation.Model (Journals(..), TermChunk(..))
+import ExchangeAlgebra.Simulation.Types (EvalError, KitEvent(Carryover), TimeAxis(nextTerm))
 
 ------------------------------------------------------------------
 -- * Errors
@@ -90,7 +101,9 @@ data SpillError t
 -- chunk carries no entries ('ExchangeAlgebra.Simulation.Model.RowsOnly'), since such a spill
 -- cannot restore the history; the run then stops, as for any failing sink.
 spillChunk :: (Binary (TermT m), Binary (Journals m)) => Handle -> TermChunk m -> IO ()
-spillChunk = undefined
+spillChunk handle chunk = case chunkJournals chunk of
+  Nothing -> ioError (userError "spillChunk requires RowsAndEntries")
+  Just journals -> Bytes.hPut handle (encode (chunkTerm chunk, journals))
 
 ------------------------------------------------------------------
 -- * Restoring
@@ -98,14 +111,20 @@ spillChunk = undefined
 
 -- | Reads the spill at the path and restores the run's whole history ('restoreJournals').
 -- Reads the whole file. The records must come from this build of the library: the encoding is
--- not kept across versions, as for 'ExchangeAlgebra.Simulation.Model.TermChunk'. A record that
--- does not decode gives 'SpillUndecodable'; failures to read the file propagate as
+-- not kept across versions, as for 'ExchangeAlgebra.Simulation.Model.TermChunk'. After the
+-- run's checks ('SpillInvalidRun', 'SpillEmptyRun'), a record that does not decode gives
+-- 'SpillUndecodable'; failures to read the file propagate as
 -- 'Control.Exception.IOException'.
 restoreSpill :: forall m. (Sig m, Binary (Journals m))
              => FilePath
              -> Run (TermT m)
              -> IO (Either (SpillError (TermT m)) (Journals m))
-restoreSpill = undefined
+restoreSpill path run = case checkRunRange run of
+  Left problem -> pure (Left problem)
+  Right () -> withBinaryFile path ReadMode $ \handle -> do
+    bytes <- Bytes.hGetContents handle
+    _ <- evaluate (Bytes.length bytes)
+    evaluate (decodeRecords bytes >>= restoreJournals @m run)
 
 -- | The run's whole history from its records, checked as 'SpillError' describes: one record per
 -- term of the run, from the first term to the last in 'ExchangeAlgebra.Simulation.Types.nextTerm'
@@ -132,4 +151,58 @@ restoreJournals :: forall m. Sig m
                 => Run (TermT m)
                 -> [(TermT m, Journals m)]
                 -> Either (SpillError (TermT m)) (Journals m)
-restoreJournals = undefined
+restoreJournals run records = do
+  checkRunRange run
+  collect firstTerm mempty mempty records
+  where
+    (firstTerm, lastTerm) = runTerms run
+
+    collect :: TermT m
+            -> Journal.Journal (NoteT m) Double (BaseT m)
+            -> Journal.Journal (NoteT m) Double (CBaseT m)
+            -> [(TermT m, Journals m)]
+            -> Either (SpillError (TermT m)) (Journals m)
+    collect expected !accounts !contracts remaining = case remaining of
+      []
+        | expected > lastTerm -> Right (Journals accounts contracts)
+        | otherwise -> Left (SpillMissing expected)
+      (actual, journals) : rest
+        | actual /= expected || expected > lastTerm -> Left (SpillUnexpected actual)
+        | any (foreignNote expected) (HashMap.keys (Journal.toMap (accountJournal journals)))
+          || any (foreignNote expected) (HashMap.keys (Journal.toMap (contractJournal journals))) ->
+            Left (SpillForeignNote actual)
+        | otherwise -> collect (nextTerm expected)
+                               (accounts .+ accountJournal journals)
+                               (contracts .+ contractJournal journals)
+                               rest
+
+    foreignNote :: TermT m -> NoteT m -> Bool
+    foreignNote expected (event, term) =
+      event == Carryover || (expected /= firstTerm && term /= expected)
+
+-- | Reject ranges that cannot have a complete spill before inspecting the records.
+checkRunRange :: (TimeAxis t, Show t) => Run t -> Either (SpillError t) ()
+checkRunRange run = do
+  first SpillInvalidRun (validateRun run)
+  case runTerms run of
+    (start, end)
+      | start > end -> Left SpillEmptyRun
+      | otherwise -> Right ()
+
+-- | Decode the entire record stream before checking its terms and notes.
+decodeRecords :: forall t journals. (Binary t, Binary journals)
+              => Bytes.ByteString
+              -> Either (SpillError t) [(t, journals)]
+decodeRecords = decodeNext 0 0 []
+  where
+    decodeNext :: Int64
+               -> Int
+               -> [(t, journals)]
+               -> Bytes.ByteString
+               -> Either (SpillError t) [(t, journals)]
+    decodeNext !offset !count reversed bytes
+      | Bytes.null bytes = Right (reverse reversed)
+      | otherwise = case runGetOrFail get bytes of
+          Left (_, consumed, message) -> Left (SpillUndecodable (offset + consumed) count message)
+          Right (rest, consumed, record) ->
+            decodeNext (offset + consumed) (count + 1) (record : reversed) rest

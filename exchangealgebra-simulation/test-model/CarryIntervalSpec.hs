@@ -12,7 +12,13 @@
 -- | Exercise the carryover interval laws on both ledgers in the model test suite.
 -- The evaluator runs simultaneous and ordered stages whose choices use net indexes and flows.
 -- Read the fixture and the comparison helpers, then 'carryIntervalSpec' for the assertions.
-module CarryIntervalSpec (carryIntervalSpec) where
+module CarryIntervalSpec
+  ( carryIntervalSpec
+  , Amounts(..)
+  , IntervalModel
+  , intervalSetup
+  , integerJournalBound
+  ) where
 
 import Control.DeepSeq (NFData)
 import Control.Monad (foldM, forM_, when)
@@ -313,17 +319,21 @@ act event = do
 -- | A checked model with nonzero openings on both books and the requested execution strategy.
 build :: Amounts -> Par -> LedgerPolicy -> IO (Spec IntervalModel)
 build amounts strategy policy = do
-  model <- requireRight $ M.mkModel @IntervalModel Setup
-    { setupParams    = amounts
-    , setupAgents    = Map.fromList [(actor, ()) | actor <- actors]
-    , setupShared    = 7
-    , setupAccounts  = C.atStart [8 C..@ (C.Not C.:< cash actor) | actor <- actors]
-    , setupContracts = C.atStart [issueEntry (persistent actor) 16 | actor <- actors] }
+  model <- requireRight $ M.mkModel @IntervalModel (intervalSetup amounts)
 
   requireRight
     $ M.specOf
     $ M.withRetention policy
     $ M.withParallel strategy model
+
+-- | Opening and inputs shared with the spill laws.
+intervalSetup :: Amounts -> Setup IntervalModel
+intervalSetup amounts = Setup
+  { setupParams    = amounts
+  , setupAgents    = Map.fromList [(actor, ()) | actor <- actors]
+  , setupShared    = 7
+  , setupAccounts  = C.atStart [8 C..@ (C.Not C.:< cash actor) | actor <- actors]
+  , setupContracts = C.atStart [issueEntry (persistent actor) 16 | actor <- actors] }
 
 -- | Term 8 distinguishes calendar terms from all requested run-relative intervals.
 runFor :: Int -> Int -> IO (Run Term)
@@ -495,10 +505,16 @@ balanceBits ledgers = do
 
 -- | Bounds the entire original posting stream, not merely the compacted final journal.
 integerBound :: Ledgers IntervalModel -> Expectation
-integerBound ledgers = do
+integerBound ledgers = integerJournalBound $ M.Journals
+  (Indexed.journal (accountLedger ledgers))
+  (Indexed.journal (contractLedger ledgers))
+
+-- | Checks the same exact-integer bound on the journals in a model report.
+integerJournalBound :: M.Journals IntervalModel -> Expectation
+integerJournalBound journals = do
   let amounts :: [Double]
-      amounts = [value | (_, _, value) <- entries (Indexed.journal (accountLedger ledgers))]
-             <> [value | (_, _, value) <- entries (Indexed.journal (contractLedger ledgers))]
+      amounts = [value | (_, _, value) <- entries (M.accountJournal journals)]
+             <> [value | (_, _, value) <- entries (M.contractJournal journals)]
 
   all (\value -> toRational value == fromInteger (round value)) amounts `shouldBe` True
   sum (map (abs . toRational) amounts) `shouldSatisfy` (< 2 ^ (53 :: Int))

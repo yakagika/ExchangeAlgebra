@@ -14,6 +14,7 @@ import ContractEconomySpec (contractEconomySpec)
 import ContractSpec (contractSpec)
 import FixedPriceIOSpec (fixedPriceIOSpec)
 import SampleModelSpec (sampleModelSpec)
+import SpillSpec (spillSpec)
 import TemplatePolySpec (templatePolySpec)
 import qualified TermPurposeSpec
 import TradersSpec (tradersSpec)
@@ -33,6 +34,7 @@ main = hspec $ do
   contractSpec
   fixedPriceIOSpec
   sampleModelSpec
+  spillSpec
   templatePolySpec
   TermPurposeSpec.spec
   tradersSpec

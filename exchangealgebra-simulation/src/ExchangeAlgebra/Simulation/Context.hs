@@ -803,15 +803,17 @@ stageWrittenAll keep = RecordRules (to (gStageWritten keep))
 -- | The general opening of one ledger: an action at the whole-model boundary returning notes and
 -- entries. The evaluator runs it once per run, after checking the run and before the initial
 -- states; 'now' is the run's first term, so notes and keys may depend on it (@prevTerm start@).
--- Each pair becomes one posting under its note, in order, with the checks of 'post'; a failure
--- ('failWith', 'checked', or a value 'post' rejects) gets the evaluator's opening coordinate (the
--- first term, no stage, no agent). The model's @setup@ builds it, so it may close over input
--- values.
+-- Each pair becomes one posting under its note, in order, with the checks of 'post'.
+-- The evaluator reserves @Carryover@ notes and rejects them in an opening. A failure
+-- ('failWith', 'checked', a value 'post' rejects, or a @Carryover@ note) gets the evaluator's
+-- opening coordinate (the first term, no stage, no agent). The model's @setup@ builds it, so it
+-- may close over input values.
 openWith :: Whole m [(NoteT m, Entries b)] -> Opening m b
 openWith = Opening
 
--- | The common case of 'openWith': every batch as one posting under the initialization note of
--- the first term; @atStart []@ opens nothing.
+-- | The common case of 'openWith': every batch becomes one posting under the first term's
+-- initialization note. This note always uses 'Init' and is allowed in the opening.
+-- @atStart []@ opens nothing.
 atStart :: forall b m. [Entries b] -> Opening m b
 atStart batches = openWith (initial <$> now)
   where

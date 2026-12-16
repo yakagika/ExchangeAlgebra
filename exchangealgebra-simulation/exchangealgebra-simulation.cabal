@@ -126,6 +126,7 @@ test-suite simulation-model
       Oracle
       OrderSpec
       SampleModelSpec
+      SpillSpec
       SubRecordCompileFailures
       SubRecordSpec
       TemplatePolySpec
@@ -143,6 +144,7 @@ test-suite simulation-model
     , bytestring >=0.11 && <0.13
     , containers >=0.6 && <0.8
     , deepseq >=1.4 && <1.6
+    , directory ==1.3.*
     , exchangealgebra >=0.7 && <0.9
     , exchangealgebra-simulation
     , hashable >=1.4 && <1.6
