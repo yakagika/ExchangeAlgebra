@@ -84,6 +84,7 @@ extra-source-files:
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Random.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Record.Internal.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Record.txt
+    test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Spill.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Template.FixedPrice.Readout.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Template.FixedPrice.Valuation.txt
     test/fixtures/export-surface-p2/simulation/ExchangeAlgebra.Simulation.Template.FixedPriceIO.txt

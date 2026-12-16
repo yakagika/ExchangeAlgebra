@@ -19,6 +19,11 @@
   fixed-price input-output model. Choose how to allocate supply with
   `ExchangeAlgebra.Simulation.Template.Trade.Allocation` and track outstanding
   contracts with `ExchangeAlgebra.Simulation.Template.Trade.Contract`.
+- Import `ExchangeAlgebra.Simulation.Spill` to keep a run's whole history
+  under a carryover policy. Write each term's entries with `spillChunk` from
+  the sink of `streamModelWith` with `RowsAndEntries`, then read the file back
+  with `restoreSpill`. It rejects a file whose terms are missing, repeated, out
+  of order or cut short.
 - The four modules under `ExchangeAlgebra.Simulation` whose names end in
   `.Internal` fall outside the package's API stability guarantee.
 - See `examples/simulation` for a contract economy with two sets of inputs.
@@ -27,6 +32,9 @@
 
 ### Changed
 
+- `openWith` rejects an opening entry whose note carries the `Carryover`
+  event, which the evaluator reserves for retained balances. The run fails
+  with `RunFailed` at its first term.
 - `Ledger.Indexed.journal` preserves addition order within each note, base,
   and side. With `KeepAll`, concatenating the journals of successive
   `RowsAndEntries` chunks from a nonempty run reproduces both final journals

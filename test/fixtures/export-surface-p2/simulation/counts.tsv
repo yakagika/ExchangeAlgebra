@@ -36,3 +36,4 @@ ExchangeAlgebra.Simulation.Types	132
 ExchangeAlgebra.Simulation.Optimize	8
 ExchangeAlgebra.Simulation.Optimize.Annealing	10
 ExchangeAlgebra.Simulation.Optimize.GA	14
+ExchangeAlgebra.Simulation.Spill	10

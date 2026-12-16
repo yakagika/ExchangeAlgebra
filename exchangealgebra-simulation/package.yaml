@@ -63,6 +63,7 @@ library:
   - ExchangeAlgebra.Simulation.Random.Internal
   - ExchangeAlgebra.Simulation.Record
   - ExchangeAlgebra.Simulation.Record.Internal
+  - ExchangeAlgebra.Simulation.Spill
   - ExchangeAlgebra.Simulation.Template.FixedPrice.Readout
   - ExchangeAlgebra.Simulation.Template.FixedPrice.Valuation
   - ExchangeAlgebra.Simulation.Template.FixedPriceIO

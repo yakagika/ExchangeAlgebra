@@ -81,6 +81,7 @@ exposed = [
   "Simulation.Random.Internal",
   "Simulation.Record",
   "Simulation.Record.Internal",
+  "Simulation.Spill",
   "Simulation.Template.FixedPrice.Readout",
   "Simulation.Template.FixedPrice.Valuation",
   "Simulation.Template.FixedPriceIO",

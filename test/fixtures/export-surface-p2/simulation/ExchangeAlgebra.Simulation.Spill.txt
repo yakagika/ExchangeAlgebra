@@ -1,0 +1,10 @@
+SpillEmptyRun
+SpillError
+SpillForeignNote
+SpillInvalidRun
+SpillMissing
+SpillUndecodable
+SpillUnexpected
+restoreJournals
+restoreSpill
+spillChunk
