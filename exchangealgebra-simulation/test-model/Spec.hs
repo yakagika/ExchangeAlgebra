@@ -3,6 +3,7 @@ module Main (main) where
 import Test.Hspec (hspec)
 
 import CapitalValidationSpec (capitalValidationSpec)
+import CarryIntervalSpec (carryIntervalSpec)
 import IndexedLedgerSpec (indexedLedgerSpec)
 import OrderSpec (orderSpec)
 import SubRecordSpec (subRecordSpec)
@@ -21,6 +22,7 @@ import U14TemplateSpec (u14TemplateSpec)
 main :: IO ()
 main = hspec $ do
   capitalValidationSpec
+  carryIntervalSpec
   indexedLedgerSpec
   orderSpec
   subRecordSpec

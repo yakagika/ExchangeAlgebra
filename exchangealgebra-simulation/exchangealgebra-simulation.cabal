@@ -111,12 +111,14 @@ test-suite simulation-model
   other-modules:
       BoundaryFixture
       CapitalValidationSpec
+      CarryIntervalSpec
       CoefficientTableSpec
       ComponentsKitSpec
       ContinuationSpec
       ContractEconomy
       ContractEconomySpec
       ContractSpec
+      ExecutionBits
       FixedPriceIOSpec
       IndexedLedgerSpec
       KitFixture
