@@ -1,0 +1,238 @@
+{-# LANGUAGE CPP #-}
+{-# LANGUAGE DeriveAnyClass #-}
+{-# LANGUAGE DeriveGeneric #-}
+{-# LANGUAGE DerivingStrategies #-}
+{-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE TypeApplications #-}
+
+-- | Write exact ledger and simulation results for comparison across RTS settings.
+module Main (main) where
+
+import Control.Monad (forM, unless)
+import Data.Binary (Binary, encode)
+import qualified Data.ByteString.Builder as Builder
+import qualified Data.ByteString.Lazy as Bytes
+import qualified Data.HashMap.Strict as HashMap
+#if !MIN_VERSION_base(4,20,0)
+import Data.Foldable (foldl')
+#endif
+import Data.Hashable (Hashable)
+import Data.List (sortOn)
+import qualified Data.Map.Strict as Map
+import GHC.Float (castDoubleToWord64)
+import GHC.Generics (Generic)
+import System.Environment (getArgs)
+import System.Exit (die)
+import System.IO (IOMode(WriteMode), withBinaryFile)
+
+import ContractEconomy (ContractEconomy, Input, closedInput, openInput)
+import ExecutionBits (boundaryBits, observationBits)
+import ExchangeAlgebra.Accounting.Account
+    (AccountTitles(Cash, PrepaidExpenses, RentExpense, RetainedEarnings, Sales))
+import ExchangeAlgebra.Accounting.Closing (closingEntries)
+import ExchangeAlgebra.Accounting.Exchange (ExBaseClass, Exchange(decL, decR))
+import ExchangeAlgebra.Accounting.Transfer
+    (TransferShare(Relabel, Portion), (.->), (|%), mkTransferTable, transferEntries)
+import ExchangeAlgebra.Algebra.Base
+    (CountUnit(Dollar, Yen), Element(wildcard), Hat(Hat, Not), HatBase((:<)))
+import ExchangeAlgebra.Algebra.Core
+    ( Alg((:@)), Redundant((.+), (.*), (.^), bar, norm), (.@)
+    , balanceMapBy, fromList, mapBasePart, sigma, toList )
+import ExchangeAlgebra.Algebra.Value (HatVal, MoneyDecimal)
+import qualified ExchangeAlgebra.Journal as Journal
+import qualified ExchangeAlgebra.Simulation.Eval.Internal as Eval
+import ExchangeAlgebra.Simulation.Ledger (LedgerPolicy(KeepAll, CarryoverEvery))
+import qualified ExchangeAlgebra.Simulation.Model as Model
+import ExchangeAlgebra.Simulation.Types (mkWindowLength, singleTermWindow, toTerm)
+
+data Owner = Owner !Int
+    deriving stock (Eq, Ord, Show, Generic)
+    deriving anyclass (Binary, Hashable)
+
+instance Element Owner where
+    wildcard = Owner 0
+
+type Key = (AccountTitles, Owner, CountUnit)
+type Ledger v = Alg v (HatBase Key)
+type Result = (String, Bytes.ByteString)
+
+instance ExBaseClass (HatBase Key)
+
+-- Supply a distinct argument for every posting, even when the owner is equal.
+{-# NOINLINE freshOwner #-}
+freshOwner :: Int -> Owner
+freshOwner index = Owner (index `mod` 4)
+
+sharedOwner :: Int -> Owner
+sharedOwner index = owners !! (index `mod` 4)
+
+owners :: [Owner]
+owners = map Owner [0 .. 3]
+
+posting :: HatVal v => (Int -> Owner) -> (Integer -> v) -> Int -> Ledger v
+posting owner value index = value units .@ (side :< (title, owner index, unit))
+  where
+    -- These first terms have a common base and exercise rounding and cancellation.
+    (units, side, title, unit) = case index of
+        0 -> (2 ^ (53 :: Int), Not, Sales, Yen)
+        4 -> (1, Not, Sales, Yen)
+        8 -> (1, Not, Sales, Yen)
+        1 -> (7, Not, Cash, Yen)
+        5 -> (7, Hat, Cash, Yen)
+        _ -> (fromIntegral (1 + index `mod` 11),
+              if even (index `div` 4) then Not else Hat,
+              if index `mod` 3 == 0 then Sales else RentExpense,
+              if index `mod` 5 == 0 then Dollar else Yen)
+
+chunksOf :: Int -> [a] -> [[a]]
+chunksOf _ [] = []
+chunksOf size items = first : chunksOf size rest
+  where
+    (first, rest) = splitAt size items
+
+constructions :: HatVal v => Int -> [(String, [Ledger v] -> Ledger v)]
+constructions size =
+    [ ("sigma", pack)
+    , ("from-list", fromList)
+    ] <> [construction | size <= 500, construction <- joined]
+  where
+    pack items = sigma items id
+    blocks = map pack . chunksOf (size `div` 3)
+    joined = [ ("left", foldl' (.+) mempty . blocks)
+             , ("right", foldr (.+) mempty . blocks) ]
+
+-- Keep the encounter order and multiplicity within each base and side.
+ledgerBits :: (HatVal v, Binary bits) => (v -> bits) -> Ledger v -> Bytes.ByteString
+ledgerBits bits ledger = encode (Map.toAscList (fmap reverse reversed))
+  where
+    reversed = foldl' add Map.empty (toList ledger)
+    add groups (value :@ (side :< key)) =
+        Map.insertWith (++) (key, fromEnum side) [bits value] groups
+    add _ _ = error "toList returned a non-singleton"
+
+journalResults :: (HatVal v, Binary bits)
+               => (v -> bits) -> String -> Journal.Journal Int v (HatBase Key) -> [Result]
+journalResults bits name journal =
+    [ (name, journalBits journal)
+    , (name <> "-norm", encode (bits (norm journal)))
+    , (name <> "-bar", journalBits (bar journal))
+    ]
+  where
+    journalBits book = encode
+        [ (note, ledgerBits bits ledger)
+        | (note, ledger) <- sortOn fst (HashMap.toList (Journal.toMap book))
+        ]
+
+checked :: Show err => String -> Either err value -> value
+checked label = either (error . ((label <> ": ") <>) . show) id
+
+ledgerResults :: (HatVal v, Binary bits)
+              => (v -> bits) -> Int -> ([Ledger v] -> Ledger v) -> [Ledger v] -> [Result]
+ledgerResults bits size build entries =
+    [ ("entries", observe ledger)
+    , ("norm", encode (bits (norm ledger)))
+    , ("bar", observe (bar ledger))
+    , ("hat", observe ((.^) ledger))
+    , ("scale", observe (3 .* ledger))
+    , ("debit", observe (decL ledger))
+    , ("credit", observe (decR ledger))
+    , ("relabel", transfer Relabel Sales RetainedEarnings)
+    , ("portion", transfer (Portion 1 2) RentExpense PrepaidExpenses)
+    , ("closing", observe (checked "closing" (closingEntries ledger)))
+    ] <> [result | size == 500, result <- columnarResults]
+      <> journalResults bits "journal-1" (ledger Journal..| (1 :: Int))
+      <> journalResults bits "journal-300" manyNotes
+  where
+    ledger = build entries
+    observe = ledgerBits bits
+    changeUnit (title, owner, unit) = (title, owner, if unit == Yen then Dollar else Yen)
+    byOwner = balanceMapBy (\(_, owner, _) -> Just owner) ledger
+    columnarResults =
+        [ ("balance-map", encode (Map.toAscList (fmap bits byOwner)))
+        , ("map-base", observe (mapBasePart changeUnit ledger))
+        ]
+    transfer share source target =
+        let key title = (title, wildcard, wildcard)
+            table = checked "transfer table" (mkTransferTable [key source .-> key target |% share])
+        in observe (checked "transfer" (transferEntries table ledger))
+    -- Cycle short inputs so all 300 notes have entries, then distribute rows in order.
+    noteRows = take (max 300 (length entries)) (cycle entries)
+    noteCount = length noteRows
+    (rowsPerNote, extra) = noteCount `quotRem` 300
+    offsets = [note * rowsPerNote + min note extra | note <- [0 .. 300]]
+    lengths = zipWith (-) (drop 1 offsets) offsets
+    manyNotes = Journal.fromList
+        [build rows Journal..| note | (note, rows) <- zip [1 ..] (splitNotes lengths noteRows)]
+    splitNotes [] _ = []
+    splitNotes (count:rest) rows = first : splitNotes rest remaining
+      where
+        (first, remaining) = splitAt count rows
+
+compareResults :: String -> [Result] -> [Result] -> IO ()
+compareResults context expected actual =
+    unless (expected == actual) $ do
+        let same = takeWhile (uncurry (==)) (zip expected actual)
+            firstDifference = case drop (length same) expected of
+                (name, _):_ -> name
+                [] -> "case count"
+        die (context <> " differs at " <> firstDifference)
+
+ledgerCases :: (HatVal v, Binary bits)
+            => String -> (Integer -> v) -> (v -> bits) -> IO [Result]
+ledgerCases valueName value bits = fmap concat $ sequence
+    [ do
+        let label = valueName <> "-" <> show size <> "-" <> construction
+            results owner =
+                ledgerResults bits size build (map (posting owner value) [0 .. size - 1])
+            shared = results sharedOwner
+            fresh = results freshOwner
+            named sharing = map (\(name, bytes) -> (label <> "-" <> sharing <> "-" <> name, bytes))
+        compareResults label shared fresh
+        pure (named "shared" shared <> named "fresh" fresh)
+    | size <- [20000, 500, 9, 8]
+    , (construction, build) <- constructions size
+    ]
+
+simulationResults :: Input -> LedgerPolicy -> Eval.Par -> [Result]
+simulationResults input retention parallel =
+    [ ("observations", encode (map observationBits (reverse snapshots)))
+    , ("boundary", boundaryBits final)
+    ]
+  where
+    model = checked "model" (Model.mkModel @ContractEconomy input)
+    configured = Model.withRetention retention (Model.withParallel parallel model)
+    spec = checked "spec" (Model.specOf configured)
+    run = Eval.Run (toTerm 0, toTerm 3) 1729
+    (snapshots, final) = checked "run" (Eval.runAll spec run (flip (:)) [])
+
+simulationCases :: IO [Result]
+simulationCases = fmap concat $ forM inputs $ \(name, input) ->
+    fmap concat $ forM policies $ \(policy, retention) -> do
+        let label = name <> "-" <> policy
+            sequential = simulationResults input retention Eval.Sequential
+            parallel = simulationResults input retention (Eval.ParChunk 1)
+            named strategy cases =
+                [(label <> "-" <> strategy <> "-" <> part, bytes) | (part, bytes) <- cases]
+        compareResults label sequential parallel
+        pure (named "sequential" sequential <> named "par-chunk" parallel)
+  where
+    inputs = [("closed", closedInput), ("open", openInput)]
+    interval = checked "carryover interval" (mkWindowLength 2)
+    policies = [("keep-all", KeepAll), ("carryover", CarryoverEvery interval singleTermWindow)]
+
+-- | Print case names and byte counts, or write each full payload to the given file.
+main :: IO ()
+main = do
+    args <- getArgs
+    doubles <- ledgerCases "double" fromInteger castDoubleToWord64
+    decimals <- ledgerCases "decimal" fromInteger (id @MoneyDecimal)
+    simulation <- simulationCases
+    let results = doubles <> decimals <> simulation
+    case args of
+        [] -> mapM_ (\(name, bytes) -> putStrLn (name <> " " <> show (Bytes.length bytes))) results
+        [path] -> withBinaryFile path WriteMode $ \handle ->
+            mapM_ (\(name, bytes) ->
+                Builder.hPutBuilder handle
+                    (Builder.string8 name <> Builder.char8 ' ' <>
+                     Builder.lazyByteStringHex bytes <> Builder.char8 '\n')) results
+        _ -> die "usage: simulation-gc-bits [output-file]"

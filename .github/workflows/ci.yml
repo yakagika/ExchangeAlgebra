@@ -94,6 +94,9 @@ jobs:
           stack clean exchangealgebra-simulation --system-ghc --no-install-ghc
           stack --stack-yaml "$config" build exchangealgebra-simulation --system-ghc --no-install-ghc --test --no-run-tests
 
+      - name: Check results across GC settings
+        run: STACK_ARGS="--system-ghc --no-install-ghc" python3 tools/check-gc-invariance.py
+
       - name: Build source distributions
         run: stack sdist --system-ghc --no-install-ghc . exchangealgebra-einvoice exchangealgebra-simulation
 
