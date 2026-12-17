@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Check ExchangeAlgebra module layers against module-layers.toml.
 
-Run `python3 tools/check-module-layers.py` from any directory. Runtime imports,
-doctest imports, and Haddock module links have separate results. Check both
-libraries against their generated Cabal manifests. An exception must name an
-observed runtime or doctest edge and its removal version.
+Run `python3 tools/check-module-layers.py` from any directory. Check both
+libraries against their generated Cabal manifests and report dependency
+Internal imports, runtime layer imports, doctest imports, and Haddock module
+links separately. A layer exception must name an observed runtime or doctest
+edge and its removal version.
 """
 
 from __future__ import annotations
@@ -25,6 +26,12 @@ MODULE = re.compile(r"(?m)^\s*module\s+(ExchangeAlgebra(?:\.[A-Za-z][\w']*)*)\b"
 IMPORT = re.compile(
     r"(?m)^\s*import\s+(?:\{-#.*?#-\}\s*)?(?:(?:qualified|safe|unsafe)\s+)*"
     r'(?:"[^"]+"\s+)?(ExchangeAlgebra(?:\.[A-Za-z][\w\']*)*)\b'
+)
+# split_source masks package strings as whitespace before matching imports.
+RUNTIME_IMPORT = re.compile(
+    r"(?m)(?:^[ \t]*|(?<=[{;])[ \t]*|(?<=\bwhere)[ \t]+)import\b\s*"
+    r"(?:\{-#\s*SOURCE\s*#-\}\s*)?(?:(?:qualified|safe|unsafe)\s+)*"
+    r"([^\W\d_][\w']*(?:\.[^\W\d_][\w']*)*)(?![\w'.])"
 )
 DOCTEST = re.compile(
     r">>>\s*import\s+(?:(?:qualified|safe|unsafe)\s+)*"
@@ -156,6 +163,7 @@ def scan_libraries(config: dict, problems: dict):
     owners = {}
     exposed_modules = {}
     runtime = defaultdict(set)
+    internal_imports = set()
     doctests = defaultdict(set)
     warnings = []
     for package, directory in PACKAGE_DIRS.items():
@@ -185,6 +193,13 @@ def scan_libraries(config: dict, problems: dict):
             owners[name] = package
             modules.add(name)
             runtime[name].update(IMPORT.findall(code))
+            internal_imports.update(
+                (name, target)
+                for target in RUNTIME_IMPORT.findall(code)
+                if "Internal" in target.split(".")
+                and not matches(target, "ExchangeAlgebra")
+                and not target.startswith("GHC.")
+            )
             doctests[name].update(DOCTEST.findall(comments))
             for target in sorted(set(HADDOCK.findall(comments))):
                 warnings.append(f"{relative(name)} -> {relative(target)}")
@@ -204,7 +219,27 @@ def scan_libraries(config: dict, problems: dict):
                     if PREFIX + name not in modules or PREFIX + name not in names:
                         problems["Modules"].append(f"{package}: {PREFIX + name} must be {visibility}")
 
-    return owners, exposed_modules, runtime, doctests, warnings
+    return owners, exposed_modules, runtime, doctests, warnings, internal_imports
+
+
+def check_internal_imports(
+    observed: set[tuple[str, str]], exceptions: list[dict]
+) -> list[str]:
+    problems = []
+    allowed = set()
+    for item in exceptions:
+        edge = (item["from"], item["to"])
+        dependency = f"{edge[0]} -> {edge[1]}"
+        if edge not in observed:
+            problems.append(f"{dependency}: unused exception")
+        reason = item.get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            problems.append(f"{dependency}: exception reason required")
+        allowed.add(edge)
+
+    for source, target in sorted(observed - allowed):
+        problems.append(f"{source} -> {target}: dependency Internal module import")
+    return problems
 
 
 def main() -> int:
@@ -216,7 +251,10 @@ def main() -> int:
     intra = {(PREFIX + item["from"], PREFIX + item["to"]) for item in config["intra"]}
     exceptions = {(PREFIX + item["from"], PREFIX + item["to"]): item for item in config.get("exceptions", [])}
     problems = defaultdict(list)
-    owners, exposed, runtime, doctests, warnings = scan_libraries(config, problems)
+    owners, exposed, runtime, doctests, warnings, internal_imports = scan_libraries(config, problems)
+    problems["Internal imports"] = check_internal_imports(
+        internal_imports, config.get("internal_import_exceptions", [])
+    )
 
     for name in sorted(owners):
         if name not in umbrella and layer(name, assign) is None:
@@ -264,7 +302,9 @@ def main() -> int:
     for cycle in cycles(actual):
         problems["Cycles"].append(" -> ".join(relative(name) for name in cycle))
 
-    for heading in ("Modules", "Runtime imports", "Doctest imports", "Exceptions", "Cycles"):
+    for heading in (
+        "Modules", "Runtime imports", "Doctest imports", "Exceptions", "Cycles", "Internal imports"
+    ):
         print(f"{heading}:")
         for problem in problems[heading]:
             print(f"  ERROR {problem}")

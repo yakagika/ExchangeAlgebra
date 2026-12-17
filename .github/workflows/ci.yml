@@ -68,7 +68,7 @@ jobs:
             ${{ runner.os }}-work-main-
 
       - name: Check module layers
-        run: python3 tools/check-module-layers.py
+        run: python3 tools/check-module-layers.py && python3 tools/test_module_layers.py
 
       - name: Check ci-local reader
         run: python3 tools/test_ci_local.py

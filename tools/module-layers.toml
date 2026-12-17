@@ -108,6 +108,12 @@ hidden = [
   "Simulation.Types.Foundation",
 ]
 
+# Dependency Internal import exceptions use full module names.
+[[internal_import_exceptions]]
+from = "ExchangeAlgebra.Simulation.Random.Internal"
+to = "System.Random.Internal"
+reason = "Constructs StdGen directly. The random dependency is restricted to the 1.2 series."
+
 # These orphans are outside the import graph. Remove them when the dependency
 # supplies the instances or the axes become newtypes.
 [[notes]]
