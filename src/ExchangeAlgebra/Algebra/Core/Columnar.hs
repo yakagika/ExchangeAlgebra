@@ -1424,18 +1424,104 @@ rowReader (Apply f a) = readOne
     at = rowReader f
     readOne i = let !x = a i in at i x
 
+-- A single whole-base position has no sibling fields to share a pool with.
+-- Codes follow insertion order, even when the lookup table grows.
+localColumn :: Element a => V.Vector a -> ST s (Freeze s a)
+localColumn values
+    | toInteger n > toInteger (maxBound :: Word32) = boxed
+    | otherwise = do
+        digits <- UM.new n
+        -- A pointer hit is conclusive under the Eq and Hashable laws. An
+        -- equal key with a different pointer still needs a payload check.
+        let direct !i !d rev
+                | i == n = finish digits (V.fromListN d (reverse rev))
+                | otherwise =
+                    let !x = values V.! i
+                        hit !k = UM.write digits i (fromIntegral k) >> direct (i + 1) d rev
+                        seek !k (y:ys)
+                            | sameObject x y = hit k
+                            | otherwise = seek (k - 1) ys
+                        seek _ []
+                            | d >= 8 || elem x rev = start digits i d rev
+                            | dense (d + 1) = boxed
+                            | otherwise = do
+                                UM.write digits i (fromIntegral d)
+                                direct (i + 1) (d + 1) (x:rev)
+                    in seek (d - 1) rev
+        direct 0 0 []
+  where
+    n = V.length values
+    boxed = pure (pure (boxedColumn values))
+    dense d = d > div n 2
+    finish digits !forward = do
+        ids <- NarrowCodes <$> U.unsafeFreeze digits
+        let codes = Codes (V.length forward) ids
+        pure (pure (varying n (\j -> forward V.! digit ids j) codes))
+
+    start digits i d rev = do
+        reps <- MV.new 12
+        V.copy (MV.take d reps) (V.fromListN d (reverse rev))
+        rebuild digits i d reps 16
+
+    -- Each slot holds a code or -1. Rehash only the distinct prefix, leaving
+    -- the row codes intact. At most three slots in four are occupied.
+    rebuild digits !i !d reps size = do
+        slots <- UM.replicate size (-1 :: Int)
+        let place !k
+                | k == d = encode digits i d reps slots
+                | otherwise = do
+                    x <- MV.read reps k
+                    probe reps slots x $ \j _ -> UM.write slots j k >> place (k + 1)
+        place 0
+
+    {-# INLINE probe #-}
+    probe reps slots !x found = seek (hash x .&. mask) (16 :: Int)
+      where
+        mask = UM.length slots - 1
+        seek !j !left
+            | left == 0 = fallback
+            | otherwise = do
+                k <- UM.read slots j
+                if k < 0 then found j k else do
+                    y <- MV.read reps k
+                    if sameObject x y then found j k
+                    else if sameElement x y then found j k
+                    else if x == y then boxed
+                    else seek ((j + 1) .&. mask) (left - 1)
+
+    encode digits !i !d reps slots
+        | i == n = V.freeze (MV.take d reps) >>= finish digits
+        | otherwise = probe reps slots x store
+      where
+        x = values V.! i
+        store j k
+            | k >= 0 = write k d
+            | dense (d + 1) = boxed
+            | d == MV.length reps = do
+                -- Check once before growing a table that a dense column would discard.
+                many <- if d == 24 then highCardinality values else pure False
+                if many then boxed else do
+                    grown <- MV.grow reps d
+                    rebuild digits i d grown (2 * UM.length slots)
+            | otherwise = do
+                MV.write reps d x
+                UM.write slots j d
+                write d (d + 1)
+        write k count = do
+            UM.write digits i (fromIntegral k)
+            encode digits (i + 1) count reps slots
+
+    -- A whole base has no sibling columns, so a fresh dictionary preserves
+    -- the same representatives and payload checks after a long probe.
+    fallback = do
+        pools <- newSTRef []
+        previous <- newSTRef []
+        elementColumn pools previous values
+
 -- | Project a basis directly into its component columns while its row is live.
 basisWriter :: STRef s [Pool s] -> STRef s [Previous s] -> Layout bp r
             -> ST s (WriteAt s bp, Int -> ST s (ST s (RowReader r, [Axis bp])))
-basisWriter pools previous Opaque = do
-    (put, finish) <- newColumn sameElement
-    let end n = do
-            raw <- finish n
-            resolve <- either (pure . pure . Fixed) (elementColumn pools previous) raw
-            pure $ do
-                column <- resolve
-                pure (Plain (readColumn column), [wholeAxis column])
-    pure (put, end)
+basisWriter pools previous Opaque = wholeWriter (elementColumn pools previous)
 basisWriter _ _ (Constant result) = pure (\_ _ -> pure (), \_ -> pure (pure (Plain (const result), [])))
 basisWriter pools previous (fn :$ project) = do
     (putLeft, endLeft) <- basisWriter pools previous fn
@@ -1451,9 +1537,21 @@ basisWriter pools previous (fn :$ project) = do
                 pure (Apply f (readColumn x), Axis project x : axes)
     pure (put, end)
 
+wholeWriter :: HasElementKeys bp => (V.Vector bp -> ST s (Freeze s bp))
+            -> ST s (WriteAt s bp, Int -> ST s (ST s (RowReader bp, [Axis bp])))
+wholeWriter encode = do
+    (put, finish) <- newColumn sameElement
+    let end n = do
+            raw <- finish n
+            resolve <- either (pure . pure . Fixed) encode raw
+            pure $ do
+                column <- resolve
+                pure (Plain (readColumn column), [wholeAxis column])
+    pure (put, end)
+
 -- | A single position already has one representative per base when each
 -- varying field was interned after checking all equal values with sameElement.
--- NarrowCodes is produced only by dictionary. Wide codes also occur in
+-- Narrow encoders verify the entire payload. Wide codes also occur in
 -- boxed columns, where equal elements can have different observable labels.
 canonicalPosition :: Batch v bp -> Bool
 canonicalPosition (Batch _ _ tables) = case V.toList tables of
@@ -1652,7 +1750,9 @@ shapedWriter origin layout pools first = do
     previous <- newSTRef []
     amounts <- newSTRef []
     let position (side, _, _) = do
-            (putBase, endBase) <- basisWriter pools previous layout
+            (putBase, endBase) <- case layout of
+                Opaque | V.length first == 1 -> wholeWriter localColumn
+                _ -> basisWriter pools previous layout
             (putValue, endValue) <- newColumn sameAmount
             let put i (_, bp, value) = putBase i bp >> putValue i value
                 end n = do
@@ -1808,40 +1908,79 @@ buildBatch origin first rest = runST $ do
             i <- UM.read counts tag
             put i assoc terms
             advance n (total + width) tag i tailRows
-        scalar !n !total term@(side, _, _) tailRows = do
-            let code = 2 + fromEnum (side == Hat)
-            (tag, Writer _ put _) <- choose 1 code (Just Leaf) (V.singleton term)
+        chooseScalar term@(side, _, _) =
+            choose 1 (2 + fromEnum (side == Hat)) (Just Leaf) (V.singleton term)
+        scalar !n !total term tailRows = do
+            (tag, Writer _ put _) <- chooseScalar term
             i <- UM.read counts tag
             put i term
             advance n (total + 1) tag i tailRows
+        record n tag i = do
+            old <- readSTRef slots
+            target <- ensure slots n
+            when (UM.null old) $
+                let fill j | j == n = pure ()
+                           | otherwise = UM.write target j (0, j) >> fill (j + 1)
+                in fill 0
+            UM.write target n (tag, i)
         advance !n !total' tag i tailRows = do
             UM.write counts tag (i + 1)
-            when (tag /= 0 || i /= n) $ do
-                old <- readSTRef slots
+            when (tag /= 0 || i /= n) (record n (fromIntegral tag) i)
+            resume (n + 1) total' tailRows
+        resume n total (Scalar term rs) = scalar n total term rs
+        resume n total (Row a r rs) = add n total a r rs
+        resume n total (End result) = finishBatch n total result
+        finishBatch !n !total result = do
+            stored <- readSTRef slots
+            schedule <- if UM.null stored then pure (Uniform n)
+                        else Mixed <$> U.freeze (UM.take n stored)
+            usedGeneric <- UM.read counts 4
+            numShapes <- length <$> readSTRef shapes
+            let numTables = if usedGeneric == 0 then numShapes else 5
+            -- Invariant: a writer is registered only in choose, immediately
+            -- before writing its first nonempty row. Empty slots stay Unused.
+            -- Scalar rows have only Hat or Not because sigma tests isHat and
+            -- buildPostings rejects HatNot through checkedNonzero.
+            pending <- V.generateM numTables $ \t -> do
+                table <- MV.read writers t
+                size <- UM.read counts t
+                case table of
+                    Nothing -> pure (pure Unused)
+                    Just (Writer _ _ finish) -> finish size
+            tables <- V.mapM id pending
+            pure (Batch total schedule tables, result)
+        -- Leaf rows have only two possible shapes. Carry their writers and
+        -- local row counts across the scalar prefix, then resume normal routing.
+        leaves side firstPut = one
+          where
+            one !n (Scalar term@(nextSide, _, _) rs)
+                | nextSide == side = firstPut n term >> one (n + 1) rs
+                | otherwise = do
+                    (_, Writer _ secondPut _) <- chooseScalar term
+                    secondPut 0 term
+                    record n 1 0
+                    mixed secondPut n 1 rs
+            one !n rs = UM.write counts 0 n >> resume n n rs
+            mixed secondPut !left !right (Scalar term@(nextSide, _, _) rs) = do
+                let n = left + right
                 target <- ensure slots n
-                when (UM.null old) $
-                    let fill j | j == n = pure ()
-                               | otherwise = UM.write target j (0, j) >> fill (j + 1)
-                    in fill 0
-                UM.write target n (fromIntegral tag, i)
-            case tailRows of
-                Scalar term rs -> scalar (n + 1) total' term rs
-                Row a r rs -> add (n + 1) total' a r rs
-                End result -> do
-                    stored <- readSTRef slots
-                    schedule <- if UM.null stored then pure (Uniform (n + 1))
-                                else Mixed <$> U.freeze (UM.take (n + 1) stored)
-                    usedGeneric <- UM.read counts 4
-                    numShapes <- length <$> readSTRef shapes
-                    let numTables = if usedGeneric == 0 then numShapes else 5
-                    -- Invariant: a writer is registered only in choose, immediately
-                    -- before add writes its first nonempty row. Empty slots stay Unused.
-                    pending <- V.generateM numTables $ \t -> do
-                        table <- MV.read writers t
-                        size <- UM.read counts t
-                        case table of
-                            Nothing -> pure (pure Unused)
-                            Just (Writer _ _ finish) -> finish size
-                    tables <- V.mapM id pending
-                    pure (Batch total' schedule tables, result)
-    add 0 0 origin first rest
+                if nextSide == side then do
+                    firstPut left term
+                    UM.write target n (0, left)
+                    mixed secondPut (left + 1) right rs
+                else do
+                    secondPut right term
+                    UM.write target n (1, right)
+                    mixed secondPut left (right + 1) rs
+            mixed _ !left !right rs = do
+                UM.write counts 0 left
+                UM.write counts 1 right
+                let n = left + right
+                resume n n rs
+    case (origin, rest) of
+        (Just Leaf, Scalar _ _) | V.length first == 1 -> do
+            let term@(side, _, _) = V.head first
+            (_, Writer _ put _) <- chooseScalar term
+            put 0 term
+            leaves side put 1 rest
+        _ -> add 0 0 origin first rest

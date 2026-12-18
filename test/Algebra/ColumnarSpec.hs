@@ -162,6 +162,86 @@ labelled name = "ColumnarSpec " ++ name
 check :: (Eq a, Show a) => String -> a -> a -> IO ()
 check = assertEqual . labelled
 
+-- Read the original rows before grouping can hide a label or a row boundary.
+batchRows :: BaseClass bp => C.Batch v bp -> [[(v, HatBase bp)]]
+batchRows = reverse . C.foldRows collectBatchRow []
+  where
+    collectBatchRow acc _ width term =
+        [ (amount, side :< basis) | offset <- [0 .. width - 1]
+        , let (side, basis, amount) = term offset ] : acc
+
+{-# NOINLINE freshTag #-}
+freshTag :: Int -> Tagged
+freshTag i = case i `mod` 4 of
+    0 -> Tagged (-1) ""
+    k -> Tagged k (show k)
+
+checkWholeLabels :: IO ()
+checkWholeLabels = do
+    let pool = map freshTag [0..3]
+        renamed = Tagged 1 "renamed"
+        distinct = [Tagged k (show k) | k <- [1..32]]
+        shared = take 96 (cycle pool)
+    check "whole distinct hash collisions" (32, 1)
+        (length (List.nub distinct), length (List.nub (map hash distinct)))
+    check "whole equal keys with different labels" (True, True, True)
+        (pool !! 1 == renamed, show (pool !! 1) /= show renamed, pool !! 0 == wildcard)
+    forM_ [ ("shared", shared ++ [renamed])
+          , ("fresh", map freshTag [0..95] ++ [renamed])
+          , ("long collision", concat (replicate 4 distinct)) ] $ \(name, keys) -> do
+        let terms = zip [1..] [Not :< k | k <- keys] :: [(Double, HatBase Tagged)]
+            result = EA.sigma terms (uncurry (.@))
+            raw = concatMap batchRows (Core.columnarBatches result)
+            select k = grouped (listPostings (EA.proj [HatNot :< k] result))
+            concrete = pool !! 1
+        when (name /= "long collision") $
+            check (name ++ " first label change on Not") [97 :: Int]
+                [i | (i, k) <- zip [1..] keys, k == concrete, show k /= show concrete]
+        check (name ++ " whole labels by row") (show (map (:[]) terms)) (show raw)
+        check (name ++ " whole values") (grouped terms) (grouped (listPostings result))
+        check (name ++ " wildcard") (grouped terms) (select wildcard)
+        check (name ++ " concrete excludes wildcard")
+            (grouped [(v, b) | (v, b@(_ :< k)) <- terms, k == concrete]) (select concrete)
+
+checkScalarPrefix :: IO ()
+checkScalarPrefix = do
+    let single :: Int -> [(Double, HatBase AccountTitles)]
+        single i = [(fromIntegral i, direction i :< Cash)]
+        direction i = if i <= 16 || even i then Not else Hat
+        rows = map single [1..16 :: Int] ++ [[]] ++ map single [17..22]
+            ++ [[(23, Hat :< Sales), (24, Not :< Cash)], single 25, single 26]
+            :: [[(Double, HatBase AccountTitles)]]
+        make = foldr ((.+) . uncurry (.@)) EA.Zero
+        packed = EA.sigma rows make
+        stored = Core.linerFromMap (HashMap.fromList [(Sales, Core.HatOne 0),
+                                                      (Deposits, Core.NotOne 27)])
+        suffix = [stored, EA.Zero, make (single 28)]
+        mixed = EA.sigma (map make rows ++ suffix) id
+        terms = concat rows
+        legacy = [(27, Not :< Deposits)]
+        verify name expected actual reference = do
+            check (name ++ " ordered amounts") (grouped expected) (grouped (listPostings actual))
+            check (name ++ " norm") (fromRational (sum (map (toRational . fst) expected)))
+                (EA.norm actual)
+            check (name ++ " global order") (listPostings reference) (listPostings actual)
+            check (name ++ " Binary") (Binary.encode reference) (Binary.encode actual)
+    check "scalar prefix first Hat and widths" (16, [0,1,1,1,1,1,1,2,1,1])
+        (length (takeWhile (\(_, h :< _) -> h == Not) terms), map length (drop 16 rows))
+    check "scalar prefix side counts" (21, 5)
+        (length [() | (_, Not :< _) <- terms], length [() | (_, Hat :< _) <- terms])
+    check "scalar prefix rows after Zero" (filter (not . null) rows)
+        (concatMap batchRows (Core.columnarBatches packed))
+    verify "scalar prefix" terms packed (Core.sigmaMap rows make)
+    check "legacy stored zero" True $ case stored of
+        Core.Liner pairs _ -> case HashMap.lookup Sales pairs of
+            Just (Core.HatOne 0) -> True
+            _ -> False
+        _ -> False
+    check "legacy omits zero from toList" legacy (listPostings stored)
+    check "legacy returns to map" 0 (fst (columnarCounts mixed))
+    verify "legacy suffix" (terms ++ legacy ++ single 28) mixed
+        (Core.sigmaMap (map make rows ++ suffix) id)
+
 storesBlock :: Ledger -> Bool
 storesBlock = (> 0) . fst . columnarCounts
 
@@ -2256,10 +2336,6 @@ checkClosingAndBar = do
     onSide ledger basis = Map.findWithDefault [] basis (grouped (foldPostings ledger))
     isSmall Core.Small {} = True
     isSmall _ = False
-    batchRows = reverse . C.foldRows collectBatchRow []
-    collectBatchRow acc _ width term =
-        [ (amount, side :< basis) | offset <- [0 .. width - 1]
-        , let (side, basis, amount) = term offset ] : acc
 
 -- A stored zero survives in a loose map inside Blocks. This exercises the
 -- transfer's group fold even though checked posting construction drops zeros.
@@ -2644,6 +2720,8 @@ checkGeneratedPostings = do
 
 runTests :: IO ()
 runTests = do
+    checkWholeLabels
+    checkScalarPrefix
     Fusion.runTests
     checkGeneratedPostings
     checkPublicFoldOrder

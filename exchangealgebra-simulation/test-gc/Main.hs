@@ -34,7 +34,7 @@ import ExchangeAlgebra.Accounting.Exchange (ExBaseClass, Exchange(decL, decR))
 import ExchangeAlgebra.Accounting.Transfer
     (TransferShare(Relabel, Portion), (.->), (|%), mkTransferTable, transferEntries)
 import ExchangeAlgebra.Algebra.Base
-    (CountUnit(Dollar, Yen), Element(wildcard), Hat(Hat, Not), HatBase((:<)))
+    (BaseClass, CountUnit(Dollar, Yen), Element(wildcard), Hat(Hat, Not), HatBase((:<)))
 import ExchangeAlgebra.Algebra.Core
     ( Alg((:@)), Redundant((.+), (.*), (.^), bar, norm), (.@)
     , balanceMapBy, fromList, mapBasePart, sigma, toList )
@@ -51,6 +51,8 @@ data Owner = Owner !Int
 
 instance Element Owner where
     wildcard = Owner 0
+
+instance BaseClass Owner
 
 type Key = (AccountTitles, Owner, CountUnit)
 type Ledger v = Alg v (HatBase Key)
@@ -177,6 +179,23 @@ compareResults context expected actual =
                 [] -> "case count"
         die (context <> " differs at " <> firstDifference)
 
+-- Sharing may change the representation. It must preserve the public order
+-- and every byte, including the results of cancellation.
+wholeBaseCases :: IO [Result]
+wholeBaseCases = do
+    let results owner =
+            let items = [fromIntegral (i + 1) .@ (side i :< owner i) | i <- [0 .. 999 :: Int]]
+                total = sigma items id :: Alg Double (HatBase Owner)
+            in [ ("whole-list", encode (toList total))
+               , ("whole-binary", encode total)
+               , ("whole-norm", encode (castDoubleToWord64 (norm total)))
+               , ("whole-bar", encode (toList (bar total))) ]
+        side i = if even (i `div` 4) then Not else Hat
+        shared = results sharedOwner
+        fresh = results freshOwner
+    compareResults "whole base" shared fresh
+    pure (shared <> [("fresh-" <> name, payload) | (name, payload) <- fresh])
+
 ledgerCases :: (HatVal v, Binary bits)
             => String -> (Integer -> v) -> (v -> bits) -> IO [Result]
 ledgerCases valueName value bits = fmap concat $ sequence
@@ -226,8 +245,9 @@ main = do
     args <- getArgs
     doubles <- ledgerCases "double" fromInteger castDoubleToWord64
     decimals <- ledgerCases "decimal" fromInteger (id @MoneyDecimal)
+    opaque <- wholeBaseCases
     simulation <- simulationCases
-    let results = doubles <> decimals <> simulation
+    let results = doubles <> decimals <> opaque <> simulation
     case args of
         [] -> mapM_ (\(name, bytes) -> putStrLn (name <> " " <> show (Bytes.length bytes))) results
         [path] -> withBinaryFile path WriteMode $ \handle ->

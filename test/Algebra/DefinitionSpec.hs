@@ -11,7 +11,8 @@ module Algebra.DefinitionSpec (runTests) where
 
 import Control.Monad (forM, unless)
 import qualified Data.HashMap.Strict as HashMap
-import Data.List (find, foldl', inits, tails)
+import Data.List (find, inits, tails)
+import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import Data.Maybe (isNothing)
 import Data.Ratio ((%), denominator)
@@ -240,7 +241,7 @@ destination missing (target, toTitle) (key, _) =
 -- | Read the current balances once per row and append the emitted terms in base order.
 transferLedger :: (Ord k, Real v)
                => Values v bits -> k -> [Row k] -> Ledger k Rational -> Ledger k Rational
-transferLedger values missing table input = snd (foldl' step (input, Map.empty) table)
+transferLedger values missing table input = snd (List.foldl' step (input, Map.empty) table)
   where
     step (current, outputEntries) (Row source target share) =
         (Map.unionWith (++) current entries, Map.unionWith (++) outputEntries entries)
@@ -321,7 +322,7 @@ data Build
 -- | Apply the specified parenthesization or public list builder.
 build :: Monoid a => Build -> (a -> a -> a) -> ([a] -> a) -> ([a] -> (a -> a) -> a)
       -> [a] -> a
-build LeftAssociated append _ _ = foldl' append mempty
+build LeftAssociated append _ _ = List.foldl' append mempty
 build RightAssociated append _ _ = foldr append mempty
 build Balanced append _ _ = balanced
   where
@@ -739,6 +740,42 @@ runChecks scope checks = fmap and $ forM grouped $ \(name, checksForName) -> do
     grouped = Map.toAscList (Map.fromListWith (flip (++))
         [(name, [law]) | (name, law) <- checks])
 
+-- The extra coordinate only indexes the reference ledger. The public input
+-- is a single account, so it exercises whole-base encoding.
+wholeBaseChecks :: Checks
+wholeBaseChecks =
+    [ ("sigma whole base " ++ show (width, size, arrival), conjoin
+        [ counterexample "nonzero Not terms" (length nonzero == size && all isNot input)
+        , counterexample "distinct bases" (Map.size expected == width)
+        , counterexample "last new base" (lookup (last titles) (zip keys [1..]) == Just arrival)
+        , counterexample "half boundary" (compare (2 * Map.size expected) (length nonzero)
+                                         == compare (2 * width) size)
+        , counterexample "ordered repeats" (any varied (Map.elems expected))
+        , compareLedger doubleValues expected (readTerms result)
+        , compareLedger doubleValues (barLedger doubleValues expected) (readTerms (bar result))
+        , counterexample "norm" (observe doubleValues (norm result) ==
+                                  expectedObservation doubleValues (gross expected))
+        ])
+    | (width, size, arrival) <- cases
+    , let titles = take width [Cash ..]
+          keys = take (arrival - 1) (cycle (init titles)) ++ [last titles]
+              ++ take (size - arrival) (cycle titles)
+          input = zipWith (\k v -> (0, (Yen, k), Not, v)) keys amounts
+          nonzero = filter (\(_, _, _, v) -> v /= 0) input
+          expected = exact input
+          result = Alg.sigma input (\(_, (_, k), side, v) -> v .@ (side :< k))
+    ]
+  where
+    cases = [(w, 128, w) | w <- [3, 8, 9, 11, 12, 13, 23, 24, 25]]
+         ++ [(9, 128, 128)] ++ [(8, n, 8) | n <- [15, 16, 17]]
+    amounts = 2 ^ (53 :: Int) : [fromIntegral i / 10 | i <- [1 :: Int ..]]
+    isNot (_, _, side, _) = side == Not
+    varied (v:vs) = any (/= v) vs
+    varied [] = False
+    readTerms = map readOne . Alg.toList
+    readOne (v :@ side :< k) = (0, (Yen, k), side, v)
+    readOne _ = error "expected one account per term"
+
 -- | Check both value types with distinct hashes and with deliberate collisions.
 runTests :: IO ()
 runTests = do
@@ -750,5 +787,6 @@ runTests = do
         , runValueChecks "MoneyDecimal, distinct hashes" decimalValues False Yen Dollar
         , runValueChecks "MoneyDecimal, hash collisions" decimalValues True owner1 owner2
         ]
-    special <- runChecks "fixed boundary cases" (comparatorChecks ++ overflowChecks)
+    special <- runChecks "fixed boundary cases"
+        (wholeBaseChecks ++ comparatorChecks ++ overflowChecks)
     unless (special && and (concat algebra)) exitFailure

@@ -106,6 +106,12 @@
   13-unit `Not` residual can carry `sales` where the map-based result carried
   `hat`, changing the label visible in `toList` and the `Binary` bytes.
 
+- `sigma` builds its columnar result faster when the terms share a small
+  number of distinct bases. Results, term order, and `Binary` bytes stay the
+  same. Summing 1,000 terms over four bases took 107 µs before the change and
+  46 µs after it (10,000 terms: 1.08 ms and 0.47 ms). The gain shrinks as the
+  number of distinct bases grows.
+
 ### Fixed
 
 - **Breaking.** `barWithin`, `diffRLWithin`, and `balanceWithin` now raise an
