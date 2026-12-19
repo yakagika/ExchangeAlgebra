@@ -776,6 +776,68 @@ wholeBaseChecks =
     readOne (v :@ side :< k) = (0, (Yen, k), side, v)
     readOne _ = error "expected one account per term"
 
+-- | Check sums of short rows against the sequences of the original nonzero terms.
+shapedChecks :: Checks
+shapedChecks =
+    [ ("multi-term sigma " ++ show method, conjoin
+        [ check expected a
+        , check (hatLedger expected) ((.^) a)
+        , check (scaled expected) (2 .* a)
+        , check residual (bar a)
+        , check (select debit expected) (decL a)
+        , check (select (\title side -> not (debit title side)) expected) (decR a)
+        , check (select (\_ side -> side == Hat) expected) (decP a)
+        , check (select (\_ side -> side == Not) expected) (decM a)
+        , check (project first) (Alg.proj [HatNot :< (first, Cash)] a)
+        , check (project missing) (Alg.proj [HatNot :< (missing, Cash)] a)
+        , property (observe doubleValues (norm a) ==
+                    expectedObservation doubleValues (gross expected))
+        , case Transfer.mkTransferTable (map publicRow rules) of
+            Left err -> counterexample (show err) False
+            Right table -> case Transfer.transferEntries table a of
+                Left err -> counterexample (show err) False
+                Right moved -> check (transferLedger doubleValues missing rules expected) moved
+        , journal noted j
+        , journal (hatLedger noted) ((.^) j)
+        , journal (scaled noted) (2 .* j)
+        , journal (barLedger doubleValues (exact (withoutNotes both))) (bar j)
+        , counterexample "missing wildcard, collision, or repeated terms" $
+            first /= second && hash first == hash second &&
+            all (\k -> Map.member (Journal.plank, (k, Cash), Hat) expected &&
+                       Map.member (Journal.plank, (k, Cash), Not) expected) [first, second, missing]
+        ])
+    | method <- [LeftAssociated, RightAssociated, Balanced]
+    , let a = Alg.sigma input (makeAlg method)
+          j = Journal.sigmaOn 7 input (makeAlg method) .+ Journal.sigmaOn 8 input (makeAlg method)
+    ]
+  where
+    first   = Exactly (Owner 1)
+    second  = Exactly (Owner 2)
+    missing = wildcard
+    rules   = [Row (missing, Cash) (missing, Sales) Whole]
+    input   = zipWith makeRow [1 :: Int .. 20] (cycle [first, second, missing])
+    makeRow i k =
+        [ (7, (k, Cash), Not, v)
+        , (7, (k, Cash), Hat, v)
+        , (7, (other, Cash), Not, amount)
+        , (7, (k, Sales), Hat, 0)
+        , (7, (k, Sales), Hat, v)
+        ]
+      where
+        v = fromIntegral i / 10
+        other | i == 9    = first
+              | otherwise = k
+        amount | i == 17   = 7
+               | otherwise = v
+    expected = exact (withoutNotes (concat input))
+    both     = [(n, k, h, v) | n <- [7, 8], (_, k, h, v) <- concat input]
+    noted    = exact both
+    residual = barLedger doubleValues expected
+    scaled   = scaleLedger doubleValues 2
+    project k = Map.filterWithKey (\(_, key, _) _ -> matches missing (k, Cash) key) expected
+    check want   = compareLedger doubleValues want . readAlg Journal.plank
+    journal want = compareLedger doubleValues want . readJournal
+
 -- | Check both value types with distinct hashes and with deliberate collisions.
 runTests :: IO ()
 runTests = do
@@ -788,5 +850,5 @@ runTests = do
         , runValueChecks "MoneyDecimal, hash collisions" decimalValues True owner1 owner2
         ]
     special <- runChecks "fixed boundary cases"
-        (wholeBaseChecks ++ comparatorChecks ++ overflowChecks)
+        (shapedChecks ++ wholeBaseChecks ++ comparatorChecks ++ overflowChecks)
     unless (special && and (concat algebra)) exitFailure

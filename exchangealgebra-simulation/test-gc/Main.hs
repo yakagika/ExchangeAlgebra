@@ -239,6 +239,31 @@ simulationCases = fmap concat $ forM inputs $ \(name, input) ->
     interval = checked "carryover interval" (mkWindowLength 2)
     policies = [("keep-all", KeepAll), ("carryover", CarryoverEvery interval singleTermWindow)]
 
+-- | Compare shared and fresh elements across a late split in two varying columns.
+splitCases :: IO [Result]
+splitCases = do
+    let shared = build sharedOwner
+        fresh  = build freshOwner
+    unless (map fst differences == [257] && map snd differences == [True])
+        (die "expected the last row to differ in both owner and amount")
+    compareResults "split rows" shared fresh
+    pure shared
+  where
+    inputs owner = [(i, owner i, owner (other i), amount i, amount (other i)) | i <- [1 .. 257]]
+    other i | i == 257  = i + 1
+            | otherwise = i
+    amount i = fromIntegral i / 10 :: Double
+    differences = [(i, x /= y && a /= b) | (i, x, y, a, b) <- inputs sharedOwner, x /= y || a /= b]
+    build owner =
+        [ ("split-entries", ledgerBits castDoubleToWord64 result)
+        , ("split-order", encode (toList result))
+        , ("split-binary", encode result)
+        ]
+      where
+        result = sigma (inputs owner) $ \(_, x, y, a, b) ->
+            a .@ (Not :< (Cash, x, Yen))
+            .+ b .@ (Hat :< (Cash, y, Yen))
+
 -- | Print case names and byte counts, or write each full payload to the given file.
 main :: IO ()
 main = do
@@ -247,7 +272,8 @@ main = do
     decimals <- ledgerCases "decimal" fromInteger (id @MoneyDecimal)
     opaque <- wholeBaseCases
     simulation <- simulationCases
-    let results = doubles <> decimals <> opaque <> simulation
+    split <- splitCases
+    let results = split <> doubles <> decimals <> opaque <> simulation
     case args of
         [] -> mapM_ (\(name, bytes) -> putStrLn (name <> " " <> show (Bytes.length bytes))) results
         [path] -> withBinaryFile path WriteMode $ \handle ->

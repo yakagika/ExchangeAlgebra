@@ -321,6 +321,108 @@ rightRows =
     , [posting 13 Not Cash 1, posting 14 Hat Sales 2, posting 0 Hat Cash 3]
     ]
 
+-- | Vary one kind of column at a time around the first growth from eight slots.
+checkColumnSplits :: IO ()
+checkColumnSplits = do
+    forM_ [2, 3] $ \width ->
+        forM_ [1, 8, 9, 10, 19, 20] $ \at ->
+            forM_ [False, True] $ \changeBase -> do
+                let inputs = map (makeRow width at changeBase) [1 .. 19]
+                    name   = "split " ++ show (width, at, changeBase)
+                    actual = EA.sigma inputs row
+                    wanted = Core.sigmaMap inputs row
+                    stored = concatMap batchRows (Core.columnarBatches actual)
+                    changes :: Eq a => (Posting -> a) -> [Int]
+                    changes f = [i | (i, xs) <- zip [1 :: Int ..] inputs,
+                                     length (List.nub (map f xs)) > 1]
+                    splitOn flag = [at | at <= 19, changeBase == flag]
+                check (name ++ " base differences") (splitOn True) (changes coordinate)
+                check (name ++ " amount differences") (splitOn False) (changes fst)
+                check (name ++ " shape") (replicate width 19)
+                    [n | b <- Core.columnarBatches actual, (n, _, _) <- C.residualPositionShapes b]
+                check (name ++ " ordered rows") (show inputs) (show stored)
+                check (name ++ " toList") (listPostings wanted) (listPostings actual)
+                check (name ++ " Binary") (Binary.encode wanted) (Binary.encode actual)
+    let entries = concat (map (makeRow 3 9 True) [1 .. 19])
+        keys   = [k | (_, Not :< (_, k, _, _)) <- entries]
+    check "split fixture has a repeated base on both sides" True
+        (any (\xs -> length xs > 1) (grouped entries) &&
+         any (\(v, h :< k) -> h == Hat && (v, Not :< k) `elem` entries) entries)
+    check "split fixture has a wildcard and colliding elements" True
+        (wildcard `elem` keys &&
+         any (\k -> k /= wildcard && hash k == hash (wildcard :: Tagged)) keys)
+  where
+    coordinate (_, _ :< (_, _, k, _)) = k
+    makeRow :: Int -> Int -> Bool -> Int -> [Posting]
+    makeRow width at changeBase i = map term [0 .. width - 1]
+      where
+        owner = freshTag i
+        side 1 = Hat
+        side _ = Not
+        offset j | i == at   = j
+                 | otherwise = 0
+        key j | changeBase = i + offset j
+              | otherwise  = i
+        value j | changeBase = i
+                | otherwise  = i + offset j
+        term j = (fromIntegral (value j), side j :< (Cash, owner, key j, Yen))
+
+-- | Observe labels and decimal places before grouping equal keys can hide them.
+checkSplitPayloads :: IO ()
+checkSplitPayloads = do
+    one <- requireRight (moneyDecimalFromText (Text.pack "1.0"))
+    two <- requireRight (moneyDecimalFromText (Text.pack "1.00"))
+    let inputs = map make [1 .. 17 :: Int]
+        make i = [(v, Not :< (Cash, k, i, Yen)), (other, Hat :< (Cash, tag, i, Yen))]
+          where
+            k = freshTag i
+            v | even i    = two
+              | otherwise = one
+            (tag, other) | i == 17   = (Tagged 1 "changed", two)
+                         | otherwise = (k, v)
+        pack = foldr ((.+) . uncurry (.@)) EA.Zero
+        actual = EA.sigma inputs pack
+        stored = concatMap batchRows (Core.columnarBatches actual)
+    check "last equal key and amount differ in representation" [17 :: Int]
+        [i | (i, [(v, _ :< k), (w, _ :< l)]) <- zip [1..] inputs,
+             k == l, v == w, show k /= show l, Binary.encode v /= Binary.encode w]
+    check "all split labels and decimal places" (Binary.encode inputs) (Binary.encode stored)
+    check "split payload Binary" (Binary.encode (Core.sigmaMap inputs pack)) (Binary.encode actual)
+
+-- | Check the shaped table limit and the generic fallback independently of map traversal.
+checkTableLimits :: IO ()
+checkTableLimits = do
+    forM_ [4, 5] $ \count -> do
+        let inputs = take count short ++ [wide] ++ reverse (take count short)
+            rows   = map (Vector.fromList . map unpack) inputs
+        batch <- case rows of
+            first : more -> do
+                let rest = foldr (C.Row Nothing) (C.End ()) more
+                pure (fst (C.buildBatch Nothing first rest))
+            [] -> fail "expected nonempty tables"
+        check "four or five distinct short templates" count
+            (length (List.nub (map (map (EA.hat . snd)) (take count inputs))))
+        check "shaped and generic widths" [8, 9] (List.nub (map length inputs))
+        check "only four shaped templates, each visited twice" (replicate 32 2)
+            [n | (n, _, _) <- C.residualPositionShapes batch]
+        check "generic rows retain their offsets" inputs (batchRows batch)
+    forM_ invalid $ \(reason, value, side) -> do
+        let bad = [posting value side Cash 1]
+            later = [posting 1 HatNot Sales 1]
+        result <- try (evaluate (EA.sigma (short ++ [bad, later]) row))
+            :: IO (Either ErrorCall Ledger)
+        check ("first rejection " ++ reason) True
+            (either (isInfixOf reason . displayException) (const False) result)
+  where
+    unpack (v, h :< k) = (h, k, v)
+    short = [map (term k) [1 .. 8] | k <- [1 .. 5]]
+    wide  = map (term 1) [1 .. 9]
+    term k i = posting (fromIntegral i) (direction k i) Cash i
+    direction k i | i == k    = Hat
+                  | otherwise = Not
+    invalid = [("NegativeValue", -1, Not), ("NonFiniteValue", 1 / 0, Hat),
+               ("NonFiniteValue", 0 / 0, Not), ("HatNot side val: -1", -1, HatNot)]
+
 checkConstruction :: IO ()
 checkConstruction = do
     check "distinct bases collide" True (first /= second && hash first == hash second)
@@ -2720,6 +2822,9 @@ checkGeneratedPostings = do
 
 runTests :: IO ()
 runTests = do
+    checkColumnSplits
+    checkSplitPayloads
+    checkTableLimits
     checkWholeLabels
     checkScalarPrefix
     Fusion.runTests
