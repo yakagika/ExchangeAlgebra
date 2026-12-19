@@ -112,6 +112,14 @@
   46 µs after it (10,000 terms: 1.08 ms and 0.47 ms). The gain shrinks as the
   number of distinct bases grows.
 
+- `sigma` allocates less while it builds its columnar result. Columns of the
+  same type that hold equal values row by row share one array up to the first
+  row where they differ, and values are evaluated as they are written.
+  Results and term order stay the same. In the `sparse-trade-model` benchmark
+  with 100,000 firms over four terms, building the ledgers took 15.1 s before
+  the change and 12.5 s after it, and the whole run took 41.1 s and 38.1 s
+  with 16% less allocation.
+
 ### Fixed
 
 - **Breaking.** `barWithin`, `diffRLWithin`, and `balanceWithin` now raise an

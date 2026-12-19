@@ -50,7 +50,7 @@ import Control.Monad.ST (ST, runST)
 import Data.Text (Text)
 import GHC.Float (castDoubleToWord64)
 import qualified Data.HashMap.Strict as H
-import Control.Monad (guard, when)
+import Control.Monad (guard, unless, when)
 import System.Mem.StableName (eqStableName, makeStableName)
 import Data.Bits ((.&.), bit, popCount, countLeadingZeros, finiteBitSize, shiftL, shiftR, setBit, testBit, xor)
 import Data.Hashable (hash)
@@ -1365,8 +1365,14 @@ type WriteAt s a = Int -> a -> ST s ()
 -- | Store each distinct position in a dense prefix once a constant splits.
 newColumn :: (a -> a -> Bool)
           -> ST s (WriteAt s a, Int -> ST s (Either a (V.Vector a)))
-newColumn same = do
-    ref <- newSTRef EmptyColumn
+newColumn same = columnBuffer same <$> newSTRef EmptyColumn
+
+-- | Append to a private buffer or to the representative of a group of columns.
+{-# INLINE columnBuffer #-}
+columnBuffer :: (a -> a -> Bool)
+             -> STRef s (Samples s a)
+             -> (WriteAt s a, Int -> ST s (Either a (V.Vector a)))
+columnBuffer same ref =
     let put i !x = readSTRef ref >>= \state -> case state of
             EmptyColumn -> writeSTRef ref (ConstantColumn x)
             ConstantColumn first -> when (not (same first x)) $ do
@@ -1384,7 +1390,94 @@ newColumn same = do
             EmptyColumn -> pure (Right V.empty)
             ConstantColumn first -> pure (Left first)
             ArrayColumn buffer -> Right <$> V.freeze (MV.take n buffer)
-    pure (put, freeze)
+    in (put, freeze)
+
+-- | Positions with the same prefix follow the first position in traversal order.
+-- The representative saves the state before each write. Its array prefix remains
+-- valid even when that write grows the array or ends a run of constant values.
+data Group s a r = Group
+    { groupSamples  :: !(STRef s (Samples s a))
+    , groupPrefix   :: !(STRef s (Samples s a))
+    , groupBranches :: !(STRef s [(Int, a, Group s a r)])
+    , groupResolved :: !(STRef s (Maybe r))
+    }
+
+-- | Keep element groups separate from amounts, even for the same Haskell type.
+data FieldGroup s where
+    FieldGroup :: Element a => Group s a (Freeze s a) -> FieldGroup s
+
+-- | A split copies exactly the initialized prefix before appending the new value.
+newGroup :: Int -> Samples s a -> ST s (Group s a r)
+newGroup i prior = do
+    initial <- case prior of
+        ArrayColumn buffer -> ArrayColumn <$> MV.grow (MV.take i buffer) i
+        other -> pure other
+    Group <$> newSTRef initial <*> newSTRef EmptyColumn <*> newSTRef [] <*> newSTRef Nothing
+
+-- | The first writer in each group appends the value. Later positions either
+-- follow it or choose a branch created from that same prefix on this row.
+-- Each position registers its column at most once, in original field order.
+sharedWriter :: (a -> a -> Bool)
+             -> (Either a (V.Vector a) -> ST s r)
+             -> Maybe (Group s a r)
+             -> ST s (WriteAt s a, Int -> ST s r, Group s a r)
+sharedWriter same encode existing = do
+    initial <- maybe (newGroup 0 EmptyColumn) pure existing
+    slot <- newSTRef (isNothing existing, initial)
+    let append g i x = do
+            prior <- readSTRef (groupSamples g)
+            writeSTRef (groupPrefix g) prior
+            fst (columnBuffer same (groupSamples g)) i x
+        put i !x = readSTRef slot >>= \state -> case state of
+            (True, g) -> append g i x
+            (False, g) -> do
+                current <- readSTRef (groupSamples g)
+                case current of
+                    ConstantColumn y -> unless (same x y) (split g i x)
+                    ArrayColumn xs -> do
+                        y <- MV.read xs i
+                        unless (same x y) (split g i x)
+                    EmptyColumn -> split g i x
+        split g i x = do
+            siblings <- readSTRef (groupBranches g)
+            case find (\(j, y, _) -> i == j && same x y) siblings of
+                Just (_, _, peer) -> writeSTRef slot (False, peer)
+                Nothing -> do
+                    child <- readSTRef (groupPrefix g) >>= newGroup i
+                    writeSTRef (groupBranches g) ((i, x, child) : siblings)
+                    writeSTRef slot (True, child)
+                    append child i x
+        finish n = do
+            (_, g) <- readSTRef slot
+            readSTRef (groupResolved g) >>= \cached -> case cached of
+                Just reader -> pure reader
+                Nothing -> do
+                    reader <- snd (columnBuffer same (groupSamples g)) n >>= encode
+                    writeSTRef (groupResolved g) (Just reader)
+                    pure reader
+    pure (put, finish, initial)
+
+-- | Type equality lets fields from any tuple position share one writer.
+fieldWriter :: forall s a. Element a
+            => Maybe (STRef s [FieldGroup s])
+            -> (V.Vector a -> ST s (Freeze s a))
+            -> ST s (WriteAt s a, Int -> ST s (Freeze s a))
+fieldWriter groups encode = case groups of
+    Nothing -> do
+        (put, finish) <- newColumn sameElement
+        pure (put, \n -> finish n >>= resolve)
+    Just registry -> do
+        prior <- lookupGroup <$> readSTRef registry
+        (put, finish, group) <- sharedWriter sameElement resolve prior
+        when (isNothing prior) (modifySTRef' registry (FieldGroup group :))
+        pure (put, finish)
+  where
+    resolve = either (pure . pure . Fixed) encode
+    lookupGroup [] = Nothing
+    lookupGroup (FieldGroup (g :: Group s b (Freeze s b)) : rest) =
+        case eqTypeRep (typeRep @a) (typeRep @b) of
+            Just HRefl -> Just g
+            Nothing -> lookupGroup rest
 
 -- Assemble tuple readers once, so reading a row supplies its fields in a
 -- single call. Fields are already forced by newColumn, so reading them now
@@ -1519,18 +1612,30 @@ localColumn values
         elementColumn pools previous values
 
 -- | Project a basis directly into its component columns while its row is live.
-basisWriter :: STRef s [Pool s] -> STRef s [Previous s] -> Layout bp r
+basisWriter :: STRef s [Pool s]
+            -> STRef s [Previous s]
+            -> Maybe (STRef s [FieldGroup s])
+            -> Layout bp r
             -> ST s (WriteAt s bp, Int -> ST s (ST s (RowReader r, [Axis bp])))
-basisWriter pools previous Opaque = wholeWriter (elementColumn pools previous)
-basisWriter _ _ (Constant result) = pure (\_ _ -> pure (), \_ -> pure (pure (Plain (const result), [])))
-basisWriter pools previous (fn :$ project) = do
-    (putLeft, endLeft) <- basisWriter pools previous fn
-    (putRight, endRight) <- newColumn sameElement
-    let put i bp = putLeft i bp >> putRight i (project bp)
+basisWriter pools previous groups Opaque = do
+    (put, finish) <- fieldWriter groups (elementColumn pools previous)
+    let end n = do
+            resolve <- finish n
+            pure $ do
+                column <- resolve
+                pure (Plain (readColumn column), [wholeAxis column])
+    pure (put, end)
+basisWriter _ _ _ (Constant result) =
+    pure (\_ _ -> pure (), \_ -> pure (pure (Plain (const result), [])))
+basisWriter pools previous groups (fn :$ project) = do
+    (putLeft, endLeft) <- basisWriter pools previous groups fn
+    (putRight, endRight) <- fieldWriter groups (elementColumn pools previous)
+    let put i bp = do
+            putLeft i bp
+            putRight i $! project bp
         end n = do
             left <- endLeft n
-            field <- endRight n
-            right <- either (pure . pure . Fixed) (elementColumn pools previous) field
+            right <- endRight n
             pure $ do
                 (f, axes) <- left
                 x <- right
@@ -1748,32 +1853,44 @@ shapedWriter :: (HatVal v, HasElementKeys bp) => Maybe Association -> Layout bp 
              -> STRef s [Pool s] -> Row v bp -> ST s (Writer s v bp)
 shapedWriter origin layout pools first = do
     previous <- newSTRef []
+    fields <- case V.length first of
+        1 -> pure Nothing
+        _ -> Just <$> newSTRef []
     amounts <- newSTRef []
-    let position (side, _, _) = do
+    group <- newSTRef Nothing
+    let amountReader (Left x) = pure (const x)
+        amountReader (Right values) = do
+            readers <- readSTRef amounts
+            case find (V.and . V.zipWith sameAmount values . fst) readers of
+                Just (_, reader) -> pure reader
+                Nothing -> do
+                    let !reader = valueReader values
+                    modifySTRef' amounts ((values, reader) :)
+                    pure reader
+        amountWriter = case fields of
+            Nothing -> do
+                (put, finish) <- newColumn sameAmount
+                pure (put, \n -> finish n >>= amountReader)
+            Just _ -> do
+                prior <- readSTRef group
+                (put, finish, initial) <- sharedWriter sameAmount amountReader prior
+                writeSTRef group (Just initial)
+                pure (put, finish)
+        position (side, _, _) = do
             (putBase, endBase) <- case layout of
                 Opaque | V.length first == 1 -> wholeWriter localColumn
-                _ -> basisWriter pools previous layout
-            (putValue, endValue) <- newColumn sameAmount
+                _ -> basisWriter pools previous fields layout
+            (putValue, endValue) <- amountWriter
             let put i (_, bp, value) = putBase i bp >> putValue i value
                 end n = do
                     basis <- endBase n
-                    field <- endValue n
-                    amount <- case field of
-                        Left x -> pure (const x)
-                        Right values -> do
-                            readers <- readSTRef amounts
-                            case find (V.and . V.zipWith sameAmount values . fst) readers of
-                                Just (_, reader) -> pure reader
-                                Nothing -> do
-                                    let !reader = valueReader values
-                                    modifySTRef' amounts ((values, reader) :)
-                                    pure reader
+                    amount <- endValue n
                     pure $ do
                         (bp, axes) <- basis
                         pure (Position side (rowReader bp) (columnsOf axes) amount)
             pure (put, end)
     columns <- V.mapM position first
-    let put i _ terms = V.imapM_ (\k (write, _) -> write i (terms V.! k)) columns
+    let put i _ terms = V.imapM_ (\k (write, _) -> write i $! terms V.! k) columns
         end n = do
             pending <- V.mapM (\(_, finish) -> finish n) columns
             pure (Shaped origin n <$> V.mapM id pending)
