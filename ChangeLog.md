@@ -120,6 +120,16 @@
   the change and 12.5 s after it, and the whole run took 41.1 s and 38.1 s
   with 16% less allocation.
 
+- Accounting transfers add the entries of each table row as soon as the row
+  is processed. Pending additions no longer keep earlier rows alive. Transfer
+  entries, their order, and reported errors stay the same. In the
+  `sparse-trade-model` benchmark with 100,000 firms over four terms, the
+  transfers took 5.4 s before the change and 4.6 s after it, and the whole
+  run took 38.2 s and 36.4 s. With 1,000 and 10,000 firms and the default GC
+  settings, old-generation collections fall in different phases, so some
+  phases next to the transfers run up to 15% slower while the whole run does
+  not.
+
 ### Fixed
 
 - **Breaking.** `barWithin`, `diffRLWithin`, and `balanceWithin` now raise an

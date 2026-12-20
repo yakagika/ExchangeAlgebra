@@ -1,3 +1,4 @@
+{-# LANGUAGE CPP #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE TypeFamilies #-}
@@ -57,7 +58,10 @@ import ExchangeAlgebra.Algebra
     )
 import qualified ExchangeAlgebra.Algebra as Alg
 import ExchangeAlgebra.Algebra.Transfer (TransferApplyError(..))
-import ExchangeAlgebra.Algebra.Value (MoneyDecimal)
+import ExchangeAlgebra.Algebra.Value (MoneyDecimal, MoneyDouble(..))
+#ifdef EA_CHECK_COLUMNS
+import ExchangeAlgebra.Journal.Core.Representation (columnarJournalCounts)
+#endif
 import qualified ExchangeAlgebra.Journal.Core as Journal
 import ExchangeAlgebra.Journal.Core ((.|))
 
@@ -838,6 +842,105 @@ shapedChecks =
     check want   = compareLedger doubleValues want . readAlg Journal.plank
     journal want = compareLedger doubleValues want . readJournal
 
+-- The two notes cancel differently when grouped before the transfer.
+journalTransferChecks :: Checks
+journalTransferChecks =
+    [ ("journal transfer input", conjoin
+        [ counterexample "collision" (first /= second && hash (first, Sales) == hash (second, Sales))
+        , counterexample "missing owner" (Map.member (7, (wildcard, Sales), Not) input)
+        , counterexample "repeated amounts and opposing sides" $
+            amounts input 7 Sales Not == [toRational big, 1] &&
+            amounts input 7 Purchases Not == [5] && amounts input 7 Purchases Hat == [2]
+        , counterexample "split and cancellation" $
+            amounts separate 7 Sales Hat == [toRational big, 1] && amounts separate 8 Sales Not == [toRational big] &&
+            amounts combined 10 Sales Hat == [1]
+        , counterexample "both rows must reach the same destination" $
+            length (atTarget Not) == 2 * length keys && length (atTarget Hat) == length keys
+        , counterexample "note with no selected accounts" $
+            HashMap.member 9 (Journal.toMap source) && all (\(n, _, _) -> n /= 9) (Map.keys separate)
+        , compareLedger doubleValues input (readJournal source)
+#ifdef EA_CHECK_COLUMNS
+        -- The representation module is available only when building from source.
+        , counterexample "packed and total terms" $
+            columnarJournalCounts source == (6 * length keys, length postings)
+#endif
+        ])
+    , ("journal transfer separate", check id separate)
+    , ("journal transfer combined", check (const 10) combined)
+    ]
+  where
+    first = Exactly (Owner 1)
+    second = Exactly (Owner 2)
+    keys = wildcard : map (Exactly . Owner) [1 .. 384]
+    big = 9007199254740992
+    target = (first, RetainedEarnings)
+    rules = [Row (wildcard, title) target Whole | title <- [Sales, Purchases]]
+    batches =
+        [ (7, Sales, Not, const big), (7, Sales, Not, const 1)
+        , (7, Purchases, Not, (4 +)), (7, Purchases, Hat, const 2)
+        , (8, Sales, Hat, const big), (8, Purchases, Not, const 2) ]
+    indexed = zip keys [0 :: Double ..]
+    extra = (9, (first, Cash), Not, 1)
+    postings = extra : [(n, (k, title), h, f i) | (n, title, h, f) <- batches, (k, i) <- indexed]
+    source = book id
+    book :: HatVal v => (Double -> v) -> Journal.Journal Int v (Basis (Wild Owner))
+    book wrap = makeJournal LeftAssociated [(9, (first, Cash), Not, wrap 1)] .+ mconcat
+        [ Journal.sigmaOn n indexed (\(k, i) -> wrap (f i) .@ h :< (k, title))
+        | (n, title, h, f) <- batches ]
+    input = exact postings
+    amounts entries n title h = Map.findWithDefault [] (n, (first, title), h) entries
+    atTarget h = Map.findWithDefault [] (7, target, h) separate
+    separate = expected id
+    combined = expected (const 10)
+    expected group = Map.unions
+        [ Map.mapKeys (\(_, k, h) -> (n, k, h)) $
+            transferLedger doubleValues wildcard rules (exact (withoutNotes ts))
+        | (n, ts) <- Map.toList (Map.fromListWith (flip (++))
+            [(group n, [t]) | t@(n, _, _, _) <- postings]) ]
+    check group wanted = case Transfer.mkTransferTable (map publicRow rules) of
+        Left err -> counterexample (show err) False
+        Right table -> conjoin
+            [ case Transfer.transferEntriesBy group table source of
+                Left err -> counterexample (show err) False
+                Right result -> conjoin
+                    [ compareLedger doubleValues wanted (readJournal result)
+                    , counterexample "empty note survived" (not (HashMap.member 9 (Journal.toMap result))) ]
+            , case Transfer.transferEntriesBy group table (book MoneyDouble) of
+                Left err -> counterexample (show err) False
+                Right result -> compareLedger doubleValues wanted
+                    [(n, k, h, v) | (n, k, h, MoneyDouble v) <- readJournal result]
+            ]
+
+-- A later classification failure takes precedence over an earlier rounding failure.
+transferFailureChecks :: Checks
+transferFailureChecks =
+    [ ("journal transfer successful prefix", case run [good] of
+        Left err -> counterexample (show err) False
+        Right result -> compareLedger decimalValues
+            (ledger [(7, sale, Hat, 1), (7, target, Not, 1)]) (readJournal result))
+    , ("journal transfer rounding", fails [good, third] unroundable)
+    , ("journal transfer classification", fails [good, unknownRow] unclassified)
+    , ("journal transfer error priority", fails [good, third, unknownRow] unclassified)
+    ]
+  where
+    key = Exactly . Owner
+    sale = (key 1, Sales)
+    cash = (key 2, Cash)
+    unknown = (key 3, wildcard)
+    target = (key 4, RetainedEarnings)
+    good = Row sale target Whole
+    third = Row cash target (Fraction 1 3)
+    unknownRow = Row unknown target Whole
+    unroundable = Transfer.UnroundableAmount (publicRow third) (Not :< cash)
+    unclassified = Transfer.UnclassifiedAccount (Not :< unknown)
+    source = makeJournal LeftAssociated [(7, k, Not, 1 :: MoneyDecimal) | k <- [sale, cash, unknown]]
+    run rowsToApply = case Transfer.mkTransferTable (map publicRow rowsToApply) of
+        Left err -> error (show err)
+        Right table -> Transfer.transferEntriesBy id table source
+    fails rules err = case run rules of
+        Right _ -> counterexample "partial transfer escaped" False
+        Left actual -> counterexample (show actual) (actual == Transfer.TransferFailed 7 err)
+
 -- | Check both value types with distinct hashes and with deliberate collisions.
 runTests :: IO ()
 runTests = do
@@ -850,5 +953,6 @@ runTests = do
         , runValueChecks "MoneyDecimal, hash collisions" decimalValues True owner1 owner2
         ]
     special <- runChecks "fixed boundary cases"
-        (shapedChecks ++ wholeBaseChecks ++ comparatorChecks ++ overflowChecks)
+        (journalTransferChecks ++ transferFailureChecks ++ shapedChecks ++
+         wholeBaseChecks ++ comparatorChecks ++ overflowChecks)
     unless (special && and (concat algebra)) exitFailure

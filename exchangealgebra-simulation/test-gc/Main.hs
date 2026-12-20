@@ -32,7 +32,7 @@ import ExchangeAlgebra.Accounting.Account
 import ExchangeAlgebra.Accounting.Closing (closingEntries)
 import ExchangeAlgebra.Accounting.Exchange (ExBaseClass, Exchange(decL, decR))
 import ExchangeAlgebra.Accounting.Transfer
-    (TransferShare(Relabel, Portion), (.->), (|%), mkTransferTable, transferEntries)
+    (TransferShare(Relabel, Portion), (.->), (|%), mkTransferTable, transferEntries, transferEntriesBy)
 import ExchangeAlgebra.Algebra.Base
     (BaseClass, CountUnit(Dollar, Yen), Element(wildcard), Hat(Hat, Not), HatBase((:<)))
 import ExchangeAlgebra.Algebra.Core
@@ -265,6 +265,31 @@ splitCases = do
             .+ b .@ (Hat :< (Cash, y, Yen))
 
 -- | Print case names and byte counts, or write each full payload to the given file.
+-- Keep the complete order within each note, including the hundreds of
+-- postings to one destination. Only the note keys are sorted.
+transferCases :: IO [Result]
+transferCases = do
+    let notes = sortOn fst (HashMap.toList (Journal.toMap result))
+    unless (map fst notes == [7, 8] && all ((== 2 * length keys) . length . toList . snd) notes)
+        (die "expected one cancellation and one destination posting per owner")
+    let observed = [(n, map bits (toList a)) | (n, a) <- notes]
+    unless (observed == [(n, map bits (toList (expected n))) | n <- [7, 8]])
+        (die "transfer changed the posting order or amount")
+    pure [("transfer-order", encode observed)]
+  where
+    keys = [0 .. 384]
+    target = (RetainedEarnings, Owner 1, Yen)
+    rules = checked "transfer table" (mkTransferTable [(Sales, wildcard, Yen) .-> target |% Relabel])
+    book = mconcat [Journal.sigmaOn n keys (postingFor n) | n <- [7, 8 :: Int]]
+    amountFor n i = fromIntegral (n + i) / 10 :: Double
+    postingFor n i = amountFor n i .@ Not :< (Sales, Owner i, Yen)
+    expected n = fromList (concat
+        [ [amountFor n i .@ Hat :< (Sales, Owner i, Yen), amountFor n i .@ Not :< target]
+        | i <- keys ])
+    result = checked "journal transfer" (transferEntriesBy id rules book)
+    bits (amount :@ key) = (castDoubleToWord64 amount, key)
+    bits _ = error "toList returned a non-singleton"
+
 main :: IO ()
 main = do
     args <- getArgs
@@ -273,7 +298,8 @@ main = do
     opaque <- wholeBaseCases
     simulation <- simulationCases
     split <- splitCases
-    let results = split <> doubles <> decimals <> opaque <> simulation
+    transfers <- transferCases
+    let results = transfers <> split <> doubles <> decimals <> opaque <> simulation
     case args of
         [] -> mapM_ (\(name, bytes) -> putStrLn (name <> " " <> show (Bytes.length bytes))) results
         [path] -> withBinaryFile path WriteMode $ \handle ->

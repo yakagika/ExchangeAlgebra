@@ -487,7 +487,10 @@ transferEntriesWith rounding (TransferTable rows) ledger = do
                             [value .@ revHat balanceBase, value .@ destination]
                         next :: Map.Map b (Accum v, Accum v)
                         next = foldl' feed current values
-                    in (unclassified, failures, entries .+ additions, next)
+                        -- foldl' forces only the tuple. Build each sum before
+                        -- moving on so pending additions do not retain the row.
+                        !written = entries .+ additions
+                    in (unclassified, failures, written, next)
               where
                 destination :: b
                 destination
