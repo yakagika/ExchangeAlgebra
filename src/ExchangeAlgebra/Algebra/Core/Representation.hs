@@ -2051,7 +2051,7 @@ sigmaFromMap kvs f =
         | otherwise = mergeAlgMapIfNonZero acc (f k v)
 
 -- | Return the terms in addition order within each base and side.
--- For each base, 'Hat' terms precede 'Not' terms. The traversal visits keys
+-- For each base, v'Hat' terms precede 'Not' terms. The traversal visits keys
 -- with the same hash in 'Ord' order and prepends each base as a group.
 -- Equal algebras produce equal lists. For valid terms, @fromList (toList x) == x@.
 -- Complexity: linear in the number of terms, plus sorting within collisions.

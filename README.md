@@ -22,7 +22,7 @@ The package is on Hackage. Pin a specific version in your Stack project:
 ```yaml
 # stack.yaml
 extra-deps:
-  - exchangealgebra-0.7.0.1
+  - exchangealgebra-0.8.0.0
 ```
 
 ```yaml
@@ -44,9 +44,10 @@ Requirements:
 - GHC 9.8 or 9.10 (tested with Stackage `lts-23.28` and `lts-24.65`)
 - Cabal 3.0 or later
 
-For the development version of the simulation package, include both packages
-at the same revision in the Git entry of `extra-deps`. Add the following lines
-under `commit` at the same indentation as `commit`:
+To write simulation models, also add `exchangealgebra-simulation-0.1.0.0` to
+`extra-deps`. For an unreleased revision, take both packages from the same
+commit. Add the following lines under `commit` at the same indentation as
+`commit`:
 
 ```yaml
     subdirs:

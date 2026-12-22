@@ -86,7 +86,7 @@ library
     , bytestring >=0.11 && <0.13
     , containers >=0.6 && <0.8
     , deepseq >=1.4 && <1.6
-    , exchangealgebra >=0.7 && <0.9
+    , exchangealgebra ==0.8.*
     , hashable >=1.4 && <1.6
     , parallel ==3.2.*
     , random ==1.2.*
@@ -108,7 +108,7 @@ test-suite simulation-doctest
     , containers >=0.6 && <0.8
     , deepseq >=1.4 && <1.6
     , doctest
-    , exchangealgebra >=0.7 && <0.9
+    , exchangealgebra ==0.8.*
     , exchangealgebra-simulation
     , random ==1.2.*
     , text >=2.0 && <2.2
@@ -132,7 +132,7 @@ test-suite simulation-gc-bits
     , bytestring >=0.11 && <0.13
     , containers >=0.6 && <0.8
     , deepseq >=1.4 && <1.6
-    , exchangealgebra >=0.7 && <0.9
+    , exchangealgebra ==0.8.*
     , exchangealgebra-simulation
     , hashable >=1.4 && <1.6
     , random ==1.2.*
@@ -181,7 +181,7 @@ test-suite simulation-model
     , containers >=0.6 && <0.8
     , deepseq >=1.4 && <1.6
     , directory ==1.3.*
-    , exchangealgebra >=0.7 && <0.9
+    , exchangealgebra ==0.8.*
     , exchangealgebra-simulation
     , hashable >=1.4 && <1.6
     , hspec ==2.11.*
@@ -213,7 +213,7 @@ test-suite simulation-network
     , containers >=0.6 && <0.8
     , deepseq >=1.4 && <1.6
     , directory ==1.3.*
-    , exchangealgebra >=0.7 && <0.9
+    , exchangealgebra ==0.8.*
     , exchangealgebra-simulation
     , random ==1.2.*
     , text >=2.0 && <2.2

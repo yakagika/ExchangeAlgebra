@@ -31,7 +31,7 @@ extra-doc-files:
 dependencies:
 - base                  >= 4.19    && < 5
 # Lower bound is raised to 0.8 in the 0.8 release commit.
-- exchangealgebra       >= 0.7     && < 0.9
+- exchangealgebra       >= 0.8     && < 0.9
 - text                  >= 2.0     && < 2.2
 - containers            >= 0.6     && < 0.8
 - array                 >= 0.5.5   && < 0.6
