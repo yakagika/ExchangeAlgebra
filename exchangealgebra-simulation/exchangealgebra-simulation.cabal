@@ -7,12 +7,12 @@ cabal-version: 1.18
 name:           exchangealgebra-simulation
 version:        0.1.0.0
 synopsis:       Simulation toolkit for exchange algebra models
-description:    Build accounting simulation models with trade networks, industrial flows, CSV input and journal summation.
+description:    Define journal-based simulation models with stage schedules, per-agent state records, and end-of-term updates, and run them with a term evaluator. Use model templates for fixed-price input-output production and trade, with tools for trade networks, industrial flows, and journal summation. Limit how many past terms stay in memory, write completed terms to disk, and restore the accounting and contract journals later. Analyze input-output relationships, export results to CSV, and optimize objectives with simulated annealing or a genetic algorithm.
 category:       Accounting, Finance
 homepage:       https://github.com/yakagika/ExchangeAlgebra#readme
 bug-reports:    https://github.com/yakagika/ExchangeAlgebra/issues
 author:         Kaya Akagi
-maintainer:     <提出時に直接記入>
+maintainer:     yakagika@icloud.com
 copyright:      2026 Kaya Akagi
 license:        MIT
 license-file:   LICENSE.txt
@@ -21,6 +21,7 @@ extra-source-files:
     test/fixtures/example-numbers-p1/ripple-analysis.tsv
     test/fixtures/example-numbers-p1/README.md
 extra-doc-files:
+    README.md
     ChangeLog.md
 
 source-repository head
