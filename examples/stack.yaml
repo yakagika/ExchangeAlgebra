@@ -4,9 +4,8 @@
 # subtree. Running `stack build` from inside this directory fetches the
 # upstream library packages pinned below.
 #
-# Until exchangealgebra 0.8 and exchangealgebra-simulation are on Hackage,
-# the pin is a commit of the GitHub repository, because the examples use the
-# simulation package. After the release the pin returns to Hackage versions.
+# The pins are Hackage versions. While the examples need unreleased library
+# changes, they are replaced by a commit of the GitHub repository.
 #
 # Developers working in this repository should build from the repository
 # root using /stack.yaml, which treats `..` and `examples/` as local
@@ -20,11 +19,8 @@ packages:
 - '.'
 
 extra-deps:
-- git: https://github.com/yakagika/ExchangeAlgebra.git
-  commit: 15a6e54e4db37bf61a78c74cdc42a6f8dc460474
-  subdirs:
-  - .
-  - exchangealgebra-simulation
+- exchangealgebra-0.8.0.0
+- exchangealgebra-simulation-0.1.0.0
 
 flags:
   exchangealgebra-examples:

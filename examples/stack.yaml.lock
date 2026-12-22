@@ -5,31 +5,19 @@
 
 packages:
 - completed:
-    commit: 15a6e54e4db37bf61a78c74cdc42a6f8dc460474
-    git: https://github.com/yakagika/ExchangeAlgebra.git
-    name: exchangealgebra
+    hackage: exchangealgebra-0.8.0.0@sha256:5873199d339640858017ed6ec5c0d069ef59d149002ca624e53d9b249b86e5fa,19650
     pantry-tree:
-      sha256: 0576cb6ae8cf0f7b8829d3b8247b81e265427939e8a3b0fad31ee7e17daa35d2
-      size: 45230
-    subdir: .
-    version: 0.7.0.1
+      sha256: aaf7b6ffde2dc8bfa35f5bed351741fbe53dc8da8a067d4bf3806996a147771c
+      size: 23999
   original:
-    commit: 15a6e54e4db37bf61a78c74cdc42a6f8dc460474
-    git: https://github.com/yakagika/ExchangeAlgebra.git
-    subdir: .
+    hackage: exchangealgebra-0.8.0.0
 - completed:
-    commit: 15a6e54e4db37bf61a78c74cdc42a6f8dc460474
-    git: https://github.com/yakagika/ExchangeAlgebra.git
-    name: exchangealgebra-simulation
+    hackage: exchangealgebra-simulation-0.1.0.0@sha256:4992708a2c9f9081bc5a144127b0602d600867d923973cbbc0153ea80b56dff0,7337
     pantry-tree:
-      sha256: 5bc82da5056cc4640874f8a6db6ed3504c079e7ee69b20e5d2c5803d9f44ee6c
-      size: 6738
-    subdir: exchangealgebra-simulation
-    version: 0.1.0.0
+      sha256: 2cef83dbe67a3b027bb467c47dfa2676f6e8ca4b55261b88a2e6a16fc93ab64e
+      size: 6791
   original:
-    commit: 15a6e54e4db37bf61a78c74cdc42a6f8dc460474
-    git: https://github.com/yakagika/ExchangeAlgebra.git
-    subdir: exchangealgebra-simulation
+    hackage: exchangealgebra-simulation-0.1.0.0
 snapshots:
 - completed:
     sha256: 352c486bea279c068c5ec9f7afde5b84e594ba47b85cda186ed3811df1cc7994
