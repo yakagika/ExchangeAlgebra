@@ -105,30 +105,21 @@
   `Hat` term of 1 labeled `hat` can all use the same equality key. The
   13-unit `Not` residual can carry `sales` where the map-based result carried
   `hat`, changing the label visible in `toList` and the `Binary` bytes.
-
-- `sigma` builds its columnar result faster when the terms share a small
-  number of distinct bases. Results, term order, and `Binary` bytes stay the
-  same. Summing 1,000 terms over four bases took 107 µs before the change and
-  46 µs after it (10,000 terms: 1.08 ms and 0.47 ms). The gain shrinks as the
-  number of distinct bases grows.
+  Some operations take longer than in 0.7.0.1. In our benchmarks, `bar` on
+  journals with 32 notes took 1.1 to 2.6 times as long, depending on the
+  number of bases and terms. Adding two terms to an algebra or journal of
+  1,000 or 100,000 terms took 1.5 to 2.0 times as long (about 0.1 µs more).
+  Building an algebra from 1,000 or 10,000 terms over four bases with `sigma`
+  or `fromList` took about 1.3 times as long.
 
 - `sigma` allocates less while it builds its columnar result. Columns of the
   same type that hold equal values row by row share one array up to the first
   row where they differ, and values are evaluated as they are written.
-  Results and term order stay the same. In the `sparse-trade-model` benchmark
-  with 100,000 firms over four terms, building the ledgers took 15.1 s before
-  the change and 12.5 s after it, and the whole run took 41.1 s and 38.1 s
-  with 16% less allocation.
+  Results and term order stay the same.
 
 - Accounting transfers add the entries of each table row as soon as the row
   is processed. Pending additions no longer keep earlier rows alive. Transfer
-  entries, their order, and reported errors stay the same. In the
-  `sparse-trade-model` benchmark with 100,000 firms over four terms, the
-  transfers took 5.4 s before the change and 4.6 s after it, and the whole
-  run took 38.2 s and 36.4 s. With 1,000 and 10,000 firms and the default GC
-  settings, old-generation collections fall in different phases, so some
-  phases next to the transfers run up to 15% slower while the whole run does
-  not.
+  entries, their order, and reported errors stay the same.
 
 ### Fixed
 
