@@ -18,9 +18,7 @@ instance Element Unit where
     wildcard = Unit
 
 -- | Account access for the custom account-and-currency base.
-instance ExBaseClass (HatBase (AccountTitles, Unit)) where
-    getAccountTitle (_ :< (account, _)) = account
-    setAccountTitle (direction :< (_, unit)) account = direction :< (account, unit)
+instance ExBaseClass (HatBase (AccountTitles, Unit))
 -- ANCHOR_END: setup
 
 -- ANCHOR: payment

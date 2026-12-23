@@ -14,13 +14,13 @@ The library supplies `BaseClass` for this triple because all three types have `E
 
 ## Declare the base instance {#declare-the-base-instance}
 
-Update `ExBaseClass` to read and replace the first element of the triple. Keep the direction, unit, and bank when replacing the account title.
+Declare an empty `ExBaseClass` instance for the new triple. The default methods read and replace its account title, preserving the direction, unit, and bank.
 
 ```haskell
 {{#include ../../code/bases.hs:bank-instance}}
 ```
 
-`FlexibleInstances` permits this instance head. Implement `getAccountTitle` and `setAccountTitle` for a custom exchange base. The other methods have defaults based on the account title and direction, and the `Exchange` instance for `Alg` uses them.
+`FlexibleInstances` permits this instance head. The defaults for `getAccountTitle` and `setAccountTitle` use the entire base if its type is the associated type `TitleOf`, the type of the account title, which defaults to `AccountTitles`. Otherwise, the base must be a tuple or a single-constructor record with a `Generic` instance and contain exactly one direct element of that type. The defaults then use that element. If neither condition holds, GHC rejects the defaults. In that case, define both methods yourself and preserve the direction and all other elements when setting the title.
 
 ### Built-in exchange bases {#built-in-exchange-bases}
 
@@ -74,7 +74,7 @@ Complete program
 
 > **Caution:** `Hat` represents a direction on a nonnegative amount. The account and direction together determine the debit or credit side. Use `HatNot` in query patterns. Some direction tests and reversal methods fail on `HatNot`.
 
-Tested with exchangealgebra-0.7.0.1 on 2026-11-28.
+Tested with exchangealgebra-0.8.0.0 on 2026-12-23.
 
 ## Reference {#reference}
 

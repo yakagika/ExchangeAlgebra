@@ -11,7 +11,7 @@ import ExchangeAlgebra.Accounting.Account
     )
 import qualified ExchangeAlgebra.Accounting.Closing as Closing
     (closingEntries, closingTargetViolation)
-import ExchangeAlgebra.Accounting.Exchange (ExBaseClass(..))
+import ExchangeAlgebra.Accounting.Exchange (ExBaseClass(TitleOf))
 import ExchangeAlgebra.Accounting.TrialBalance (accountBalances, balanceFor)
 import ExchangeAlgebra.Algebra.Base
     (BaseClass, Element(wildcard), Hat(Hat, Not), HatBase((:<)), Hashable)
@@ -75,8 +75,6 @@ checkTargets = do
 -- ANCHOR: base
 instance ExBaseClass (HatBase ShopTitle) where
     type TitleOf (HatBase ShopTitle) = ShopTitle
-    getAccountTitle (_ :< title) = title
-    setAccountTitle (direction :< _) title = direction :< title
 -- ANCHOR_END: base
 
 -- ANCHOR: closing

@@ -1,6 +1,6 @@
 # Installation and modules
 
-This manual uses **exchangealgebra-0.7.0.1** from Hackage. The examples assume that you can write Haskell programs and have Stack installed. They use GHC 9.10.3 with the Stackage snapshot `lts-24.65`.
+This manual uses **exchangealgebra-0.8.0.0** from Hackage. The examples assume that you can write Haskell programs and have Stack installed. They use GHC 9.10.3 with the Stackage snapshot `lts-24.65`.
 
 The Algebra layer provides types for elements, bases, amounts, and finite sequences of terms. Its operations implement the [redundant algebra](../algebra/definitions.md#redundant-algebra-and-linear-combinations). Accounting adds the interpretation of account titles and the debit and credit sides.
 
@@ -13,7 +13,7 @@ resolver: lts-24.65
 packages:
 - .
 extra-deps:
-- exchangealgebra-0.7.0.1
+- exchangealgebra-0.8.0.0
 ```
 
 Add the library to your `package.yaml` dependencies. Preserve any other dependencies your program needs:
@@ -21,10 +21,10 @@ Add the library to your `package.yaml` dependencies. Preserve any other dependen
 ```yaml
 dependencies:
 - base
-- exchangealgebra == 0.7.0.1
+- exchangealgebra == 0.8.0.0
 ```
 
-`extra-deps` selects the package source for Stack; the dependency in `package.yaml` makes the library available to your program. Run `stack build` in the project directory to build the project and its dependencies. For a Cabal project, put `exchangealgebra == 0.7.0.1` in the component's `build-depends` instead.
+`extra-deps` selects the package source for Stack; the dependency in `package.yaml` makes the library available to your program. Run `stack build` in the project directory to build the project and its dependencies. For a Cabal project, put `exchangealgebra == 0.8.0.0` in the component's `build-depends` instead.
 
 ## Choose imports by layer {#choose-imports-by-layer}
 
@@ -37,12 +37,14 @@ Import a specific module to restrict the imported names to that part of the libr
 | Algebra | `ExchangeAlgebra.Algebra` | Elements, bases, the `Alg` type, and redundant-algebra operations. |
 | Algebra | `ExchangeAlgebra.Algebra.Element`, `.Base`, `.Core`, `.Value` | Individual parts of the algebra; these abbreviated names share the prefix `ExchangeAlgebra.Algebra`. |
 | Algebra | `ExchangeAlgebra.Algebra.Posting`, `ExchangeAlgebra.Algebra.Transfer` | Checked term construction and generic transformations of bases. |
+| Algebra | `ExchangeAlgebra.Algebra.Stream` | Compute the requested totals, balances, and original terms in one pass from the same inputs as `ExchangeAlgebra.Algebra.sigma`. Import the module qualified. |
 | Journal | `ExchangeAlgebra.Journal`, `ExchangeAlgebra.Journal.Transfer` | Terms indexed by notes, and transformations of those journals. Qualify function names shared with Algebra and import the operator `.\|` unqualified. |
+| Journal | `ExchangeAlgebra.Journal.Stream` | Compute the requested totals, balances, and original journal terms in one pass from the same inputs as `ExchangeAlgebra.Journal.sigma`. Import the module qualified. |
 | Accounting | `ExchangeAlgebra.Accounting`, `ExchangeAlgebra.Accounting.Account`, `ExchangeAlgebra.Accounting.Exchange` | Account titles, account classification, and debit and credit operations. |
 | Accounting | `ExchangeAlgebra.Accounting.TrialBalance`, `.Entries`, `.Closing`, `.Statements`, `.Consolidation`, `.Audit` | Bookkeeping procedures and audits. These abbreviated names share the prefix `ExchangeAlgebra.Accounting`. |
 | IO | `ExchangeAlgebra.IO.Input`, `ExchangeAlgebra.IO.Input.Admission`, `ExchangeAlgebra.IO.Output` | External input, journal checks, and output. |
 
-The Simulation layer is outside the scope of this manual.
+The separate [exchangealgebra-simulation package](https://hackage.haskell.org/package/exchangealgebra-simulation) provides simulation and is outside the scope of this manual.
 
 For the [account divisions and side decompositions](../algebra/definitions.md#account-classes-and-sides), `ExchangeAlgebra.Accounting.Exchange` provides `ExBaseClass` with `whatDiv` and `whichSide`, and `Exchange` with `decL`, `decR`, and `balance`. `decL` selects debit terms and `decR` selects credit terms. `balance` compares their exact totals before rounding. The [journal example](../overview.md#recover-the-debit-and-credit-columns) uses these functions through `ExchangeAlgebra`.
 

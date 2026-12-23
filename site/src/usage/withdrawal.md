@@ -91,7 +91,7 @@ The first line of the output is this sum. Addition keeps every term, even on the
 
 ## Exchange algebra: `ExBaseClass` {#exchange-algebra}
 
-The instance of `ExBaseClass` defines where the account title is in the base. `getAccountTitle` reads the title, and `setAccountTitle` replaces it while keeping the direction and the unit. `FlexibleInstances` permits this instance declaration.
+Declare an empty `ExBaseClass` instance to give accounting operations access to the account title. `FlexibleInstances` permits this declaration. See [Declare the base instance](../algebra/bases.md#declare-the-base-instance) for the default methods.
 
 ```haskell
 {{#include ../../code/withdrawal.hs:exchange-instance}}
@@ -125,4 +125,4 @@ If this form is sufficient, continue with [Transfers](../exchange/transfer.md). 
 - To change the combination of elements, read [Bases](../algebra/bases.md).
 - To change the amount type or use other operations, read [Redundant and exchange algebras](../algebra/redundant.md).
 
-Tested with exchangealgebra-0.7.0.1 on 2026-11-28.
+Tested with exchangealgebra-0.8.0.0 on 2026-12-23.

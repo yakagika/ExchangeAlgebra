@@ -273,6 +273,7 @@
 <tr><td><code>NewspaperBooksExpenses</code></td><td>Newspapers and books</td><td>新聞図書費</td><td>Other</td><td>FixedHomeSide Debit</td><td>CloseByDivision</td><td></td></tr>
 <tr><td><code>PurchaseAllowances</code></td><td>Purchase allowances</td><td>仕入値引</td><td>Other</td><td>FixedHomeSide Credit</td><td>CloseByDivision</td><td>ContraAccount</td></tr>
 <tr><td><code>DirectorsCompensations</code></td><td>Remuneration for directors (and other officers)</td><td>役員報酬</td><td>Other</td><td>FixedHomeSide Debit</td><td>CloseByDivision</td><td></td></tr>
+<tr><td><code>LossOnAbandonmentOfInventories</code></td><td>Loss on abandonment of inventories</td><td>棚卸資産廃棄損</td><td>Other</td><td>FixedHomeSide Debit</td><td>CloseByDivision</td><td></td></tr>
 </tbody>
 </table>
 <!-- ANCHOR_END: expenses -->

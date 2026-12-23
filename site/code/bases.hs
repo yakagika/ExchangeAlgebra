@@ -34,9 +34,7 @@ depositDecrease = Hat :< (Deposits, Yen, BankA)
 
 -- ANCHOR: bank-instance
 -- | Read or replace the title in a base that includes a bank.
-instance ExBaseClass (HatBase (AccountTitles, Unit, Bank)) where
-    getAccountTitle (_ :< (account, _, _)) = account
-    setAccountTitle (direction :< (_, unit, bank)) account = direction :< (account, unit, bank)
+instance ExBaseClass (HatBase (AccountTitles, Unit, Bank))
 -- ANCHOR_END: bank-instance
 
 -- ANCHOR: single-element

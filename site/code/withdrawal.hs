@@ -20,9 +20,7 @@ instance Element Unit where
 
 -- ANCHOR: exchange-instance
 -- | Read and replace the account title in a base.
-instance ExBaseClass (HatBase (AccountTitles, Unit)) where
-    getAccountTitle (_ :< (account, _)) = account
-    setAccountTitle (direction :< (_, unit)) account = direction :< (account, unit)
+instance ExBaseClass (HatBase (AccountTitles, Unit))
 -- ANCHOR_END: exchange-instance
 
 -- ANCHOR: withdrawal

@@ -21,9 +21,7 @@ data Unit
 instance Element Unit where
     wildcard = Unit
 
-instance ExBaseClass (HatBase (AccountTitles, Unit)) where
-    getAccountTitle (_ :< (account, _)) = account
-    setAccountTitle (direction :< (_, unit)) account = direction :< (account, unit)
+instance ExBaseClass (HatBase (AccountTitles, Unit))
 
 -- | Date and description; the example supplies valid calendar dates.
 data EntryNote = EntryNote (Integer, Int, Int) String

@@ -50,8 +50,6 @@ accounts/custom.md	program	ExchangeAlgebra.Accounting.Closing	closingEntries
 accounts/custom.md	program	ExchangeAlgebra.Accounting.Closing	closingTargetViolation
 accounts/custom.md	program	ExchangeAlgebra.Accounting.Exchange	ExBaseClass
 accounts/custom.md	program	ExchangeAlgebra.Accounting.Exchange	TitleOf
-accounts/custom.md	program	ExchangeAlgebra.Accounting.Exchange	getAccountTitle
-accounts/custom.md	program	ExchangeAlgebra.Accounting.Exchange	setAccountTitle
 accounts/custom.md	program	ExchangeAlgebra.Accounting.TrialBalance	accountBalances
 accounts/custom.md	program	ExchangeAlgebra.Accounting.TrialBalance	balanceFor
 accounts/custom.md	program	ExchangeAlgebra.Algebra.Base	:<
@@ -80,7 +78,6 @@ algebra/bases.md	program	ExchangeAlgebra	HatBase
 algebra/bases.md	program	ExchangeAlgebra	HatBaseClass
 algebra/bases.md	program	ExchangeAlgebra	Not
 algebra/bases.md	program	ExchangeAlgebra	base
-algebra/bases.md	program	ExchangeAlgebra	getAccountTitle
 algebra/bases.md	program	ExchangeAlgebra	hat
 algebra/bases.md	program	ExchangeAlgebra	merge
 algebra/bases.md	program	ExchangeAlgebra	revHat
@@ -184,7 +181,6 @@ algebra/redundant.md	program	ExchangeAlgebra	diffRL
 algebra/redundant.md	program	ExchangeAlgebra	emptyAccum
 algebra/redundant.md	program	ExchangeAlgebra	exactAccum
 algebra/redundant.md	program	ExchangeAlgebra	fixedCurrent
-algebra/redundant.md	program	ExchangeAlgebra	getAccountTitle
 algebra/redundant.md	program	ExchangeAlgebra	isNearly
 algebra/redundant.md	program	ExchangeAlgebra	isNearlyNum
 algebra/redundant.md	program	ExchangeAlgebra	mergeAccum
@@ -194,7 +190,6 @@ algebra/redundant.md	program	ExchangeAlgebra	proj
 algebra/redundant.md	program	ExchangeAlgebra	projNetNorm
 algebra/redundant.md	program	ExchangeAlgebra	roundAccum
 algebra/redundant.md	program	ExchangeAlgebra	roundRational
-algebra/redundant.md	program	ExchangeAlgebra	setAccountTitle
 algebra/redundant.md	program	ExchangeAlgebra	showValue
 algebra/redundant.md	program	ExchangeAlgebra	signAccum
 algebra/redundant.md	program	ExchangeAlgebra	splitAccum
@@ -271,11 +266,9 @@ bookkeeping/adjustment.md	program	ExchangeAlgebra	TransferShare
 bookkeeping/adjustment.md	program	ExchangeAlgebra	balance
 bookkeeping/adjustment.md	program	ExchangeAlgebra	decL
 bookkeeping/adjustment.md	program	ExchangeAlgebra	decR
-bookkeeping/adjustment.md	program	ExchangeAlgebra	getAccountTitle
 bookkeeping/adjustment.md	program	ExchangeAlgebra	mkTransferTable
 bookkeeping/adjustment.md	program	ExchangeAlgebra	norm
 bookkeeping/adjustment.md	program	ExchangeAlgebra	projByAccountTitle
-bookkeeping/adjustment.md	program	ExchangeAlgebra	setAccountTitle
 bookkeeping/adjustment.md	program	ExchangeAlgebra	transferEntries
 bookkeeping/adjustment.md	program	ExchangeAlgebra	wildcard
 bookkeeping/adjustment.md	program	ExchangeAlgebra	|%
@@ -326,9 +319,7 @@ bookkeeping/admission.md	program	ExchangeAlgebra	balance
 bookkeeping/admission.md	program	ExchangeAlgebra	bar
 bookkeeping/admission.md	program	ExchangeAlgebra	decL
 bookkeeping/admission.md	program	ExchangeAlgebra	decR
-bookkeeping/admission.md	program	ExchangeAlgebra	getAccountTitle
 bookkeeping/admission.md	program	ExchangeAlgebra	norm
-bookkeeping/admission.md	program	ExchangeAlgebra	setAccountTitle
 bookkeeping/admission.md	program	ExchangeAlgebra	wildcard
 bookkeeping/admission.md	program	ExchangeAlgebra.Algebra.Core	mapPosting
 bookkeeping/admission.md	program	ExchangeAlgebra.IO.Input.Admission	Admitted
@@ -376,11 +367,9 @@ bookkeeping/closing.md	program	ExchangeAlgebra	TransferShare
 bookkeeping/closing.md	program	ExchangeAlgebra	balance
 bookkeeping/closing.md	program	ExchangeAlgebra	decL
 bookkeeping/closing.md	program	ExchangeAlgebra	decR
-bookkeeping/closing.md	program	ExchangeAlgebra	getAccountTitle
 bookkeeping/closing.md	program	ExchangeAlgebra	mkTransferTable
 bookkeeping/closing.md	program	ExchangeAlgebra	norm
 bookkeeping/closing.md	program	ExchangeAlgebra	projByAccountTitle
-bookkeeping/closing.md	program	ExchangeAlgebra	setAccountTitle
 bookkeeping/closing.md	program	ExchangeAlgebra	transferEntries
 bookkeeping/closing.md	program	ExchangeAlgebra	wildcard
 bookkeeping/closing.md	program	ExchangeAlgebra	|%
@@ -440,10 +429,8 @@ bookkeeping/consolidation.md	program	ExchangeAlgebra	TransferShare
 bookkeeping/consolidation.md	program	ExchangeAlgebra	bar
 bookkeeping/consolidation.md	program	ExchangeAlgebra	decL
 bookkeeping/consolidation.md	program	ExchangeAlgebra	decR
-bookkeeping/consolidation.md	program	ExchangeAlgebra	getAccountTitle
 bookkeeping/consolidation.md	program	ExchangeAlgebra	mkTransferTable
 bookkeeping/consolidation.md	program	ExchangeAlgebra	norm
-bookkeeping/consolidation.md	program	ExchangeAlgebra	setAccountTitle
 bookkeeping/consolidation.md	program	ExchangeAlgebra	showValue
 bookkeeping/consolidation.md	program	ExchangeAlgebra	transferEntries
 bookkeeping/consolidation.md	program	ExchangeAlgebra	wildcard
@@ -549,9 +536,7 @@ bookkeeping/statements.md	program	ExchangeAlgebra	RentExpense
 bookkeeping/statements.md	program	ExchangeAlgebra	Sales
 bookkeeping/statements.md	program	ExchangeAlgebra	SalesCost
 bookkeeping/statements.md	program	ExchangeAlgebra	TransferShare
-bookkeeping/statements.md	program	ExchangeAlgebra	getAccountTitle
 bookkeeping/statements.md	program	ExchangeAlgebra	mkTransferTable
-bookkeeping/statements.md	program	ExchangeAlgebra	setAccountTitle
 bookkeeping/statements.md	program	ExchangeAlgebra	showValue
 bookkeeping/statements.md	program	ExchangeAlgebra	transferEntries
 bookkeeping/statements.md	program	ExchangeAlgebra	wildcard
@@ -638,10 +623,8 @@ bookkeeping/trial-balance.md	program	ExchangeAlgebra	Sales
 bookkeeping/trial-balance.md	program	ExchangeAlgebra	balance
 bookkeeping/trial-balance.md	program	ExchangeAlgebra	decL
 bookkeeping/trial-balance.md	program	ExchangeAlgebra	decR
-bookkeeping/trial-balance.md	program	ExchangeAlgebra	getAccountTitle
 bookkeeping/trial-balance.md	program	ExchangeAlgebra	norm
 bookkeeping/trial-balance.md	program	ExchangeAlgebra	projByAccountTitle
-bookkeeping/trial-balance.md	program	ExchangeAlgebra	setAccountTitle
 bookkeeping/trial-balance.md	program	ExchangeAlgebra	wildcard
 bookkeeping/trial-balance.md	program	ExchangeAlgebra.Accounting.Audit	abnormalBalances
 bookkeeping/trial-balance.md	program	ExchangeAlgebra.Accounting.Audit	impossibleBalances
@@ -694,9 +677,7 @@ exchange/transfer.md	program	ExchangeAlgebra	TransferTable
 exchange/transfer.md	program	ExchangeAlgebra	TransferTableError
 exchange/transfer.md	program	ExchangeAlgebra	balance
 exchange/transfer.md	program	ExchangeAlgebra	bar
-exchange/transfer.md	program	ExchangeAlgebra	getAccountTitle
 exchange/transfer.md	program	ExchangeAlgebra	mkTransferTable
-exchange/transfer.md	program	ExchangeAlgebra	setAccountTitle
 exchange/transfer.md	program	ExchangeAlgebra	transferEntries
 exchange/transfer.md	program	ExchangeAlgebra	wildcard
 exchange/transfer.md	program	ExchangeAlgebra	|%
@@ -767,9 +748,7 @@ io/output.md	program	ExchangeAlgebra	Sales
 io/output.md	program	ExchangeAlgebra	SalesCost
 io/output.md	program	ExchangeAlgebra	TransferShare
 io/output.md	program	ExchangeAlgebra	Wild
-io/output.md	program	ExchangeAlgebra	getAccountTitle
 io/output.md	program	ExchangeAlgebra	mkTransferTable
-io/output.md	program	ExchangeAlgebra	setAccountTitle
 io/output.md	program	ExchangeAlgebra	transferEntries
 io/output.md	program	ExchangeAlgebra	wildcard
 io/output.md	program	ExchangeAlgebra	|%
@@ -854,9 +833,7 @@ journal/agents.md	program	ExchangeAlgebra	Redundant
 journal/agents.md	program	ExchangeAlgebra	balance
 journal/agents.md	program	ExchangeAlgebra	balanceMapBy
 journal/agents.md	program	ExchangeAlgebra	bar
-journal/agents.md	program	ExchangeAlgebra	getAccountTitle
 journal/agents.md	program	ExchangeAlgebra	proj
-journal/agents.md	program	ExchangeAlgebra	setAccountTitle
 journal/agents.md	program	ExchangeAlgebra	whichSide
 journal/agents.md	program	ExchangeAlgebra	wildcard
 journal/agents.md	reference		.#
@@ -868,6 +845,7 @@ journal/agents.md	reference		ExBaseClass
 journal/agents.md	reference		HatBase
 journal/agents.md	reference		HatNot
 journal/agents.md	reference		balance
+journal/agents.md	reference		balanceMapBy
 journal/agents.md	reference		bar
 journal/agents.md	reference		proj
 journal/journal.md	program	ExchangeAlgebra	.#
@@ -890,10 +868,8 @@ journal/journal.md	program	ExchangeAlgebra	Not
 journal/journal.md	program	ExchangeAlgebra	Purchases
 journal/journal.md	program	ExchangeAlgebra	Redundant
 journal/journal.md	program	ExchangeAlgebra	bar
-journal/journal.md	program	ExchangeAlgebra	getAccountTitle
 journal/journal.md	program	ExchangeAlgebra	norm
 journal/journal.md	program	ExchangeAlgebra	proj
-journal/journal.md	program	ExchangeAlgebra	setAccountTitle
 journal/journal.md	program	ExchangeAlgebra	wildcard
 journal/journal.md	program	ExchangeAlgebra.Journal	.|
 journal/journal.md	program	ExchangeAlgebra.Journal	Journal
@@ -959,6 +935,4 @@ usage/withdrawal.md	program	ExchangeAlgebra	Redundant
 usage/withdrawal.md	program	ExchangeAlgebra	balance
 usage/withdrawal.md	program	ExchangeAlgebra	decL
 usage/withdrawal.md	program	ExchangeAlgebra	decR
-usage/withdrawal.md	program	ExchangeAlgebra	getAccountTitle
-usage/withdrawal.md	program	ExchangeAlgebra	setAccountTitle
 usage/withdrawal.md	program	ExchangeAlgebra	wildcard

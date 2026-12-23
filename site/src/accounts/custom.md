@@ -2,7 +2,7 @@
 
 Define your own account title type when your chart needs an account outside `AccountTitles` or when you close to a different equity account. A sole proprietor's chart, for example, can close revenue and expenses to owner's capital (`OwnersCapital`) in place of the built-in closing target, `RetainedEarnings`.
 
-Use exchangealgebra-0.7.0.1 in the project prepared in [Add the package to a Stack project](../usage/installation.md#add-the-package-to-a-stack-project). The example starts with an adjusted ledger for a shop and ends with a credit balance of 600 in owner's capital.
+Use exchangealgebra-0.8.0.0 in the project prepared in [Add the package to a Stack project](../usage/installation.md#add-the-package-to-a-stack-project). The example starts with an adjusted ledger for a shop and ends with a credit balance of 600 in owner's capital.
 
 ## Define the account title type
 
@@ -41,7 +41,7 @@ Apply `Closing.closingTargetViolation` to `closingTarget :: ShopTitle`. It retur
 
 ## Use the title type in a base
 
-Set `TitleOf (HatBase ShopTitle)` to `ShopTitle` in the `ExBaseClass` instance. `getAccountTitle` reads the title, and `setAccountTitle` replaces it while preserving the `Hat` or `Not` direction.
+Set `TitleOf (HatBase ShopTitle)` to `ShopTitle` in the `ExBaseClass` instance. The default methods read and replace the title while preserving the `Hat` or `Not` direction. See [Declare the base instance](../algebra/bases.md#declare-the-base-instance).
 
 ```haskell
 {{#include ../../code/custom-titles.hs:base}}
@@ -76,7 +76,7 @@ The first two lines report the target checks. The sales and cost of goods sold a
 {{#include ../../code/custom-titles.expected}}
 ```
 
-Tested with exchangealgebra-0.7.0.1 on 2026-11-30.
+Tested with exchangealgebra-0.8.0.0 on 2026-12-23.
 
 ## Use the JCCI chart
 
@@ -103,4 +103,4 @@ stack exec -- ghc -Wall -Werror Main.hs -o jcci-titles
 {{#include ../../code/jcci-titles.expected}}
 ```
 
-Tested with exchangealgebra-0.7.0.1 on 2026-11-30.
+Tested with exchangealgebra-0.8.0.0 on 2026-12-23.

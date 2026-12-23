@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: ExchangeAlgebra Manual\n"
-"POT-Creation-Date: 2026-12-01T13:47:39+09:00\n"
+"POT-Creation-Date: 2026-12-23T00:07:32+09:00\n"
 "PO-Revision-Date: 2026-11-19 00:00+0900\n"
 "Last-Translator: ExchangeAlgebra contributors\n"
 "Language-Team: Japanese\n"
@@ -133,7 +133,7 @@ msgstr "はじめに"
 
 #: src/introduction.md:3
 msgid ""
-"This manual describes exchangealgebra-0.7.0.1. With ExchangeAlgebra, you "
+"This manual describes exchangealgebra-0.8.0.0. With ExchangeAlgebra, you "
 "record transactions in Haskell as sums of exchange algebra terms, keep "
 "journals, carry out bookkeeping procedures, and prepare financial "
 "statements. It covers four layers of the library: Algebra, Journal, "
@@ -142,7 +142,7 @@ msgid ""
 "notation. For module documentation and the full API, see the [Haddock "
 "reference on Hackage](https://hackage.haskell.org/package/exchangealgebra)."
 msgstr ""
-"このマニュアルは exchangealgebra-0.7.0.1 を対象とします. ExchangeAlgebra を使"
+"このマニュアルは exchangealgebra-0.8.0.0 を対象とします. ExchangeAlgebra を使"
 "うと, Haskell で取引を交換代数の項の和として記録し, 仕訳帳を作り, 簿記の手続"
 "きを進めて財務諸表を作成できます. このマニュアルでは, ライブラリの Algebra, "
 "Journal, Accounting, IO の 4 層を扱います. まず[仕訳から交換代数へ]"
@@ -704,7 +704,7 @@ msgstr ""
 "算 `compress` の型を次の表に示します."
 
 #: src/algebra/definitions.md:43 src/algebra/definitions.md:68
-#: src/algebra/redundant.md:591 src/exchange/transfer.md:141
+#: src/algebra/redundant.md:589 src/exchange/transfer.md:139
 msgid "Operation"
 msgstr "演算"
 
@@ -1035,67 +1035,67 @@ msgstr ""
 "ずれかに分類し, `fixedCurrent` は流動, 固定, その他のいずれかに分類します. 通"
 "常の勘定科目について, 向きと貸借区分の対応を表 1 に示します."
 
-#: src/algebra/definitions.md:154 src/usage/withdrawal.md:109
+#: src/algebra/definitions.md:154 src/usage/withdrawal.md:107
 msgid "Division"
 msgstr "区分"
 
-#: src/algebra/definitions.md:154 src/usage/withdrawal.md:109
+#: src/algebra/definitions.md:154 src/usage/withdrawal.md:107
 msgid "`Not`"
 msgstr "`Not`"
 
-#: src/algebra/definitions.md:154 src/usage/withdrawal.md:109
+#: src/algebra/definitions.md:154 src/usage/withdrawal.md:107
 #: src/algebra/elements.md:236
 msgid "`Hat`"
 msgstr "`Hat`"
 
-#: src/algebra/definitions.md:156 src/usage/withdrawal.md:111
+#: src/algebra/definitions.md:156 src/usage/withdrawal.md:109
 #: src/accounts/builtin.md:14
 msgid "Assets"
 msgstr "資産"
 
-#: src/algebra/definitions.md:156 src/usage/withdrawal.md:111
+#: src/algebra/definitions.md:156 src/usage/withdrawal.md:109
 msgid "Increase (debit)"
 msgstr "増加 (借方)"
 
-#: src/algebra/definitions.md:156 src/usage/withdrawal.md:111
+#: src/algebra/definitions.md:156 src/usage/withdrawal.md:109
 msgid "Decrease (credit)"
 msgstr "減少 (貸方)"
 
-#: src/algebra/definitions.md:157 src/usage/withdrawal.md:112
+#: src/algebra/definitions.md:157 src/usage/withdrawal.md:110
 msgid "Liabilities, equity"
 msgstr "負債, 純資産"
 
-#: src/algebra/definitions.md:157 src/usage/withdrawal.md:112
+#: src/algebra/definitions.md:157 src/usage/withdrawal.md:110
 msgid "Increase (credit)"
 msgstr "増加 (貸方)"
 
-#: src/algebra/definitions.md:157 src/usage/withdrawal.md:112
+#: src/algebra/definitions.md:157 src/usage/withdrawal.md:110
 msgid "Decrease (debit)"
 msgstr "減少 (借方)"
 
-#: src/algebra/definitions.md:158 src/usage/withdrawal.md:113
+#: src/algebra/definitions.md:158 src/usage/withdrawal.md:111
 #: src/accounts/builtin.md:171
 msgid "Revenue"
 msgstr "収益"
 
-#: src/algebra/definitions.md:158 src/usage/withdrawal.md:113
+#: src/algebra/definitions.md:158 src/usage/withdrawal.md:111
 msgid "Recognition (credit)"
 msgstr "発生 (貸方)"
 
-#: src/algebra/definitions.md:158 src/usage/withdrawal.md:113
+#: src/algebra/definitions.md:158 src/usage/withdrawal.md:111
 msgid "Reversal (debit)"
 msgstr "消滅 (借方)"
 
-#: src/algebra/definitions.md:159 src/usage/withdrawal.md:114
+#: src/algebra/definitions.md:159 src/usage/withdrawal.md:112
 #: src/accounts/builtin.md:218
 msgid "Expenses"
 msgstr "費用"
 
-#: src/algebra/definitions.md:159 src/usage/withdrawal.md:114
+#: src/algebra/definitions.md:159 src/usage/withdrawal.md:112
 msgid "Recognition (debit)"
 msgstr "発生 (借方)"
 
-#: src/algebra/definitions.md:159 src/usage/withdrawal.md:114
+#: src/algebra/definitions.md:159 src/usage/withdrawal.md:112
 msgid "Reversal (credit)"
 msgstr "消滅 (貸方)"
 
@@ -1615,11 +1615,11 @@ msgstr ""
 
 #: src/usage/installation.md:3
 msgid ""
-"This manual uses **exchangealgebra-0.7.0.1** from Hackage. The examples "
+"This manual uses **exchangealgebra-0.8.0.0** from Hackage. The examples "
 "assume that you can write Haskell programs and have Stack installed. They "
 "use GHC 9.10.3 with the Stackage snapshot `lts-24.65`."
 msgstr ""
-"このマニュアルでは, Hackage の **exchangealgebra-0.7.0.1** を使います. 例は, "
+"このマニュアルでは, Hackage の **exchangealgebra-0.8.0.0** を使います. 例は, "
 "Haskell のプログラムを書けることと Stack の導入が済んでいることを前提としま"
 "す. GHC 9.10.3 と Stackage snapshot `lts-24.65` を使います."
 
@@ -1665,8 +1665,8 @@ msgid "extra-deps"
 msgstr "extra-deps"
 
 #: src/usage/installation.md:16
-msgid "exchangealgebra-0.7.0.1"
-msgstr "exchangealgebra-0.7.0.1"
+msgid "exchangealgebra-0.8.0.0"
+msgstr "exchangealgebra-0.8.0.0"
 
 #: src/usage/installation.md:19
 msgid ""
@@ -1685,22 +1685,22 @@ msgid "base"
 msgstr "base"
 
 #: src/usage/installation.md:24
-msgid "exchangealgebra == 0.7.0.1"
-msgstr "exchangealgebra == 0.7.0.1"
+msgid "exchangealgebra == 0.8.0.0"
+msgstr "exchangealgebra == 0.8.0.0"
 
 #: src/usage/installation.md:27
 msgid ""
 "`extra-deps` selects the package source for Stack; the dependency in "
 "`package.yaml` makes the library available to your program. Run `stack "
 "build` in the project directory to build the project and its dependencies. "
-"For a Cabal project, put `exchangealgebra == 0.7.0.1` in the component's "
+"For a Cabal project, put `exchangealgebra == 0.8.0.0` in the component's "
 "`build-depends` instead."
 msgstr ""
 "`extra-deps` は Stack が取得するパッケージのソースを選びます. `package.yaml` "
 "の依存指定は, プログラムからライブラリを使えるようにします. プロジェクトの"
 "ディレクトリで `stack build` を実行し, プロジェクトとその依存をビルドしてくだ"
 "さい. Cabal プロジェクトの場合は, 代わりにコンポーネントの `build-depends` "
-"に `exchangealgebra == 0.7.0.1` を指定してください."
+"に `exchangealgebra == 0.8.0.0` を指定してください."
 
 #: src/usage/installation.md:29
 msgid "Choose imports by layer"
@@ -1740,13 +1740,13 @@ msgstr "層"
 msgid "Modules to import"
 msgstr "import するモジュール"
 
-#: src/usage/installation.md:35 src/algebra/bases.md:177
-#: src/algebra/redundant.md:569
+#: src/usage/installation.md:35 src/algebra/bases.md:173
+#: src/algebra/redundant.md:567
 msgid "Purpose"
 msgstr "用途"
 
 #: src/usage/installation.md:37 src/usage/installation.md:38
-#: src/usage/installation.md:39
+#: src/usage/installation.md:39 src/usage/installation.md:40
 msgid "Algebra"
 msgstr "代数"
 
@@ -1778,14 +1778,27 @@ msgid "Checked term construction and generic transformations of bases."
 msgstr "検査を伴う項の構築と, 基底の汎用的な変換."
 
 #: src/usage/installation.md:40
+msgid "`ExchangeAlgebra.Algebra.Stream`"
+msgstr "`ExchangeAlgebra.Algebra.Stream`"
+
+#: src/usage/installation.md:40
+msgid ""
+"Compute the requested totals, balances, and original terms in one pass from "
+"the same inputs as `ExchangeAlgebra.Algebra.sigma`. Import the module "
+"qualified."
+msgstr ""
+"`ExchangeAlgebra.Algebra.sigma` と同じ入力から, 指定した合計, 残高, 元の項を "
+"1 回の走査で求めます. 修飾付きでインポートしてください."
+
+#: src/usage/installation.md:41 src/usage/installation.md:42
 msgid "Journal"
 msgstr "仕訳帳"
 
-#: src/usage/installation.md:40
+#: src/usage/installation.md:41
 msgid "`ExchangeAlgebra.Journal`, `ExchangeAlgebra.Journal.Transfer`"
 msgstr "`ExchangeAlgebra.Journal`, `ExchangeAlgebra.Journal.Transfer`"
 
-#: src/usage/installation.md:40
+#: src/usage/installation.md:41
 msgid ""
 "Terms indexed by notes, and transformations of those journals. Qualify "
 "function names shared with Algebra and import the operator `.\\|` "
@@ -1794,11 +1807,24 @@ msgstr ""
 "摘要 (note) で索引付けした項と, その仕訳帳の変換. 代数と名前が重なる関数は修"
 "飾し, 演算子 `.\\|` は修飾なしで import してください."
 
-#: src/usage/installation.md:41 src/usage/installation.md:42
+#: src/usage/installation.md:42
+msgid "`ExchangeAlgebra.Journal.Stream`"
+msgstr "`ExchangeAlgebra.Journal.Stream`"
+
+#: src/usage/installation.md:42
+msgid ""
+"Compute the requested totals, balances, and original journal terms in one "
+"pass from the same inputs as `ExchangeAlgebra.Journal.sigma`. Import the "
+"module qualified."
+msgstr ""
+"`ExchangeAlgebra.Journal.sigma` と同じ入力から, 指定した合計, 残高, 元の仕訳"
+"の項を 1 回の走査で求めます. 修飾付きでインポートしてください."
+
+#: src/usage/installation.md:43 src/usage/installation.md:44
 msgid "Accounting"
 msgstr "会計"
 
-#: src/usage/installation.md:41
+#: src/usage/installation.md:43
 msgid ""
 "`ExchangeAlgebra.Accounting`, `ExchangeAlgebra.Accounting.Account`, "
 "`ExchangeAlgebra.Accounting.Exchange`"
@@ -1806,12 +1832,12 @@ msgstr ""
 "`ExchangeAlgebra.Accounting`, `ExchangeAlgebra.Accounting.Account`, "
 "`ExchangeAlgebra.Accounting.Exchange`"
 
-#: src/usage/installation.md:41
+#: src/usage/installation.md:43
 msgid ""
 "Account titles, account classification, and debit and credit operations."
 msgstr "勘定科目, 勘定の分類, 借方と貸方の演算."
 
-#: src/usage/installation.md:42
+#: src/usage/installation.md:44
 msgid ""
 "`ExchangeAlgebra.Accounting.TrialBalance`, `.Entries`, `.Closing`, "
 "`.Statements`, `.Consolidation`, `.Audit`"
@@ -1819,7 +1845,7 @@ msgstr ""
 "`ExchangeAlgebra.Accounting.TrialBalance`, `.Entries`, `.Closing`, "
 "`.Statements`, `.Consolidation`, `.Audit`"
 
-#: src/usage/installation.md:42
+#: src/usage/installation.md:44
 msgid ""
 "Bookkeeping procedures and audits. These abbreviated names share the prefix "
 "`ExchangeAlgebra.Accounting`."
@@ -1827,11 +1853,11 @@ msgstr ""
 "記帳手続と監査です. 省略形には共通の接頭辞 `ExchangeAlgebra.Accounting` が付"
 "きます."
 
-#: src/usage/installation.md:43
+#: src/usage/installation.md:45
 msgid "IO"
 msgstr "IO"
 
-#: src/usage/installation.md:43
+#: src/usage/installation.md:45
 msgid ""
 "`ExchangeAlgebra.IO.Input`, `ExchangeAlgebra.IO.Input.Admission`, "
 "`ExchangeAlgebra.IO.Output`"
@@ -1839,15 +1865,21 @@ msgstr ""
 "`ExchangeAlgebra.IO.Input`, `ExchangeAlgebra.IO.Input.Admission`, "
 "`ExchangeAlgebra.IO.Output`"
 
-#: src/usage/installation.md:43
+#: src/usage/installation.md:45
 msgid "External input, journal checks, and output."
 msgstr "外部入力, 仕訳帳の検査, 出力."
 
-#: src/usage/installation.md:45
-msgid "The Simulation layer is outside the scope of this manual."
-msgstr "Simulation 層はこのマニュアルの対象外です."
-
 #: src/usage/installation.md:47
+msgid ""
+"The separate [exchangealgebra-simulation package](https://"
+"hackage.haskell.org/package/exchangealgebra-simulation) provides simulation "
+"and is outside the scope of this manual."
+msgstr ""
+"シミュレーションには別パッケージの [exchangealgebra-simulation](https://"
+"hackage.haskell.org/package/exchangealgebra-simulation) を使います. このマ"
+"ニュアルではシミュレーションは扱いません."
+
+#: src/usage/installation.md:49
 msgid ""
 "For the [account divisions and side decompositions](../algebra/"
 "definitions.md#account-classes-and-sides), "
@@ -1866,7 +1898,7 @@ msgstr ""
 "debit-and-credit-columns)では, `ExchangeAlgebra` を通じてこれらの関数を使いま"
 "す."
 
-#: src/usage/installation.md:49
+#: src/usage/installation.md:51
 msgid ""
 "When the project builds, continue with [Record a withdrawal](withdrawal.md)."
 msgstr ""
@@ -1936,34 +1968,34 @@ msgstr ""
 "次のプログラムを, プロジェクトのディレクトリに `Main.hs` として保存してくださ"
 "い:"
 
-#: src/usage/withdrawal.md:27 src/usage/withdrawal.md:83
+#: src/usage/withdrawal.md:27 src/usage/withdrawal.md:81
 msgid "-- | The unit of an amount.\n"
 msgstr "-- | 金額の単位です.\n"
 
-#: src/usage/withdrawal.md:34 src/usage/withdrawal.md:144
+#: src/usage/withdrawal.md:34 src/usage/withdrawal.md:142
 msgid "-- | Read and replace the account title in a base.\n"
 msgstr "-- | 基底の勘定科目を読み出し, 置き換えます.\n"
 
-#: src/usage/withdrawal.md:39 src/usage/withdrawal.md:101
-#: src/usage/withdrawal.md:131
+#: src/usage/withdrawal.md:37 src/usage/withdrawal.md:99
+#: src/usage/withdrawal.md:129
 msgid "-- | January 10: withdraw 3,000 yen from a savings account at Bank A.\n"
 msgstr "-- | 1 月 10 日: A 銀行の普通預金から 3,000 円を引き出します.\n"
 
-#: src/usage/withdrawal.md:44 src/usage/withdrawal.md:153
+#: src/usage/withdrawal.md:42 src/usage/withdrawal.md:149
 msgid ""
 "-- | Print the entry, its debit terms, its credit terms, and the balance "
 "check.\n"
 msgstr "-- | 仕訳, 借方の項, 貸方の項, 貸借の検査の結果を出力します.\n"
 
-#: src/usage/withdrawal.md:54
+#: src/usage/withdrawal.md:52
 msgid "Run these commands from the project directory:"
 msgstr "プロジェクトのディレクトリから次のコマンドを実行してください:"
 
-#: src/usage/withdrawal.md:61 src/algebra/redundant.md:253
+#: src/usage/withdrawal.md:59 src/algebra/redundant.md:253
 msgid "The program prints:"
 msgstr "プログラムは次のように出力します:"
 
-#: src/usage/withdrawal.md:70
+#: src/usage/withdrawal.md:68
 msgid ""
 "The following sections explain the program in the order in which its type is "
 "built: elements, a base and hat base, a redundant algebra, and an exchange "
@@ -1972,11 +2004,11 @@ msgstr ""
 "以下では, このプログラムの型を組み立てる順に, 要素, 基底と Hat 基底, 冗長代"
 "数, 交換代数を説明します. 各節では, 説明する部分のプログラムを再掲します."
 
-#: src/usage/withdrawal.md:72
+#: src/usage/withdrawal.md:70
 msgid "Elements: `AccountTitles` and `Unit`"
 msgstr "要素: `AccountTitles` と `Unit`"
 
-#: src/usage/withdrawal.md:74
+#: src/usage/withdrawal.md:72
 msgid ""
 "An element is one piece of the information that identifies what changes. "
 "This entry uses two kinds of elements:"
@@ -1984,7 +2016,7 @@ msgstr ""
 "要素は, 何が変化したかを特定する情報の 1 つ 1 つです. この仕訳では 2 種類の要"
 "素を使います."
 
-#: src/usage/withdrawal.md:76
+#: src/usage/withdrawal.md:74
 msgid ""
 "`AccountTitles` is the built-in type of account titles. `Cash` and "
 "`Deposits` are two of its values, and `Deposits` denotes savings deposits."
@@ -1992,7 +2024,7 @@ msgstr ""
 "`AccountTitles` は組み込みの勘定科目の型です. `Cash` と `Deposits` はその値"
 "で, `Deposits` は普通預金を表します."
 
-#: src/usage/withdrawal.md:77
+#: src/usage/withdrawal.md:75
 msgid ""
 "`Unit` is the type that the program declares for units. `Yen` and `Dollar` "
 "are units. The value `Unit` is the wildcard: it means \"any unit\" in a "
@@ -2002,11 +2034,11 @@ msgstr ""
 "ます. 値 `Unit` はワイルドカードで, 問い合わせでは「任意の単位」, 記録した項"
 "では「該当する単位がない」ことを表します."
 
-#: src/usage/withdrawal.md:79
+#: src/usage/withdrawal.md:77
 msgid "The program imports the library and declares `Unit`:"
 msgstr "プログラムはライブラリを import し, `Unit` を宣言します:"
 
-#: src/usage/withdrawal.md:92
+#: src/usage/withdrawal.md:90
 msgid ""
 "The `deriving` clause and the instance `Element Unit` make the new type "
 "usable as an element type. The import hides the library's `Yen` and `Dollar` "
@@ -2016,7 +2048,7 @@ msgstr ""
 "えます. ライブラリの `Yen` と `Dollar` は, 新しく宣言した値と名前が衝突するた"
 "め, import で隠します."
 
-#: src/usage/withdrawal.md:94
+#: src/usage/withdrawal.md:92
 msgid ""
 "The program does not use the date or the bank as an element, so its balances "
 "do not distinguish dates or banks."
@@ -2024,11 +2056,11 @@ msgstr ""
 "このプログラムは日付と銀行を要素にしないので, 残高を日付や銀行ごとに区別しま"
 "せん."
 
-#: src/usage/withdrawal.md:96
+#: src/usage/withdrawal.md:94
 msgid "Base and hat base: `HatBase (AccountTitles, Unit)`"
 msgstr "基底と Hat 基底: `HatBase (AccountTitles, Unit)`"
 
-#: src/usage/withdrawal.md:98
+#: src/usage/withdrawal.md:96
 msgid ""
 "A base is a tuple of elements. `(Cash, Yen)` is the base for cash in yen, "
 "and `(Deposits, Yen)` is the base for savings deposits in yen. A hat base "
@@ -2040,7 +2072,7 @@ msgstr ""
 "`withdrawal` の定義には, `Not :< (Cash, Yen)` と `Hat :< (Deposits, Yen)` の "
 "2 つの Hat 基底があります:"
 
-#: src/usage/withdrawal.md:107
+#: src/usage/withdrawal.md:105
 msgid ""
 "The direction `Not` represents an increase, and `Hat` represents a decrease. "
 "For revenue and expenses, they represent recognition and reversal, "
@@ -2052,13 +2084,13 @@ msgstr ""
 "滅に当たります. 金額はどちらの方向でも非負です. 借方と貸方は, 表 2 のとおり, "
 "方向と勘定科目の区分の組で決まります."
 
-#: src/usage/withdrawal.md:116
+#: src/usage/withdrawal.md:114
 msgid ""
 "_Table 2. The meaning of `Not` and `Hat` and the resulting side, by account "
 "division._"
 msgstr "_表 2. 勘定科目の区分ごとに見た `Not` と `Hat` の意味と貸借._"
 
-#: src/usage/withdrawal.md:118
+#: src/usage/withdrawal.md:116
 msgid ""
 "Cash and deposits are assets. Thus `Not :< (Cash, Yen)` is an increase in "
 "cash on the debit side, and `Hat :< (Deposits, Yen)` is a decrease in "
@@ -2067,7 +2099,7 @@ msgstr ""
 "現金と普通預金は資産です. したがって, `Not :< (Cash, Yen)` は現金の増加で借"
 "方, `Hat :< (Deposits, Yen)` は普通預金の減少で貸方になります."
 
-#: src/usage/withdrawal.md:120
+#: src/usage/withdrawal.md:118
 msgid ""
 "For a contra account, read the direction as a change in that account itself. "
 "`Not` on `AccumulatedDepreciation` is an increase in accumulated "
@@ -2076,7 +2108,7 @@ msgstr ""
 "評価勘定では, 方向をその科目自身の増減として読みます. "
 "`AccumulatedDepreciation` の `Not` は減価償却累計額の増加で, 貸方になります."
 
-#: src/usage/withdrawal.md:122
+#: src/usage/withdrawal.md:120
 msgid ""
 "**Note:** The side that increases `CashOverShort`, `IncomeSummary`, or "
 "`SuspenseAccount` depends on the context. The library gives them the same "
@@ -2086,11 +2118,11 @@ msgstr ""
 "方と貸方のどちらに当たるかが文脈で決まります. ライブラリはこの 3 科目に資産と"
 "同じ貸借を割り当て, `Not` を借方, `Hat` を貸方とします."
 
-#: src/usage/withdrawal.md:124
+#: src/usage/withdrawal.md:122
 msgid "Redundant algebra: `Alg`"
 msgstr "冗長代数: `Alg`"
 
-#: src/usage/withdrawal.md:126
+#: src/usage/withdrawal.md:124
 msgid ""
 "`Alg MoneyDecimal (HatBase (AccountTitles, Unit))` is the type of a "
 "redundant algebra. Its first argument is the amount type, and its second is "
@@ -2101,7 +2133,7 @@ msgstr ""
 "引数が金額の型, 第 2 引数が Hat 基底の型です. `MoneyDecimal` は金額を 10 進数"
 "のまま保持するので, 2 進数への変換による丸め誤差が生じません."
 
-#: src/usage/withdrawal.md:128
+#: src/usage/withdrawal.md:126
 msgid ""
 "In the definition of `withdrawal`, `.@` attaches an amount to a hat base to "
 "make a term, and `.+` adds the two terms:"
@@ -2109,7 +2141,7 @@ msgstr ""
 "`withdrawal` の定義では, `.@` が金額を Hat 基底に付けて項を作り, `.+` が 2 つ"
 "の項を加えます:"
 
-#: src/usage/withdrawal.md:137
+#: src/usage/withdrawal.md:135
 msgid ""
 "The first line of the output is this sum. Addition keeps every term, even on "
 "the same base. To net the terms on each base, apply `bar` explicitly."
@@ -2117,23 +2149,23 @@ msgstr ""
 "出力の 1 行目はこの和です. 加えた項は, 基底が同じでもすべて残ります. 基底ごと"
 "に相殺して集約するには, `bar` を明示的に適用してください."
 
-#: src/usage/withdrawal.md:139
+#: src/usage/withdrawal.md:137
 msgid "Exchange algebra: `ExBaseClass`"
 msgstr "交換代数: `ExBaseClass`"
 
-#: src/usage/withdrawal.md:141
+#: src/usage/withdrawal.md:139
 msgid ""
-"The instance of `ExBaseClass` defines where the account title is in the "
-"base. `getAccountTitle` reads the title, and `setAccountTitle` replaces it "
-"while keeping the direction and the unit. `FlexibleInstances` permits this "
-"instance declaration."
+"Declare an empty `ExBaseClass` instance to give accounting operations access "
+"to the account title. `FlexibleInstances` permits this declaration. See "
+"[Declare the base instance](../algebra/bases.md#declare-the-base-instance) "
+"for the default methods."
 msgstr ""
-"`ExBaseClass` の instance には, 基底のどこに勘定科目があるかを書きます. "
-"`getAccountTitle` は勘定科目を読み出し, `setAccountTitle` は方向と単位を保っ"
-"たまま勘定科目を置き換えます. この instance の宣言には `FlexibleInstances` が"
-"必要です."
+"本体が空の `ExBaseClass` インスタンスを宣言すると, 会計演算が勘定科目を読み取"
+"り, 置き換えられるようになります. この宣言には `FlexibleInstances` が必要で"
+"す. 既定のメソッドについては [基底のインスタンスを宣言する](../algebra/"
+"bases.md#declare-the-base-instance) を参照してください."
 
-#: src/usage/withdrawal.md:150
+#: src/usage/withdrawal.md:146
 msgid ""
 "With this instance, the redundant algebra is an exchange algebra, and three "
 "more functions are available. `main` prints their results after the sum:"
@@ -2141,17 +2173,17 @@ msgstr ""
 "この instance があると冗長代数は交換代数になり, 次の 3 つの関数を使えます. "
 "`main` は和に続けてそれらの結果を出力します:"
 
-#: src/usage/withdrawal.md:162
+#: src/usage/withdrawal.md:158
 msgid ""
 "`decL` selects the debit (left) terms, which form the second line of the "
 "output."
 msgstr "`decL` は借方 (左) の項を選びます. 出力の 2 行目に当たります."
 
-#: src/usage/withdrawal.md:163
+#: src/usage/withdrawal.md:159
 msgid "`decR` selects the credit (right) terms, which form the third line."
 msgstr "`decR` は貸方 (右) の項を選びます. 出力の 3 行目に当たります."
 
-#: src/usage/withdrawal.md:164
+#: src/usage/withdrawal.md:160
 msgid ""
 "`balance` compares the debit and credit totals. The last line, `True`, means "
 "that they agree."
@@ -2159,7 +2191,7 @@ msgstr ""
 "`balance` は借方と貸方の合計を比べます. 最終行の `True` は, 両者の一致を表し"
 "ます."
 
-#: src/usage/withdrawal.md:166
+#: src/usage/withdrawal.md:162
 msgid ""
 "`balance` compares amounts only. It does not detect a wrong account title or "
 "convert between units, so apply it to terms in a single unit."
@@ -2167,11 +2199,11 @@ msgstr ""
 "`balance` は金額だけを比べます. 勘定科目の誤りの検出や単位の換算はしないの"
 "で, 単位が 1 種類の項に適用してください."
 
-#: src/usage/withdrawal.md:168
+#: src/usage/withdrawal.md:164
 msgid "Use the program for your entry"
 msgstr "手元の仕訳に使う"
 
-#: src/usage/withdrawal.md:170
+#: src/usage/withdrawal.md:166
 msgid ""
 "To record another entry in yen, change three parts of each term in "
 "`withdrawal`:"
@@ -2179,7 +2211,7 @@ msgstr ""
 "円建ての別の仕訳を記録するには, `withdrawal` の各項で次の 3 か所を書き換えて"
 "ください."
 
-#: src/usage/withdrawal.md:172
+#: src/usage/withdrawal.md:168
 msgid ""
 "Replace the account title with one from [Built-in account titles](../"
 "accounts/builtin.md)."
@@ -2187,11 +2219,11 @@ msgstr ""
 "勘定科目を[組み込みの勘定科目](../accounts/builtin.md)から選んだ科目に置き換"
 "えてください."
 
-#: src/usage/withdrawal.md:173
+#: src/usage/withdrawal.md:169
 msgid "Select `Not` or `Hat` from Table 2."
 msgstr "表 2 から `Not` か `Hat` を選んでください."
 
-#: src/usage/withdrawal.md:174
+#: src/usage/withdrawal.md:170
 msgid ""
 "Replace `3000` with a nonnegative amount. `.@` stops with an error for a "
 "negative amount."
@@ -2199,7 +2231,7 @@ msgstr ""
 "`3000` を非負の金額に置き換えてください. 負の金額を渡すと, `.@` はエラーで停"
 "止します."
 
-#: src/usage/withdrawal.md:176
+#: src/usage/withdrawal.md:172
 msgid ""
 "If the entry has more than two terms, join the additional terms with `.+`. "
 "Run the program again, and check that the last line is `True`."
@@ -2207,7 +2239,7 @@ msgstr ""
 "項が 3 つ以上あるときは, 追加する項を `.+` でつないでください. プログラムを再"
 "実行し, 最終行が `True` であることを確かめてください."
 
-#: src/usage/withdrawal.md:178
+#: src/usage/withdrawal.md:174
 msgid ""
 "If this form is sufficient, continue with [Transfers](../exchange/"
 "transfer.md). To customize it, read the chapter for the component that you "
@@ -2216,20 +2248,20 @@ msgstr ""
 "この形で足りる場合は, [振替](../exchange/transfer.md)の章へ進んでください. カ"
 "スタマイズする場合は, 変更する構成要素に応じて次の章を読んでください."
 
-#: src/usage/withdrawal.md:180
+#: src/usage/withdrawal.md:176
 msgid "To declare or add an element, read [Elements](../algebra/elements.md)."
 msgstr ""
 "要素を宣言または追加する場合は, [要素](../algebra/elements.md)の章を読んでく"
 "ださい."
 
-#: src/usage/withdrawal.md:181
+#: src/usage/withdrawal.md:177
 msgid ""
 "To change the combination of elements, read [Bases](../algebra/bases.md)."
 msgstr ""
 "要素の組み合わせを変える場合は, [基底](../algebra/bases.md)の章を読んでくださ"
 "い."
 
-#: src/usage/withdrawal.md:182
+#: src/usage/withdrawal.md:178
 msgid ""
 "To change the amount type or use other operations, read [Redundant and "
 "exchange algebras](../algebra/redundant.md)."
@@ -2237,17 +2269,19 @@ msgstr ""
 "金額の型を変更するか, 別の演算を使うには, [冗長代数と交換代数](../algebra/"
 "redundant.md)を読んでください."
 
-#: src/usage/withdrawal.md:184 src/algebra/elements.md:137
+#: src/usage/withdrawal.md:180 src/algebra/elements.md:137
 #: src/algebra/elements.md:204 src/algebra/elements.md:342
-#: src/algebra/bases.md:165 src/algebra/redundant.md:559
-#: src/exchange/transfer.md:137 src/journal/journal.md:211
-#: src/accounts/builtin.md:325 src/bookkeeping/admission.md:170
-#: src/bookkeeping/trial-balance.md:235 src/bookkeeping/adjustment.md:245
-#: src/bookkeeping/closing.md:261 src/bookkeeping/statements.md:289
-#: src/bookkeeping/consolidation.md:319 src/io/input.md:144
-#: src/io/output.md:366
-msgid "Tested with exchangealgebra-0.7.0.1 on 2026-11-28."
-msgstr "2026-11-28 に exchangealgebra-0.7.0.1 で検証しました."
+#: src/algebra/bases.md:161 src/algebra/redundant.md:557
+#: src/exchange/transfer.md:135 src/journal/journal.md:209
+#: src/journal/agents.md:160 src/accounts/attributes.md:83
+#: src/accounts/builtin.md:326 src/accounts/custom.md:236
+#: src/accounts/custom.md:286 src/bookkeeping/admission.md:168
+#: src/bookkeeping/trial-balance.md:233 src/bookkeeping/adjustment.md:243
+#: src/bookkeeping/closing.md:259 src/bookkeeping/statements.md:287
+#: src/bookkeeping/consolidation.md:317 src/io/input.md:144
+#: src/io/output.md:364
+msgid "Tested with exchangealgebra-0.8.0.0 on 2026-12-23."
+msgstr "2026-12-23 に exchangealgebra-0.8.0.0 で検証しました."
 
 #: src/algebra/elements.md:3
 msgid ""
@@ -2273,7 +2307,7 @@ msgstr ""
 "の要素構造](definitions.md#element-structure)に従います."
 
 #: src/algebra/elements.md:10 src/algebra/elements.md:85
-#: src/algebra/bases.md:104
+#: src/algebra/bases.md:102
 msgid "-- | The bank where a deposit is held.\n"
 msgstr "-- | 預金を保有する銀行.\n"
 
@@ -2348,7 +2382,7 @@ msgstr ""
 "一致します. 現金の銀行要素にはワイルドカードが記録されているため, `BankA` を"
 "指定する問い合わせからは外れます."
 
-#: src/algebra/elements.md:62 src/algebra/bases.md:81
+#: src/algebra/elements.md:62 src/algebra/bases.md:79
 #: src/algebra/redundant.md:338
 msgid ""
 "Save the complete program as `Main.hs`, then use the commands in [Run the "
@@ -2358,24 +2392,24 @@ msgstr ""
 "withdrawal.md#run-the-program)のコマンドを使ってください."
 
 #: src/algebra/elements.md:67 src/algebra/elements.md:167
-#: src/algebra/elements.md:298 src/algebra/bases.md:86
+#: src/algebra/elements.md:298 src/algebra/bases.md:84
 #: src/algebra/redundant.md:343
 msgid "Complete program"
 msgstr "完全なプログラム"
 
-#: src/algebra/elements.md:114 src/algebra/bases.md:131
-#: src/algebra/redundant.md:475 src/exchange/transfer.md:101
-#: src/journal/journal.md:167 src/journal/agents.md:124
+#: src/algebra/elements.md:114 src/algebra/bases.md:127
+#: src/algebra/redundant.md:473 src/exchange/transfer.md:99
+#: src/journal/journal.md:165 src/journal/agents.md:122
 msgid "-- | Print a result with the question or operation that produced it.\n"
 msgstr "-- | 結果と, その結果を得た問い合わせまたは演算を表示します.\n"
 
-#: src/algebra/elements.md:117 src/algebra/bases.md:134
-#: src/algebra/redundant.md:478 src/exchange/transfer.md:103
-#: src/journal/journal.md:169 src/journal/agents.md:126
-#: src/bookkeeping/admission.md:128 src/bookkeeping/trial-balance.md:110
-#: src/bookkeeping/adjustment.md:111 src/bookkeeping/closing.md:112
-#: src/bookkeeping/statements.md:114 src/bookkeeping/consolidation.md:117
-#: src/io/output.md:118
+#: src/algebra/elements.md:117 src/algebra/bases.md:130
+#: src/algebra/redundant.md:476 src/exchange/transfer.md:101
+#: src/journal/journal.md:167 src/journal/agents.md:124
+#: src/bookkeeping/admission.md:126 src/bookkeeping/trial-balance.md:108
+#: src/bookkeeping/adjustment.md:109 src/bookkeeping/closing.md:110
+#: src/bookkeeping/statements.md:112 src/bookkeeping/consolidation.md:115
+#: src/io/output.md:116
 msgid "\": \""
 msgstr "\": \""
 
@@ -2420,7 +2454,7 @@ msgstr "1858-11-17 の日付を `Exactly` で包み, 現金の項に記録しま
 msgid "-- | Record a cash increase on 1858-11-17.\n"
 msgstr "-- | 1858-11-17 の現金の増加を記録します.\n"
 
-#: src/algebra/elements.md:162 src/accounts/custom.md:116
+#: src/algebra/elements.md:162 src/accounts/custom.md:114
 msgid "Save the complete program as `Main.hs`."
 msgstr "完全なプログラムを `Main.hs` として保存してください."
 
@@ -2458,13 +2492,13 @@ msgstr ""
 "`Wild` を指定した問い合わせはこの項を選びます. `Exactly` を指定した問い合わせ"
 "は, 日付が一致する場合にこの項を選びます."
 
-#: src/algebra/elements.md:206 src/algebra/bases.md:167
-#: src/algebra/redundant.md:561 src/exchange/transfer.md:139
-#: src/journal/journal.md:213 src/journal/agents.md:164
-#: src/bookkeeping/admission.md:172 src/bookkeeping/trial-balance.md:237
-#: src/bookkeeping/adjustment.md:247 src/bookkeeping/closing.md:263
-#: src/bookkeeping/statements.md:291 src/bookkeeping/consolidation.md:321
-#: src/io/input.md:146 src/io/output.md:368
+#: src/algebra/elements.md:206 src/algebra/bases.md:163
+#: src/algebra/redundant.md:559 src/exchange/transfer.md:137
+#: src/journal/journal.md:211 src/journal/agents.md:162
+#: src/bookkeeping/admission.md:170 src/bookkeeping/trial-balance.md:235
+#: src/bookkeeping/adjustment.md:245 src/bookkeeping/closing.md:261
+#: src/bookkeeping/statements.md:289 src/bookkeeping/consolidation.md:319
+#: src/io/input.md:146 src/io/output.md:366
 msgid "Reference"
 msgstr "リファレンス"
 
@@ -2601,7 +2635,7 @@ msgstr "組み込みの instance"
 msgid "Wildcard"
 msgstr "ワイルドカード"
 
-#: src/algebra/elements.md:231 src/algebra/bases.md:40
+#: src/algebra/elements.md:231 src/algebra/bases.md:38
 msgid "`AccountTitles`"
 msgstr "`AccountTitles`"
 
@@ -2811,11 +2845,11 @@ msgstr ""
 "の 2 つの型は[定義 2](definitions.md#bases)と[定義 3](definitions.md#hat-"
 "bases-and-postings)に対応します."
 
-#: src/algebra/bases.md:10 src/algebra/bases.md:111
+#: src/algebra/bases.md:10 src/algebra/bases.md:109
 msgid "-- | Cash increases with no applicable bank.\n"
 msgstr "-- | 現金が増加します. 銀行は該当しません.\n"
 
-#: src/algebra/bases.md:13 src/algebra/bases.md:115
+#: src/algebra/bases.md:13 src/algebra/bases.md:113
 msgid "-- | Deposits at Bank A decrease.\n"
 msgstr "-- | A 銀行の預金が減少します.\n"
 
@@ -2835,33 +2869,45 @@ msgstr "基底の instance を宣言する"
 
 #: src/algebra/bases.md:23
 msgid ""
-"Update `ExBaseClass` to read and replace the first element of the triple. "
-"Keep the direction, unit, and bank when replacing the account title."
+"Declare an empty `ExBaseClass` instance for the new triple. The default "
+"methods read and replace its account title, preserving the direction, unit, "
+"and bank."
 msgstr ""
-"3 要素のうち先頭にある勘定科目を読み取り, 置き換えるように `ExBaseClass` を更"
-"新します. 勘定科目の置き換えでは, 向き, 単位, 銀行を保ちます."
+"この 3 要素の組には, 本体が空の `ExBaseClass` インスタンスを宣言してくださ"
+"い. 既定のメソッドは勘定科目を読み取り, 方向, 単位, 銀行を保ったまま勘定科目"
+"を置き換えます."
 
-#: src/algebra/bases.md:26 src/algebra/bases.md:119
+#: src/algebra/bases.md:26 src/algebra/bases.md:117
 msgid "-- | Read or replace the title in a base that includes a bank.\n"
 msgstr "-- | 銀行を含む基底の勘定科目を読み取るか置き換えます.\n"
 
-#: src/algebra/bases.md:32
+#: src/algebra/bases.md:30
 msgid ""
-"`FlexibleInstances` permits this instance head. Implement `getAccountTitle` "
-"and `setAccountTitle` for a custom exchange base. The other methods have "
-"defaults based on the account title and direction, and the `Exchange` "
-"instance for `Alg` uses them."
+"`FlexibleInstances` permits this instance head. The defaults for "
+"`getAccountTitle` and `setAccountTitle` use the entire base if its type is "
+"the associated type `TitleOf`, the type of the account title, which defaults "
+"to `AccountTitles`. Otherwise, the base must be a tuple or a single-"
+"constructor record with a `Generic` instance and contain exactly one direct "
+"element of that type. The defaults then use that element. If neither "
+"condition holds, GHC rejects the defaults. In that case, define both methods "
+"yourself and preserve the direction and all other elements when setting the "
+"title."
 msgstr ""
-"この形のインスタンスを宣言するには `FlexibleInstances` が必要です. 自作の交換"
-"基底には `getAccountTitle` と `setAccountTitle` を実装してください. 他のメ"
-"ソッドは勘定科目と向きに基づく既定の実装を持ち, `Alg` の `Exchange` インスタ"
-"ンスがそれらを使います."
+"`FlexibleInstances` を有効にすると, この形のインスタンスを宣言できます. 基底"
+"全体の型が関連型 `TitleOf` (勘定科目の型. 既定は `AccountTitles`) と同じな"
+"ら, 既定の `getAccountTitle` と `setAccountTitle` は基底全体を勘定科目として"
+"扱います. それ以外の場合, 基底は, タプルか, コンストラクタが 1 つで "
+"`Generic` インスタンスを持つレコードで, その型の要素を直接の要素としてちょう"
+"ど 1 つ含む必要があります (入れ子の内側の要素は数えません). 既定のメソッドは"
+"その要素を使います. どちらの条件も満たさないと, 既定のメソッドではコンパイル"
+"できません. その場合は両方のメソッドを定義し, 勘定科目を置き換えるときに方向"
+"と他の要素を保ってください."
 
-#: src/algebra/bases.md:34
+#: src/algebra/bases.md:32
 msgid "Built-in exchange bases"
 msgstr "組み込みの交換基底"
 
-#: src/algebra/bases.md:36
+#: src/algebra/bases.md:34
 msgid ""
 "The following forms of `HatBase a` have built-in `ExBaseClass` instances for "
 "`AccountTitles`."
@@ -2869,43 +2915,43 @@ msgstr ""
 "`AccountTitles` を使う次の `HatBase a` には, `ExBaseClass` のインスタンスが用"
 "意されています."
 
-#: src/algebra/bases.md:38
+#: src/algebra/bases.md:36
 msgid "`a` in `HatBase a`"
 msgstr "`HatBase a` の `a`"
 
-#: src/algebra/bases.md:41
+#: src/algebra/bases.md:39
 msgid "`(AccountTitles, Name)`"
 msgstr "`(AccountTitles, Name)`"
 
-#: src/algebra/bases.md:42
+#: src/algebra/bases.md:40
 msgid "`(CountUnit, AccountTitles)`"
 msgstr "`(CountUnit, AccountTitles)`"
 
-#: src/algebra/bases.md:43
+#: src/algebra/bases.md:41
 msgid "`(AccountTitles, Name, CountUnit)`"
 msgstr "`(AccountTitles, Name, CountUnit)`"
 
-#: src/algebra/bases.md:44
+#: src/algebra/bases.md:42
 msgid "`(AccountTitles, Name, CountUnit, Subject)`"
 msgstr "`(AccountTitles, Name, CountUnit, Subject)`"
 
-#: src/algebra/bases.md:45
+#: src/algebra/bases.md:43
 msgid "`(AccountTitles, Wild Day)`"
 msgstr "`(AccountTitles, Wild Day)`"
 
-#: src/algebra/bases.md:46
+#: src/algebra/bases.md:44
 msgid "`(AccountTitles, Name, CountUnit, Subject, Wild Day)`"
 msgstr "`(AccountTitles, Name, CountUnit, Subject, Wild Day)`"
 
-#: src/algebra/bases.md:47
+#: src/algebra/bases.md:45
 msgid "`(AccountTitles, Name, CountUnit, Subject, Wild Day, Wild TimeOfDay)`"
 msgstr "`(AccountTitles, Name, CountUnit, Subject, Wild Day, Wild TimeOfDay)`"
 
-#: src/algebra/bases.md:49
+#: src/algebra/bases.md:47
 msgid "Use a single unit as a base"
 msgstr "単一の単位を基底として使う"
 
-#: src/algebra/bases.md:51
+#: src/algebra/bases.md:49
 msgid ""
 "To use `Unit` itself as the underlying base, declare `BaseClass Unit`. The "
 "empty instance uses the default `compareBase` implementation. The resulting "
@@ -2915,21 +2961,21 @@ msgstr ""
 "タンス宣言では `compareBase` の既定の実装を使います. こうして作った `HatBase "
 "Unit` で, 勘定科目を伴わない円の金額を識別できます."
 
-#: src/algebra/bases.md:54 src/algebra/bases.md:124
+#: src/algebra/bases.md:52 src/algebra/bases.md:120
 msgid ""
 "-- | Permit Unit itself, as well as tuples containing it, to be a base.\n"
 msgstr "-- | Unit を含むタプルに加え, Unit 自体も基底にできるようにします.\n"
 
-#: src/algebra/bases.md:56 src/algebra/bases.md:127
+#: src/algebra/bases.md:54 src/algebra/bases.md:123
 msgid ""
 "-- | A base with one element, used to compare the instance requirements.\n"
 msgstr "-- | instance の要件を比較するために使う, 要素が 1 つの基底です.\n"
 
-#: src/algebra/bases.md:62
+#: src/algebra/bases.md:60
 msgid "Inspect the withdrawal bases"
 msgstr "引き出しの基底を調べる"
 
-#: src/algebra/bases.md:64
+#: src/algebra/bases.md:62
 msgid ""
 "Use `base` and `hat` to read the elements and direction. `revHat` reverses "
 "the cash direction and leaves `(Cash, Yen, Bank)` intact. `merge` "
@@ -2942,44 +2988,44 @@ msgstr ""
 "り直します. この例では `setAccountTitle` で `Deposits` を `Cash` に置き換えて"
 "も, `Hat`, `Yen`, `BankA` は保たれます."
 
-#: src/algebra/bases.md:67 src/algebra/bases.md:135
+#: src/algebra/bases.md:65 src/algebra/bases.md:131
 msgid ""
 "-- | Inspect the direction, account, unit, and bank of the example bases.\n"
 msgstr "-- | 例の基底について向き, 勘定科目, 単位, 銀行を調べます.\n"
 
-#: src/algebra/bases.md:70 src/algebra/bases.md:139
+#: src/algebra/bases.md:68 src/algebra/bases.md:135
 msgid "\"Cash increase\""
 msgstr "\"Cash increase\""
 
-#: src/algebra/bases.md:71 src/algebra/bases.md:140
+#: src/algebra/bases.md:69 src/algebra/bases.md:136
 msgid "\"Deposit decrease\""
 msgstr "\"Deposit decrease\""
 
-#: src/algebra/bases.md:72 src/algebra/bases.md:141
+#: src/algebra/bases.md:70 src/algebra/bases.md:137
 msgid "\"Elements of the cash increase\""
 msgstr "\"Elements of the cash increase\""
 
-#: src/algebra/bases.md:73 src/algebra/bases.md:142
+#: src/algebra/bases.md:71 src/algebra/bases.md:138
 msgid "\"Direction of the deposit change\""
 msgstr "\"Direction of the deposit change\""
 
-#: src/algebra/bases.md:74 src/algebra/bases.md:143
+#: src/algebra/bases.md:72 src/algebra/bases.md:139
 msgid "\"Reverse the cash direction\""
 msgstr "\"Reverse the cash direction\""
 
-#: src/algebra/bases.md:75 src/algebra/bases.md:144
+#: src/algebra/bases.md:73 src/algebra/bases.md:140
 msgid "\"Rebuild the deposit decrease\""
 msgstr "\"Rebuild the deposit decrease\""
 
-#: src/algebra/bases.md:77 src/algebra/bases.md:146
+#: src/algebra/bases.md:75 src/algebra/bases.md:142
 msgid "\"Replace the account title\""
 msgstr "\"Replace the account title\""
 
-#: src/algebra/bases.md:78 src/algebra/bases.md:147
+#: src/algebra/bases.md:76 src/algebra/bases.md:143
 msgid "\"Single-element yen base\""
 msgstr "\"Single-element yen base\""
 
-#: src/algebra/bases.md:163
+#: src/algebra/bases.md:159
 msgid ""
 "**Caution:** `Hat` represents a direction on a nonnegative amount. The "
 "account and direction together determine the debit or credit side. Use "
@@ -2990,11 +3036,11 @@ msgstr ""
 "きの組み合わせで決まります. `HatNot` は問い合わせのパターンに使ってください. "
 "向きの判定や反転の一部のメソッドは, `HatNot` が渡されると失敗します."
 
-#: src/algebra/bases.md:169
+#: src/algebra/bases.md:165
 msgid "BaseClass"
 msgstr "BaseClass"
 
-#: src/algebra/bases.md:171
+#: src/algebra/bases.md:167
 msgid ""
 "`BaseClass a` requires `Element a` and provides `compareBase :: a -> a -> "
 "Ordering`, defaulting to `compareElement`. Built-in base types with a single "
@@ -3012,11 +3058,11 @@ msgstr ""
 "要素の型のタプルは, 個々の要素の型が単独では `BaseClass` の instance を持たな"
 "くても, `BaseClass` の instance を持ちます."
 
-#: src/algebra/bases.md:173
+#: src/algebra/bases.md:169
 msgid "HatBaseClass"
 msgstr "HatBaseClass"
 
-#: src/algebra/bases.md:175
+#: src/algebra/bases.md:171
 msgid ""
 "`HatBaseClass` requires `BaseClass` for both the whole hat base and its "
 "`BasePart`, and `AxisDecompose` for `BasePart`. `AxisDecompose` supplies a "
@@ -3028,68 +3074,68 @@ msgstr ""
 "を提供します. その generic の instance とタプルの instance は, 引き出しで使う"
 "基底に対応しています."
 
-#: src/algebra/bases.md:177
+#: src/algebra/bases.md:173
 msgid "Associated type or method"
 msgstr "関連型またはメソッド"
 
-#: src/algebra/bases.md:179
+#: src/algebra/bases.md:175
 msgid "`BasePart a`"
 msgstr "`BasePart a`"
 
-#: src/algebra/bases.md:179
+#: src/algebra/bases.md:175
 msgid ""
 "The base type after removing the direction. For `HatBase a`, this is `a`."
 msgstr "方向を取り除いた基底の型です. `HatBase a` の場合は `a` です."
 
-#: src/algebra/bases.md:180
+#: src/algebra/bases.md:176
 msgid "`base`, `hat`"
 msgstr "`base`, `hat`"
 
-#: src/algebra/bases.md:180
+#: src/algebra/bases.md:176
 msgid "Extract the underlying base and direction."
 msgstr "方向を付ける前の基底と方向を取り出します."
 
-#: src/algebra/bases.md:181
+#: src/algebra/bases.md:177
 msgid "`merge`"
 msgstr "`merge`"
 
-#: src/algebra/bases.md:181
+#: src/algebra/bases.md:177
 msgid "Build a hat base from a direction and a base part."
 msgstr "方向と基底部分から Hat 基底を構築します."
 
-#: src/algebra/bases.md:182
+#: src/algebra/bases.md:178
 msgid "`toHat`, `toNot`"
 msgstr "`toHat`, `toNot`"
 
-#: src/algebra/bases.md:182
+#: src/algebra/bases.md:178
 msgid "Set the direction while retaining the base."
 msgstr "基底を保持して方向を設定します."
 
-#: src/algebra/bases.md:183
+#: src/algebra/bases.md:179
 msgid "`revHat`"
 msgstr "`revHat`"
 
-#: src/algebra/bases.md:183
+#: src/algebra/bases.md:179
 msgid "Exchange `Hat` and `Not`."
 msgstr "`Hat` と `Not` を入れ替えます."
 
-#: src/algebra/bases.md:184
+#: src/algebra/bases.md:180
 msgid "`isHat`, `isNot`"
 msgstr "`isHat`, `isNot`"
 
-#: src/algebra/bases.md:184
+#: src/algebra/bases.md:180
 msgid "Test the direction."
 msgstr "方向を判定します."
 
-#: src/algebra/bases.md:185
+#: src/algebra/bases.md:181
 msgid "`compareHatBase`"
 msgstr "`compareHatBase`"
 
-#: src/algebra/bases.md:185
+#: src/algebra/bases.md:181
 msgid "Compare hat bases; its default is `compareBase`."
 msgstr "Hat 基底を比較します. 既定の実装は `compareBase` です."
 
-#: src/algebra/bases.md:187
+#: src/algebra/bases.md:183
 msgid ""
 "A custom representation must implement `BasePart`, `base`, `hat`, `merge`, "
 "`toHat`, `toNot`, `revHat`, `isHat`, and `isNot`. Reconstruction must "
@@ -3107,14 +3153,14 @@ msgstr ""
 #: src/algebra/redundant.md:3
 msgid ""
 "Compare amount types, work with a month's terms, and read debit and credit "
-"differences. The examples use exchangealgebra-0.7.0.0 and keep the account-"
-"and-unit base from [Record a withdrawal](../usage/withdrawal.md)."
+"differences. The examples keep the account-and-unit base from [Record a "
+"withdrawal](../usage/withdrawal.md)."
 msgstr ""
-"金額の型を比較し, 月内の項を演算して, 借方と貸方の差額を求めます. 例は "
-"exchangealgebra-0.7.0.0 を使い, [引き出しを記録する](../usage/withdrawal.md)"
-"と同じく基底には勘定科目と単位を使います."
+"金額の型を比較し, 1 か月分の項を扱い, 借方と貸方の差額を読み取ります. 例では "
+"[引き出しを記録する](../usage/withdrawal.md) と同じく, 勘定科目と単位の組を基"
+"底に使います."
 
-#: src/algebra/redundant.md:5 src/algebra/redundant.md:563
+#: src/algebra/redundant.md:5 src/algebra/redundant.md:561
 msgid "Amount types"
 msgstr "金額の型"
 
@@ -3157,7 +3203,7 @@ msgstr ""
 "`withdrawalWithAmount` で仕訳を組み立てます. 両方の項に引数の金額型を使いま"
 "す."
 
-#: src/algebra/redundant.md:16 src/algebra/redundant.md:375
+#: src/algebra/redundant.md:16 src/algebra/redundant.md:373
 msgid "-- | Build the entry with the chosen nonnegative amount of each term.\n"
 msgstr "-- | 指定された非負の金額を各項に使い, 仕訳を組み立てます.\n"
 
@@ -3170,7 +3216,7 @@ msgstr ""
 "`MoneyDouble` は二進浮動小数点型の `Double` を包む型です. 同じ項で二進演算と"
 "十進演算を比較するには, 仕訳の金額型に `MoneyDouble` を指定してください."
 
-#: src/algebra/redundant.md:25 src/algebra/redundant.md:384
+#: src/algebra/redundant.md:25 src/algebra/redundant.md:382
 msgid "-- | The same withdrawal with binary floating-point amounts.\n"
 msgstr "-- | 同じ引き出しを二進浮動小数点の金額で表します.\n"
 
@@ -3186,26 +3232,26 @@ msgstr ""
 "仕訳を 10% と 20% に縮小します. コードでは, 縮小した 2 つの仕訳を足した結果"
 "と, 比率を先に足してから縮小した結果を比べます."
 
-#: src/algebra/redundant.md:35 src/algebra/redundant.md:388
+#: src/algebra/redundant.md:35 src/algebra/redundant.md:386
 msgid ""
 "-- | Compare separate 10% and 20% portions with one combined 30% portion.\n"
 msgstr "-- | 個別の 10% と 20% の配分を, 合わせた 30% の配分と比較します.\n"
 
-#: src/algebra/redundant.md:39 src/algebra/redundant.md:393
+#: src/algebra/redundant.md:39 src/algebra/redundant.md:391
 msgid ""
 "-- | Binary rounding can distinguish the two constructions of the portions.\n"
 msgstr ""
 "-- | 二進数の丸めにより, 配分の 2 つの構築方法で違いが生じる場合があります.\n"
 
-#: src/algebra/redundant.md:47 src/algebra/redundant.md:479
+#: src/algebra/redundant.md:47 src/algebra/redundant.md:477
 msgid "-- | Compare decimal and binary results of fractional scaling.\n"
 msgstr "-- | 割合を掛けた十進演算と二進演算の結果を比較します.\n"
 
-#: src/algebra/redundant.md:50 src/algebra/redundant.md:483
+#: src/algebra/redundant.md:50 src/algebra/redundant.md:481
 msgid "\"Decimal portion totals (separate, combined)\""
 msgstr "\"Decimal portion totals (separate, combined)\""
 
-#: src/algebra/redundant.md:51 src/algebra/redundant.md:484
+#: src/algebra/redundant.md:51 src/algebra/redundant.md:482
 msgid "\"Binary portion totals (separate, combined)\""
 msgstr "\"Binary portion totals (separate, combined)\""
 
@@ -3265,47 +3311,47 @@ msgstr ""
 "プログラムがすべての検査を報告できるように, 例の中で文書に記載された構築エ"
 "ラーを捕捉してください:"
 
-#: src/algebra/redundant.md:76 src/algebra/redundant.md:398
+#: src/algebra/redundant.md:76 src/algebra/redundant.md:396
 msgid "-- | Report whether construction raises the documented ErrorCall.\n"
 msgstr "-- | 構築時に文書に記載された ErrorCall が発生するかを報告します.\n"
 
-#: src/algebra/redundant.md:87 src/algebra/redundant.md:485
+#: src/algebra/redundant.md:87 src/algebra/redundant.md:483
 msgid "-- | Check invalid amounts, directions, and scalars.\n"
 msgstr "-- | 不正な金額, 向き, スカラーを検査します.\n"
 
-#: src/algebra/redundant.md:90 src/algebra/redundant.md:489
+#: src/algebra/redundant.md:90 src/algebra/redundant.md:487
 msgid "\"Negative amount rejected\""
 msgstr "\"Negative amount rejected\""
 
-#: src/algebra/redundant.md:91 src/algebra/redundant.md:490
+#: src/algebra/redundant.md:91 src/algebra/redundant.md:488
 msgid "\"Infinite amount rejected\""
 msgstr "\"Infinite amount rejected\""
 
-#: src/algebra/redundant.md:92 src/algebra/redundant.md:491
+#: src/algebra/redundant.md:92 src/algebra/redundant.md:489
 msgid "\"NaN amount rejected\""
 msgstr "\"NaN amount rejected\""
 
-#: src/algebra/redundant.md:93 src/algebra/redundant.md:492
+#: src/algebra/redundant.md:93 src/algebra/redundant.md:490
 msgid "\"Wildcard side rejected\""
 msgstr "\"Wildcard side rejected\""
 
-#: src/algebra/redundant.md:94 src/algebra/redundant.md:493
+#: src/algebra/redundant.md:94 src/algebra/redundant.md:491
 msgid "\"Negative scalar rejected\""
 msgstr "\"Negative scalar rejected\""
 
-#: src/algebra/redundant.md:95 src/algebra/redundant.md:494
+#: src/algebra/redundant.md:95 src/algebra/redundant.md:492
 msgid "\"Infinite scalar rejected\""
 msgstr "\"Infinite scalar rejected\""
 
-#: src/algebra/redundant.md:96 src/algebra/redundant.md:495
+#: src/algebra/redundant.md:96 src/algebra/redundant.md:493
 msgid "\"NaN scalar rejected\""
 msgstr "\"NaN scalar rejected\""
 
-#: src/algebra/redundant.md:97 src/algebra/redundant.md:496
+#: src/algebra/redundant.md:97 src/algebra/redundant.md:494
 msgid "\"Negative scalar times Zero\""
 msgstr "\"Negative scalar times Zero\""
 
-#: src/algebra/redundant.md:99 src/algebra/redundant.md:498
+#: src/algebra/redundant.md:99 src/algebra/redundant.md:496
 msgid "\"Zero scalar times withdrawal\""
 msgstr "\"Zero scalar times withdrawal\""
 
@@ -3335,22 +3381,22 @@ msgstr ""
 "無効のままです. 有理数の金額には大きさの上限がなく, NaN も無限大もないので, "
 "既定の `postingUpperBound` が適しています."
 
-#: src/algebra/redundant.md:121 src/algebra/redundant.md:407
+#: src/algebra/redundant.md:121 src/algebra/redundant.md:405
 msgid ""
 "-- | Yen amounts with exact rational arithmetic; negative values cannot be "
 "posted.\n"
 msgstr "-- | 正確な有理数演算による円金額です. 負の値は項にできません.\n"
 
-#: src/algebra/redundant.md:128 src/algebra/redundant.md:415
+#: src/algebra/redundant.md:128 src/algebra/redundant.md:413
 msgid ""
 "-- The accumulator may be signed even though terms must be nonnegative.\n"
 msgstr "-- 項は非負でなければなりませんが, アキュムレーターは符号を持てます.\n"
 
-#: src/algebra/redundant.md:160 src/algebra/redundant.md:499
+#: src/algebra/redundant.md:160 src/algebra/redundant.md:497
 msgid "-- | Print the entry with rational yen amounts.\n"
 msgstr "-- | 円の金額を有理数で表した仕訳を表示します.\n"
 
-#: src/algebra/redundant.md:163 src/algebra/redundant.md:503
+#: src/algebra/redundant.md:163 src/algebra/redundant.md:501
 msgid "\"Rational yen withdrawal\""
 msgstr "\"Rational yen withdrawal\""
 
@@ -3380,22 +3426,22 @@ msgstr ""
 "を購入し, 1 月 25 日に現金 1,500 円を 10 ドルに両替するとします. 両替に手数料"
 "はなく, 1 ドルを 150 円とします. 各取引を記録し, 月の記録に加えてください:"
 
-#: src/algebra/redundant.md:180 src/algebra/redundant.md:444
-#: src/journal/journal.md:107
+#: src/algebra/redundant.md:180 src/algebra/redundant.md:442
+#: src/journal/journal.md:105
 msgid "-- | January 15: withdraw another 2,000 yen.\n"
 msgstr "-- | 1 月 15 日: さらに 2,000 円を引き出します.\n"
 
-#: src/algebra/redundant.md:184 src/algebra/redundant.md:449
+#: src/algebra/redundant.md:184 src/algebra/redundant.md:447
 msgid ""
 "-- | January 20: buy goods for 500 yen in cash, recorded as Purchases.\n"
 msgstr "-- | 1 月 20 日: 現金 500 円で商品を購入し, Purchases に記録します.\n"
 
-#: src/algebra/redundant.md:189 src/algebra/redundant.md:454
+#: src/algebra/redundant.md:189 src/algebra/redundant.md:452
 msgid ""
 "-- | January 25: exchange 1,500 yen in cash for 10 dollars, with no fee.\n"
 msgstr "-- | 1 月 25 日: 手数料なしで現金 1,500 円を 10 ドルに両替します.\n"
 
-#: src/algebra/redundant.md:194 src/algebra/redundant.md:459
+#: src/algebra/redundant.md:194 src/algebra/redundant.md:457
 msgid "-- | Changes recorded during the month, with no opening balances.\n"
 msgstr "-- | 期首残高を含まない, 月内に記録された変化です.\n"
 
@@ -3463,17 +3509,17 @@ msgstr ""
 "**円の現金の増減として何が記録されましたか.** `bar` を適用せずに `(Cash, "
 "Yen)` を抽出します. 抽出した冗長代数の元には元の各項の金額が残ります."
 
-#: src/algebra/redundant.md:213 src/algebra/redundant.md:463
+#: src/algebra/redundant.md:213 src/algebra/redundant.md:461
 msgid ""
 "-- | Remaining cash by currency after canceling changes within each full "
 "base.\n"
 msgstr "-- | 完全な基底ごとに変化を相殺した後の, 通貨別の現金残高です.\n"
 
-#: src/algebra/redundant.md:216 src/algebra/redundant.md:467
+#: src/algebra/redundant.md:216 src/algebra/redundant.md:465
 msgid "-- | Original yen terms on every account and in both directions.\n"
 msgstr "-- | すべての勘定科目と両方向にわたる, 元の円の項です.\n"
 
-#: src/algebra/redundant.md:220 src/algebra/redundant.md:471
+#: src/algebra/redundant.md:220 src/algebra/redundant.md:469
 msgid "-- | Original cash terms in yen, before aggregation.\n"
 msgstr "-- | 集約前の, 円建ての現金の項です.\n"
 
@@ -3527,51 +3573,51 @@ msgstr "問い合わせを実行する"
 msgid "Print each answer with the question or operation that produced it:"
 msgstr "各回答を, その回答を得た問い合わせまたは演算とともに表示してください:"
 
-#: src/algebra/redundant.md:237 src/algebra/redundant.md:505
+#: src/algebra/redundant.md:237 src/algebra/redundant.md:503
 msgid "-- | Print scaling, projection, netting, and reversal results.\n"
 msgstr "-- | スカラー倍, 射影, 相殺, 向きの反転の結果を表示します.\n"
 
-#: src/algebra/redundant.md:240 src/algebra/redundant.md:509
+#: src/algebra/redundant.md:240 src/algebra/redundant.md:507
 msgid "\"Twice the withdrawal\""
 msgstr "\"Twice the withdrawal\""
 
-#: src/algebra/redundant.md:241 src/algebra/redundant.md:510
+#: src/algebra/redundant.md:241 src/algebra/redundant.md:508
 msgid "\"Withdrawal term total in yen\""
 msgstr "\"Withdrawal term total in yen\""
 
-#: src/algebra/redundant.md:242 src/algebra/redundant.md:511
+#: src/algebra/redundant.md:242 src/algebra/redundant.md:509
 msgid "\"Yen cash terms before aggregation\""
 msgstr "\"Yen cash terms before aggregation\""
 
-#: src/algebra/redundant.md:243 src/algebra/redundant.md:512
+#: src/algebra/redundant.md:243 src/algebra/redundant.md:510
 msgid "\"Cash balances by currency\""
 msgstr "\"Cash balances by currency\""
 
-#: src/algebra/redundant.md:244 src/algebra/redundant.md:513
+#: src/algebra/redundant.md:244 src/algebra/redundant.md:511
 msgid "\"Yen terms without cancellation\""
 msgstr "\"Yen terms without cancellation\""
 
-#: src/algebra/redundant.md:245 src/algebra/redundant.md:514
+#: src/algebra/redundant.md:245 src/algebra/redundant.md:512
 msgid "\"Yen term total\""
 msgstr "\"Yen term total\""
 
-#: src/algebra/redundant.md:246 src/algebra/redundant.md:515
+#: src/algebra/redundant.md:246 src/algebra/redundant.md:513
 msgid "\"Yen cash totals by direction\""
 msgstr "\"Yen cash totals by direction\""
 
-#: src/algebra/redundant.md:247 src/algebra/redundant.md:516
+#: src/algebra/redundant.md:247 src/algebra/redundant.md:514
 msgid "\"Yen cash residual amount\""
 msgstr "\"Yen cash residual amount\""
 
-#: src/algebra/redundant.md:248 src/algebra/redundant.md:517
+#: src/algebra/redundant.md:248 src/algebra/redundant.md:515
 msgid "\"Reverse the withdrawal directions\""
 msgstr "\"Reverse the withdrawal directions\""
 
-#: src/algebra/redundant.md:249 src/algebra/redundant.md:518
+#: src/algebra/redundant.md:249 src/algebra/redundant.md:516
 msgid "\"Withdrawal plus its hat, before bar\""
 msgstr "\"Withdrawal plus its hat, before bar\""
 
-#: src/algebra/redundant.md:250 src/algebra/redundant.md:519
+#: src/algebra/redundant.md:250 src/algebra/redundant.md:517
 msgid "\"Withdrawal plus its hat, after bar\""
 msgstr "\"Withdrawal plus its hat, after bar\""
 
@@ -3606,7 +3652,7 @@ msgstr ""
 "向を別々に保持する必要があるかに応じて, `compress` または `bar` を明示的に選"
 "んでください."
 
-#: src/algebra/redundant.md:273 src/algebra/redundant.md:612
+#: src/algebra/redundant.md:273 src/algebra/redundant.md:610
 msgid "Exchange algebra"
 msgstr "交換代数"
 
@@ -3624,19 +3670,19 @@ msgstr ""
 "額を 1 回だけ丸めます. 引き出しのように両方の合計が一致すると, `(Side, 0)` を"
 "返します."
 
-#: src/algebra/redundant.md:280 src/algebra/redundant.md:520
+#: src/algebra/redundant.md:280 src/algebra/redundant.md:518
 msgid "-- | Print each side's yen total and the difference rounded once.\n"
 msgstr "-- | 円建ての借方と貸方の合計と, 差額を一度丸めた結果を表示します.\n"
 
-#: src/algebra/redundant.md:283 src/algebra/redundant.md:524
+#: src/algebra/redundant.md:283 src/algebra/redundant.md:522
 msgid "\"Debit total in yen\""
 msgstr "\"Debit total in yen\""
 
-#: src/algebra/redundant.md:284 src/algebra/redundant.md:525
+#: src/algebra/redundant.md:284 src/algebra/redundant.md:523
 msgid "\"Credit total in yen\""
 msgstr "\"Credit total in yen\""
 
-#: src/algebra/redundant.md:285 src/algebra/redundant.md:526
+#: src/algebra/redundant.md:285 src/algebra/redundant.md:524
 msgid "\"Debit-credit difference\""
 msgstr "\"Debit-credit difference\""
 
@@ -3656,27 +3702,27 @@ msgstr ""
 "は流動, 固定, その他のいずれかに分類します. この例では, 現金は `PS` (プラス・"
 "ストック) かつ `Current` です."
 
-#: src/algebra/redundant.md:299 src/algebra/redundant.md:527
+#: src/algebra/redundant.md:299 src/algebra/redundant.md:525
 msgid "-- | Print account classifications and the sides of selected terms.\n"
 msgstr "-- | 勘定科目の分類と, 対象の項の貸借区分を表示します.\n"
 
-#: src/algebra/redundant.md:302 src/algebra/redundant.md:531
+#: src/algebra/redundant.md:302 src/algebra/redundant.md:529
 msgid "\"Cash division\""
 msgstr "\"Cash division\""
 
-#: src/algebra/redundant.md:303 src/algebra/redundant.md:532
+#: src/algebra/redundant.md:303 src/algebra/redundant.md:530
 msgid "\"Cash increase side\""
 msgstr "\"Cash increase side\""
 
-#: src/algebra/redundant.md:304 src/algebra/redundant.md:533
+#: src/algebra/redundant.md:304 src/algebra/redundant.md:531
 msgid "\"Deposit decrease side\""
 msgstr "\"Deposit decrease side\""
 
-#: src/algebra/redundant.md:305 src/algebra/redundant.md:534
+#: src/algebra/redundant.md:305 src/algebra/redundant.md:532
 msgid "\"Cash PIMO class\""
 msgstr "\"Cash PIMO class\""
 
-#: src/algebra/redundant.md:306 src/algebra/redundant.md:535
+#: src/algebra/redundant.md:306 src/algebra/redundant.md:533
 msgid "\"Cash maturity class\""
 msgstr "\"Cash maturity class\""
 
@@ -3703,15 +3749,15 @@ msgstr ""
 "は, 円の項は貸方が 1,500 円多く, ドルの項は借方が 10 ドル多くなります. 全体を"
 "比較するには, 先に金額を同じ単位に換算してください."
 
-#: src/algebra/redundant.md:324 src/algebra/redundant.md:536
+#: src/algebra/redundant.md:324 src/algebra/redundant.md:534
 msgid "-- | Read each currency's difference on its own.\n"
 msgstr "-- | 通貨ごとに借方と貸方の差額を求めます.\n"
 
-#: src/algebra/redundant.md:327 src/algebra/redundant.md:540
+#: src/algebra/redundant.md:327 src/algebra/redundant.md:538
 msgid "\"Exchange difference in yen\""
 msgstr "\"Exchange difference in yen\""
 
-#: src/algebra/redundant.md:329 src/algebra/redundant.md:542
+#: src/algebra/redundant.md:329 src/algebra/redundant.md:540
 msgid "\"Exchange difference in dollars\""
 msgstr "\"Exchange difference in dollars\""
 
@@ -3724,20 +3770,20 @@ msgstr "-- | 引き出しの通貨の要素です.\n"
 msgid "-- | Account access for the custom account-and-currency base.\n"
 msgstr "-- | 自作の勘定科目と通貨の基底で勘定科目へアクセスします.\n"
 
-#: src/algebra/redundant.md:380
+#: src/algebra/redundant.md:378
 msgid "-- | The January 10 withdrawal with decimal amounts.\n"
 msgstr "-- | 十進の金額で記録した 1 月 10 日の引き出し.\n"
 
-#: src/algebra/redundant.md:544
+#: src/algebra/redundant.md:542
 msgid ""
 "-- | Run the amount, operation, and exchange examples in chapter order.\n"
 msgstr "-- | 金額, 演算, 交換代数の例を章の順に実行します.\n"
 
-#: src/algebra/redundant.md:565
+#: src/algebra/redundant.md:563
 msgid "HatVal methods and laws"
 msgstr "HatVal のメソッドと法則"
 
-#: src/algebra/redundant.md:567
+#: src/algebra/redundant.md:565
 msgid ""
 "`HatVal` requires `Show`, `Ord`, `Eq`, `Nearly`, `Fractional`, and `Num`. "
 "Built-in instances include `MoneyDecimal`, `MoneyDouble`, and bare `Double`."
@@ -3746,25 +3792,25 @@ msgstr ""
 "組み込みの instance には `MoneyDecimal`, `MoneyDouble`, 単独の `Double` があ"
 "ります."
 
-#: src/algebra/redundant.md:569
+#: src/algebra/redundant.md:567
 msgid "Methods"
 msgstr "メソッド"
 
-#: src/algebra/redundant.md:571
+#: src/algebra/redundant.md:569
 msgid "`zeroValue`, `isZeroValue`"
 msgstr "`zeroValue`, `isZeroValue`"
 
-#: src/algebra/redundant.md:571
+#: src/algebra/redundant.md:569
 msgid "Define zero and test it. `isZeroValue` has an equality-based default."
 msgstr ""
 "ゼロを定義し, ゼロかどうかを判定します. `isZeroValue` は等値比較に基づく既定"
 "の実装を持ちます."
 
-#: src/algebra/redundant.md:572
+#: src/algebra/redundant.md:570
 msgid "`valueError`"
 msgstr "`valueError`"
 
-#: src/algebra/redundant.md:572
+#: src/algebra/redundant.md:570
 msgid ""
 "Return `Nothing` for a finite nonnegative value, `Just NegativeValue` for a "
 "negative finite value, or `Just NonFiniteValue` for NaN or either infinity."
@@ -3772,11 +3818,11 @@ msgstr ""
 "有限の非負値には `Nothing`, 有限の負値には `Just NegativeValue`, NaN またはい"
 "ずれかの無限大には `Just NonFiniteValue` を返します."
 
-#: src/algebra/redundant.md:573
+#: src/algebra/redundant.md:571
 msgid "`postingUpperBound`"
 msgstr "`postingUpperBound`"
 
-#: src/algebra/redundant.md:573
+#: src/algebra/redundant.md:571
 msgid ""
 "An optional bound used by checked term construction. Its default is "
 "`Nothing`; the floating-point instances use a bound of 2^900."
@@ -3784,11 +3830,11 @@ msgstr ""
 "検査付きで項を構築するときに使う, 任意の上限です. 既定値は `Nothing` です. 浮"
 "動小数点の instance は 2^900 を上限に使います."
 
-#: src/algebra/redundant.md:574
+#: src/algebra/redundant.md:572
 msgid "`showValue`"
 msgstr "`showValue`"
 
-#: src/algebra/redundant.md:574
+#: src/algebra/redundant.md:572
 msgid ""
 "Render an amount inside the algebra's `Show` output. Decimal amounts retain "
 "decimal formatting; floating-point amounts use the instance's formatting."
@@ -3796,11 +3842,11 @@ msgstr ""
 "代数の `Show` 出力の中で金額を表示します. 十進数の金額は十進数の書式を保持"
 "し, 浮動小数点の金額はその instance の書式を使います."
 
-#: src/algebra/redundant.md:575
+#: src/algebra/redundant.md:573
 msgid "Associated data family `Accum n`"
 msgstr "関連データ族 `Accum n`"
 
-#: src/algebra/redundant.md:575
+#: src/algebra/redundant.md:573
 msgid ""
 "Represent an exact signed sum, including special states if the value type "
 "has NaN or infinities."
@@ -3808,19 +3854,19 @@ msgstr ""
 "正確な符号付きの和を表します. 値の型が NaN または無限大を持つ場合は, その特殊"
 "な状態も含みます."
 
-#: src/algebra/redundant.md:576
+#: src/algebra/redundant.md:574
 msgid "`emptyAccum`, `addAccum`, `mergeAccum`, `negateAccum`"
 msgstr "`emptyAccum`, `addAccum`, `mergeAccum`, `negateAccum`"
 
-#: src/algebra/redundant.md:576
+#: src/algebra/redundant.md:574
 msgid "Construct and combine exact sums and differences."
 msgstr "正確な和と差を構築し, 結合します."
 
-#: src/algebra/redundant.md:577
+#: src/algebra/redundant.md:575
 msgid "`signAccum`, `roundAccum`, `exactAccum`"
 msgstr "`signAccum`, `roundAccum`, `exactAccum`"
 
-#: src/algebra/redundant.md:577
+#: src/algebra/redundant.md:575
 msgid ""
 "Observe the sign, round once to an amount, or read a finite sum as a "
 "`Rational`."
@@ -3828,11 +3874,11 @@ msgstr ""
 "符号の観測, 金額への 1 回の丸め, または有限の和の `Rational` としての読み出し"
 "を行います."
 
-#: src/algebra/redundant.md:578
+#: src/algebra/redundant.md:576
 msgid "`splitAccum`"
 msgstr "`splitAccum`"
 
-#: src/algebra/redundant.md:578
+#: src/algebra/redundant.md:576
 msgid ""
 "Split a positive exact sum into positive finite amounts with that same exact "
 "total. Return `Nothing` for nonpositive or non-finite states, or when the "
@@ -3842,11 +3888,11 @@ msgstr ""
 "態や非有限の状態, または丸めた合計が無限大になる場合には `Nothing` を返しま"
 "す."
 
-#: src/algebra/redundant.md:579
+#: src/algebra/redundant.md:577
 msgid "`roundRational`"
 msgstr "`roundRational`"
 
-#: src/algebra/redundant.md:579
+#: src/algebra/redundant.md:577
 msgid ""
 "Convert a rational using `Nearest` or `ToMultipleOf unit`, returning "
 "`Nothing` when the requested conversion is unavailable."
@@ -3854,7 +3900,7 @@ msgstr ""
 "`Nearest` または `ToMultipleOf unit` を使って有理数を変換し, 要求された変換が"
 "できない場合は `Nothing` を返します."
 
-#: src/algebra/redundant.md:581
+#: src/algebra/redundant.md:579
 msgid ""
 "`isErrorValue` is derived from `valueError`; it is not a method to implement "
 "independently. An exact decimal instance returns `Nothing` for "
@@ -3868,7 +3914,7 @@ msgstr ""
 "点の instance は最も近い表現可能な値に丸め, `ToMultipleOf` には対応していませ"
 "ん."
 
-#: src/algebra/redundant.md:583
+#: src/algebra/redundant.md:581
 msgid ""
 "An accumulator must merge associatively and commutatively with zero as its "
 "unit, preserve exact finite sums, and support exact subtraction through "
@@ -3887,11 +3933,11 @@ msgstr ""
 "IEEE の加算に従う必要があります. 値の検証と偶数丸めも instance の契約の一部で"
 "す."
 
-#: src/algebra/redundant.md:585
+#: src/algebra/redundant.md:583
 msgid "Construction and operations"
 msgstr "構築と演算"
 
-#: src/algebra/redundant.md:587
+#: src/algebra/redundant.md:585
 msgid ""
 "`Alg` requires a `HatVal` amount type and a `HatBaseClass` base type. Its "
 "`Redundant` instance implements the operations; defining a new element type "
@@ -3905,31 +3951,32 @@ msgstr ""
 "と向きの検査は[項の構築とスカラーの検査](#construction-and-scalar-checks)を参"
 "照してください."
 
-#: src/algebra/redundant.md:589
+#: src/algebra/redundant.md:587
 msgid ""
 "Use the public `(:@)` pattern to match a singleton term. Construct terms "
-"with `.@`. `toList` returns singleton terms, `vals` returns amounts, and "
-"`bases` returns hat bases."
+"with `.@`. Within each base and direction, `toList` returns singleton terms "
+"in the order they were added. `vals` returns amounts, and `bases` returns "
+"hat bases."
 msgstr ""
-"単一の項に照合するには, 公開パターン `(:@)` を使ってください. 項は `.@` で"
-"作ってください. `toList` は単一の項, `vals` は値, `bases` は Hat 基底を返しま"
-"す."
+"1 項とのパターン照合には公開パターン `(:@)` を使い, 項の構築には `.@` を使っ"
+"てください. `toList` は代数を 1 項ずつに分けたリストを返し, 基底と方向が同じ"
+"項は加えた順に並びます. `vals` は金額を, `bases` は Hat 基底を返します."
 
-#: src/algebra/redundant.md:591 src/algebra/redundant.md:614
-#: src/exchange/transfer.md:141 src/journal/journal.md:215
-#: src/journal/agents.md:166 src/bookkeeping/admission.md:174
-#: src/bookkeeping/trial-balance.md:239 src/bookkeeping/adjustment.md:249
-#: src/bookkeeping/closing.md:265 src/bookkeeping/statements.md:293
-#: src/bookkeeping/consolidation.md:323 src/io/input.md:148
-#: src/io/output.md:370
+#: src/algebra/redundant.md:589 src/algebra/redundant.md:612
+#: src/exchange/transfer.md:139 src/journal/journal.md:213
+#: src/journal/agents.md:164 src/bookkeeping/admission.md:172
+#: src/bookkeeping/trial-balance.md:237 src/bookkeeping/adjustment.md:247
+#: src/bookkeeping/closing.md:263 src/bookkeeping/statements.md:291
+#: src/bookkeeping/consolidation.md:321 src/io/input.md:148
+#: src/io/output.md:368
 msgid "Inputs and result"
 msgstr "入力と結果"
 
-#: src/algebra/redundant.md:593
+#: src/algebra/redundant.md:591
 msgid "`x .+ y`"
 msgstr "`x .+ y`"
 
-#: src/algebra/redundant.md:593
+#: src/algebra/redundant.md:591
 msgid ""
 "Retain the terms from both algebras. Equal bases do not cause immediate "
 "summation or cancellation. `(<>)` is the same addition."
@@ -3937,11 +3984,11 @@ msgstr ""
 "両方の代数の項を保持します. 基底が等しくても, 即座の合算や相殺は行いません. "
 "`(<>)` も同じ加算です."
 
-#: src/algebra/redundant.md:594
+#: src/algebra/redundant.md:592
 msgid "`scalar .* x`"
 msgstr "`scalar .* x`"
 
-#: src/algebra/redundant.md:594
+#: src/algebra/redundant.md:592
 msgid ""
 "Multiply every amount by the scalar, preserving the term structure except "
 "for zero products. See [Construction and scalar checks](#construction-and-"
@@ -3950,11 +3997,11 @@ msgstr ""
 "各項の金額にスカラーを掛け, 積がゼロになる項を除いて項の構造を保ちます. [項の"
 "構築とスカラーの検査](#construction-and-scalar-checks)を参照してください."
 
-#: src/algebra/redundant.md:595
+#: src/algebra/redundant.md:593
 msgid "`norm x`"
 msgstr "`norm x`"
 
-#: src/algebra/redundant.md:595
+#: src/algebra/redundant.md:593
 msgid ""
 "Total all stored amounts on both directions. Return an amount, losing base "
 "and direction information."
@@ -3962,11 +4009,11 @@ msgstr ""
 "両方向に記録されたすべての金額を合計します. 金額を返し, 基底と方向の情報は失"
 "われます."
 
-#: src/algebra/redundant.md:596
+#: src/algebra/redundant.md:594
 msgid "`bar x`, also written `(.-) x`"
 msgstr "`bar x` または `(.-) x`"
 
-#: src/algebra/redundant.md:596
+#: src/algebra/redundant.md:594
 msgid ""
 "Total the opposing directions at each full base and keep only the excess on "
 "the winning direction. Remove an exactly canceled base."
@@ -3974,11 +4021,11 @@ msgstr ""
 "完全な基底ごとに逆方向の金額を合計し, 大きい方向の超過分だけを残します. 完全"
 "に相殺された基底を取り除きます."
 
-#: src/algebra/redundant.md:597
+#: src/algebra/redundant.md:595
 msgid "`compress x`"
 msgstr "`compress x`"
 
-#: src/algebra/redundant.md:597
+#: src/algebra/redundant.md:595
 msgid ""
 "Total each direction at each full base separately, without cancellation. "
 "This explicitly discards the separate terms within each direction."
@@ -3986,19 +4033,19 @@ msgstr ""
 "完全な基底ごとに各方向を別々に合計し, 相殺しません. 各方向の個々の項は明示的"
 "に捨てます."
 
-#: src/algebra/redundant.md:598
+#: src/algebra/redundant.md:596
 msgid "`(.^) x`"
 msgstr "`(.^) x`"
 
-#: src/algebra/redundant.md:598
+#: src/algebra/redundant.md:596
 msgid "Swap `Hat` and `Not` for every term, preserving each amount."
 msgstr "各金額を保持し, すべての項の `Hat` と `Not` を入れ替えます."
 
-#: src/algebra/redundant.md:599
+#: src/algebra/redundant.md:597
 msgid "`proj patterns x`"
 msgstr "`proj patterns x`"
 
-#: src/algebra/redundant.md:599
+#: src/algebra/redundant.md:597
 msgid ""
 "Select terms whose hat bases match at least one query pattern, without "
 "netting or changing amounts."
@@ -4006,11 +4053,11 @@ msgstr ""
 "Hat 基底が少なくとも 1 つの問い合わせパターンに一致する項を選択し, 相殺や金額"
 "の変更は行いません."
 
-#: src/algebra/redundant.md:600
+#: src/algebra/redundant.md:598
 msgid "`projNetNorm patterns x`"
 msgstr "`projNetNorm patterns x`"
 
-#: src/algebra/redundant.md:600
+#: src/algebra/redundant.md:598
 msgid ""
 "Select bases, net within each full base, total the magnitudes of the "
 "residuals, and round once. Return an amount."
@@ -4018,7 +4065,7 @@ msgstr ""
 "基底を選択し, 完全な基底ごとに相殺し, 残差の大きさを合計して 1 回だけ丸めま"
 "す. 金額を返します."
 
-#: src/algebra/redundant.md:602
+#: src/algebra/redundant.md:600
 msgid ""
 "`.*` is `infixr 7` and binds more tightly than `.+` (`infixr 3`). For "
 "example, `2 .* withdrawal .+ cashPayment` means `(2 .* withdrawal) .+ "
@@ -4030,11 +4077,11 @@ msgstr ""
 "す. `.@` で作る項は, `2 .* (10 .@ Not :< (Cash, Yen))` のように括弧で囲んでく"
 "ださい."
 
-#: src/algebra/redundant.md:604
+#: src/algebra/redundant.md:602
 msgid "Projections and rounding"
 msgstr "射影と丸め"
 
-#: src/algebra/redundant.md:606
+#: src/algebra/redundant.md:604
 msgid ""
 "Overlapping or repeated `proj` patterns select each term once. "
 "`projByAccountTitle` from `ExchangeAlgebra.Accounting.Exchange`, also re-"
@@ -4046,7 +4093,7 @@ msgstr ""
 "`ExchangeAlgebra` からも再エクスポートされており, 基底の他の要素にかかわらず"
 "勘定科目を選択します."
 
-#: src/algebra/redundant.md:608
+#: src/algebra/redundant.md:606
 msgid ""
 "`bar` and `projNetNorm` net within each full base; yen and dollar cash "
 "cannot cancel each other. For exact decimal amounts, `projNetNorm patterns "
@@ -4059,7 +4106,7 @@ msgstr ""
 "(bar (proj patterns x))` と一致します. 浮動小数点の結果は, 後者の式が合計の前"
 "に各基底の残差を丸めるため, 異なる場合があります."
 
-#: src/algebra/redundant.md:610
+#: src/algebra/redundant.md:608
 msgid ""
 "**Caution:** `compress` discards separate term amounts, and floating-point "
 "rounding of the direction totals can change the result of a later `bar`. "
@@ -4069,38 +4116,38 @@ msgstr ""
 "動小数点の丸めにより, その後の `bar` の結果が変わる場合があります. 個々の項が"
 "必要な場合は, 元の代数を保持してください."
 
-#: src/algebra/redundant.md:614
+#: src/algebra/redundant.md:612
 msgid "Class or operation"
 msgstr "クラスまたは演算"
 
-#: src/algebra/redundant.md:616
+#: src/algebra/redundant.md:614
 msgid "`ExBaseClass`"
 msgstr "`ExBaseClass`"
 
-#: src/algebra/redundant.md:616
+#: src/algebra/redundant.md:614
 msgid ""
-"A `HatBaseClass` base with account access. Implement `getAccountTitle` and "
-"`setAccountTitle`; the setter must retain the other elements and direction."
+"A `HatBaseClass` base with access to its account title. See [Declare the "
+"base instance](bases.md#declare-the-base-instance) for the default methods."
 msgstr ""
-"勘定科目へのアクセスを備えた `HatBaseClass` の基底です. `getAccountTitle` と "
-"`setAccountTitle` を実装してください. setter は基底の他の要素と方向を保持する"
-"必要があります."
+"勘定科目の読み取りと置き換えができる `HatBaseClass` の基底です. 既定のメソッ"
+"ドについては [基底のインスタンスを宣言する](bases.md#declare-the-base-"
+"instance) を参照してください."
 
-#: src/algebra/redundant.md:617
+#: src/algebra/redundant.md:615
 msgid "`whatDiv`, `isContra`, `whatPIMO`, `fixedCurrent`"
 msgstr "`whatDiv`, `isContra`, `whatPIMO`, `fixedCurrent`"
 
-#: src/algebra/redundant.md:617
+#: src/algebra/redundant.md:615
 msgid ""
 "Classify an account from its base. The defaults use the account registry."
 msgstr ""
 "基底から勘定科目を分類します. 既定の実装は勘定科目レジストリを使います."
 
-#: src/algebra/redundant.md:618
+#: src/algebra/redundant.md:616
 msgid "`whichSide`"
 msgstr "`whichSide`"
 
-#: src/algebra/redundant.md:618
+#: src/algebra/redundant.md:616
 msgid ""
 "Return the debit or credit side from account classification and `Hat` or "
 "`Not`. A query direction `HatNot` causes an error."
@@ -4108,21 +4155,21 @@ msgstr ""
 "勘定科目の区分と `Hat` または `Not` から項の貸借の側を返します. 問い合わせ用"
 "の方向 `HatNot` はエラーになります."
 
-#: src/algebra/redundant.md:619
+#: src/algebra/redundant.md:617
 msgid "`decL`, `decR`"
 msgstr "`decL`, `decR`"
 
-#: src/algebra/redundant.md:619
+#: src/algebra/redundant.md:617
 msgid ""
 "Select debit (left) or credit (right) terms without changing their amounts "
 "or aggregating them."
 msgstr "借方 (左) または貸方 (右) の項を選びます. 額の変更や集約は行いません."
 
-#: src/algebra/redundant.md:620
+#: src/algebra/redundant.md:618
 msgid "`decP`, `decM`"
 msgstr "`decP`, `decM`"
 
-#: src/algebra/redundant.md:620
+#: src/algebra/redundant.md:618
 msgid ""
 "`decP` selects `Hat` terms; `decM` selects `Not` terms. These directions are "
 "distinct from debit and credit."
@@ -4130,11 +4177,11 @@ msgstr ""
 "`decP` は `Hat` の項を選び, `decM` は `Not` の項を選びます. これらの方向は借"
 "方と貸方とは異なります."
 
-#: src/algebra/redundant.md:621
+#: src/algebra/redundant.md:619
 msgid "`balance`"
 msgstr "`balance`"
 
-#: src/algebra/redundant.md:621
+#: src/algebra/redundant.md:619
 msgid ""
 "Compare exact debit and credit sums before rounding, without a tolerance. "
 "Return `False` for non-finite terms."
@@ -4142,11 +4189,11 @@ msgstr ""
 "許容誤差を使わず, 丸める前の厳密な借方と貸方の合計を比べます. 非有限の項があ"
 "れば `False` を返します."
 
-#: src/algebra/redundant.md:622
+#: src/algebra/redundant.md:620
 msgid "`diffRL`"
 msgstr "`diffRL`"
 
-#: src/algebra/redundant.md:622
+#: src/algebra/redundant.md:620
 msgid ""
 "Return the side with the greater exact sum and the difference rounded once; "
 "return `(Side, 0)` for exact equality."
@@ -4154,7 +4201,7 @@ msgstr ""
 "厳密な合計が大きい側と, 1 回だけ丸めた差額を返します. 厳密に一致するときは "
 "`(Side, 0)` を返します."
 
-#: src/algebra/redundant.md:624
+#: src/algebra/redundant.md:622
 msgid ""
 "`Exchange Alg v b` is provided for a `HatVal` amount type and an "
 "`ExBaseClass` base. `Exchange (Journal n) v b` is provided when the note "
@@ -4179,14 +4226,14 @@ msgstr ""
 
 #: src/exchange/transfer.md:5
 msgid ""
-"Use exchangealgebra-0.7.0.1 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.0.0 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "The example extends [Record the withdrawal](../usage/withdrawal.md) with the "
 "rent payment and its transfer entry. It uses the accounting transfer API "
 "from `ExchangeAlgebra.Accounting.Transfer`, re-exported by `ExchangeAlgebra`."
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で準備したプロジェクトで, exchangealgebra-0.7.0.0 "
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.0.0 "
 "を使います. [引き出しを記録する](../usage/withdrawal.md)の例に, 家賃の支払い"
 "とその振替の仕訳を加えます. 会計用の振替 API は "
 "`ExchangeAlgebra.Accounting.Transfer` が提供し, `ExchangeAlgebra` からも利用"
@@ -4238,21 +4285,21 @@ msgstr "-- ^ 米ドルです.\n"
 msgid "-- ^ Inapplicable in an entry; unrestricted in a query.\n"
 msgstr "-- ^ 記録では該当なし, 問い合わせでは制限なしを表します.\n"
 
-#: src/exchange/transfer.md:45
+#: src/exchange/transfer.md:43
 msgid "Add the payment to the withdrawal:"
 msgstr "引き出しに支払を加えてください:"
 
-#: src/exchange/transfer.md:50 src/journal/journal.md:93
+#: src/exchange/transfer.md:48 src/journal/journal.md:91
 msgid "Withdrawal definition"
 msgstr "引き出しの定義"
 
-#: src/exchange/transfer.md:55 src/journal/journal.md:98
+#: src/exchange/transfer.md:53 src/journal/journal.md:96
 msgid ""
 "-- | January 10: withdraw 3,000 yen from Bank A's savings account into "
 "cash.\n"
 msgstr "-- | 1 月 10 日: A 銀行の普通預金から 3,000 円を現金で引き出します.\n"
 
-#: src/exchange/transfer.md:64
+#: src/exchange/transfer.md:62
 msgid ""
 "-- | January 30: pay 1,200 yen for January and February rent, initially "
 "expensed.\n"
@@ -4260,11 +4307,11 @@ msgstr ""
 "-- | 1 月 30 日: 1 月と 2 月の家賃 1,200 円を支払い, 当初は費用に計上しま"
 "す.\n"
 
-#: src/exchange/transfer.md:68
+#: src/exchange/transfer.md:66
 msgid "-- | Recorded changes before deferring the February share of rent.\n"
 msgstr "-- | 2 月分の家賃を繰り延べる前に, どれだけ変化したかを記録します.\n"
 
-#: src/exchange/transfer.md:74
+#: src/exchange/transfer.md:72
 msgid ""
 "The payment debits RentExpense and credits Cash by 1,200 yen. The withdrawal "
 "supplies the cash for the payment. `beforeTransfer` records changes without "
@@ -4275,11 +4322,11 @@ msgstr ""
 "から支払います. `beforeTransfer` は期首残高を含めずに変化を記録します. 預金の"
 "減少から残高を求めるには期首預金が必要です."
 
-#: src/exchange/transfer.md:76
+#: src/exchange/transfer.md:74
 msgid "Specify the source, amount rule, and destination"
 msgstr "振替元, 額の規則, 振替先を指定する"
 
-#: src/exchange/transfer.md:78
+#: src/exchange/transfer.md:76
 msgid ""
 "[Definition 9](../algebra/definitions.md#transfers) describes a transfer by "
 "a triple: the source base, the destination base, and a value transformation. "
@@ -4290,17 +4337,17 @@ msgstr ""
 "基底, 値の変換という三つ組で記述します. 家賃の調整では振替元が RentExpense, "
 "変換が残高の半分を取る操作, 振替先が PrepaidExpenses です."
 
-#: src/exchange/transfer.md:80
+#: src/exchange/transfer.md:78
 msgid "Construct the table with `mkTransferTable`:"
 msgstr "`mkTransferTable` で表を構築してください:"
 
-#: src/exchange/transfer.md:83
+#: src/exchange/transfer.md:81
 msgid ""
 "-- | Move half the rent balance to prepaid expenses, retaining its "
 "currency.\n"
 msgstr "-- | 通貨を保ち, 家賃の残高の半分を前払費用へ振り替えます.\n"
 
-#: src/exchange/transfer.md:90
+#: src/exchange/transfer.md:88
 msgid ""
 "Write `from .-> to |% share` to specify the source, destination, and share. "
 "Use `Relabel` to move the whole balance or `Portion` to move a rational "
@@ -4313,7 +4360,7 @@ msgstr ""
 "さい. `Portion 1 2` は振替元の厳密な残高の半分を, 既定の `Nearest` で 1 回丸"
 "めて振り替えます. この例の金額は整数なので, 丸めは不要です."
 
-#: src/exchange/transfer.md:92
+#: src/exchange/transfer.md:90
 msgid ""
 "The amount to transfer is computed from the net balance at each selected "
 "full base. At the destination, the debit or credit side of that balance is "
@@ -4326,7 +4373,7 @@ msgstr ""
 "よって決まります. 返される仕訳には, 振替元を取り消す項と振替先の項が含まれま"
 "す. 両項を元の記録に加えて履歴を保持してください."
 
-#: src/exchange/transfer.md:94
+#: src/exchange/transfer.md:92
 msgid ""
 "The source wildcard in `(RentExpense, (.#))` selects every currency element. "
 "The destination wildcard in `(PrepaidExpenses, (.#))` retains the selected "
@@ -4339,11 +4386,11 @@ msgstr ""
 "では額が円なので, 振替先は `(PrepaidExpenses, Yen)` です. 振替先のワイルド"
 "カードは通貨の要素として円を保持します."
 
-#: src/exchange/transfer.md:96
+#: src/exchange/transfer.md:94
 msgid "Add the transfer entry and read the balances"
 msgstr "振替仕訳を加えて残高を読む"
 
-#: src/exchange/transfer.md:98
+#: src/exchange/transfer.md:96
 msgid ""
 "Apply the table, handle a rejected table or transfer, and add the returned "
 "entry to the original record:"
@@ -4351,37 +4398,37 @@ msgstr ""
 "表を適用し, 表や振替が拒否された場合を処理して, 返された仕訳を元の記録へ加え"
 "てください:"
 
-#: src/exchange/transfer.md:104
+#: src/exchange/transfer.md:102
 msgid ""
 "-- | Generate and retain the adjusting entry, then inspect the net "
 "balances.\n"
 msgstr "-- | 整理仕訳を生成して保持し, 相殺後の残高を調べます.\n"
 
-#: src/exchange/transfer.md:112
+#: src/exchange/transfer.md:110
 msgid "\"Rent payment\""
 msgstr "\"Rent payment\""
 
-#: src/exchange/transfer.md:113
+#: src/exchange/transfer.md:111
 msgid "\"Additional transfer entry\""
 msgstr "\"Additional transfer entry\""
 
-#: src/exchange/transfer.md:114
+#: src/exchange/transfer.md:112
 msgid "\"Transfer entry is balanced\""
 msgstr "\"Transfer entry is balanced\""
 
-#: src/exchange/transfer.md:115
+#: src/exchange/transfer.md:113
 msgid "\"Record retaining original and added terms\""
 msgstr "\"Record retaining original and added terms\""
 
-#: src/exchange/transfer.md:116
+#: src/exchange/transfer.md:114
 msgid "\"Balances after transfer\""
 msgstr "\"Balances after transfer\""
 
-#: src/exchange/transfer.md:117
+#: src/exchange/transfer.md:115
 msgid "\"Record is balanced\""
 msgstr "\"Record is balanced\""
 
-#: src/exchange/transfer.md:120
+#: src/exchange/transfer.md:118
 msgid ""
 "Run `stack exec -- ghc -Wall -Werror Main.hs -o transfer-example`, then run "
 "`./transfer-example` in your project directory. The program prints:"
@@ -4390,7 +4437,7 @@ msgstr ""
 "transfer-example` を実行し, 続いて `./transfer-example` を実行してください. "
 "プログラムは次を出力します:"
 
-#: src/exchange/transfer.md:131
+#: src/exchange/transfer.md:129
 msgid ""
 "`Additional transfer entry` credits RentExpense by 600 yen and debits "
 "PrepaidExpenses by 600 yen. Both accounts have debit home sides, so the "
@@ -4402,7 +4449,7 @@ msgstr ""
 "で, 振替元の取消しは `Hat`, 振替先は `Not` を使います. 振替仕訳は元の記録とは"
 "独立に均衡します."
 
-#: src/exchange/transfer.md:133
+#: src/exchange/transfer.md:131
 msgid ""
 "The record made with `beforeTransfer .+ additions` retains the original "
 "1,200-yen expense and the added 600-yen decrease. No implicit bar is applied "
@@ -4418,7 +4465,7 @@ msgstr ""
 "払家賃は 600 円, 前払費用は 600 円, 現金は 1,800 円の増加, 預金は 3,000 円の"
 "減少です. 振替は支払の分類を変え, 現金, 預金, 通貨, 貸借の一致を保ちます."
 
-#: src/exchange/transfer.md:135
+#: src/exchange/transfer.md:133
 msgid ""
 "Applying the same `Portion 1 2` table again would move half the remaining "
 "rent balance. Add this adjusting entry once for the stated January 31 "
@@ -4427,11 +4474,11 @@ msgstr ""
 "同じ `Portion 1 2` の表を再び適用すると, 残っている家賃残高の半分が振り替わり"
 "ます. 指定した 1 月 31 日の調整ではこの整理仕訳を 1 回加えてください."
 
-#: src/exchange/transfer.md:143
+#: src/exchange/transfer.md:141
 msgid "`from .-> to \\|% Relabel`"
 msgstr "`from .-> to \\|% Relabel`"
 
-#: src/exchange/transfer.md:143
+#: src/exchange/transfer.md:141
 msgid ""
 "Move the whole exact balance from source to destination. The bases omit "
 "`Hat`/`Not`; the destination's direction is derived to retain the source "
@@ -4440,19 +4487,19 @@ msgstr ""
 "厳密な残高全体を振替元から振替先へ移します. 基底には `Hat`/`Not` を含めませ"
 "ん. 振替先の方向は, 振替元残高の借方または貸方の側を保つように決まります."
 
-#: src/exchange/transfer.md:144
+#: src/exchange/transfer.md:142
 msgid "`from .-> to \\|% Portion n d`"
 msgstr "`from .-> to \\|% Portion n d`"
 
-#: src/exchange/transfer.md:144
+#: src/exchange/transfer.md:142
 msgid "Move `n/d` of the balance, with `0 < n <= d`."
 msgstr "残高の `n/d` を振り替えます. `0 < n <= d` が必要です."
 
-#: src/exchange/transfer.md:145
+#: src/exchange/transfer.md:143
 msgid "`mkTransferTable rows`"
 msgstr "`mkTransferTable rows`"
 
-#: src/exchange/transfer.md:145
+#: src/exchange/transfer.md:143
 msgid ""
 "Validate rows and return `Either`. Reject invalid portions, overlapping "
 "sources, and backward flow, including a cycle or a row to itself. Keep the "
@@ -4461,11 +4508,11 @@ msgstr ""
 "行を検証して `Either` を返します. 不正な割合, 振替元の重複, 循環や自分自身へ"
 "の行を含む逆向きの流れを拒否します. 書いた行の順を保ちます."
 
-#: src/exchange/transfer.md:146
+#: src/exchange/transfer.md:144
 msgid "`transferEntries table record`"
 msgstr "`transferEntries table record`"
 
-#: src/exchange/transfer.md:146
+#: src/exchange/transfer.md:144
 msgid ""
 "Return `Either` containing only the additional cancellation and destination "
 "terms. Read exact balances; retain the original record by adding the result "
@@ -4474,17 +4521,17 @@ msgstr ""
 "追加する取消しと振替先の項だけを含む `Either` を返します. 厳密な残高を読みま"
 "す. 結果を `.+` で加えて元の記録を保持してください."
 
-#: src/exchange/transfer.md:147
+#: src/exchange/transfer.md:145
 msgid "`transferEntriesWith rounding table record`"
 msgstr "`transferEntriesWith rounding table record`"
 
-#: src/exchange/transfer.md:147
+#: src/exchange/transfer.md:145
 msgid ""
 "Choose the rounding rule for portions. The default of `transferEntries` is "
 "`Nearest`."
 msgstr "割合の丸め規則を選びます. `transferEntries` の既定値は `Nearest` です."
 
-#: src/exchange/transfer.md:149
+#: src/exchange/transfer.md:147
 msgid ""
 "The preprint orders rules by source base; the accounting table instead uses "
 "the supplied row order. Each row reads the balances left by earlier rows. A "
@@ -4497,7 +4544,7 @@ msgstr ""
 "は, 仕訳を加えた後に選択した振替元をゼロにし, 再適用しても変化しません. 割合"
 "を振り替える表は一般に再適用で変化します."
 
-#: src/exchange/transfer.md:151
+#: src/exchange/transfer.md:149
 msgid ""
 "A transfer can fail on selected invalid terms, unclassified accounts, or an "
 "amount that cannot be represented under the rounding rule. Handle `Left` "
@@ -4511,7 +4558,7 @@ msgstr ""
 "ラーの検査](../algebra/redundant.md#construction-and-scalar-checks)にあるよう"
 "に, `.@` には正で有限の金額を渡してください."
 
-#: src/exchange/transfer.md:153
+#: src/exchange/transfer.md:151
 msgid ""
 "The generic `ExchangeAlgebra.Algebra.Transfer` API works on individual terms "
 "and is separate from this accounting API. Unit conversion changes the "
@@ -4537,7 +4584,7 @@ msgstr ""
 
 #: src/journal/journal.md:5
 msgid ""
-"Use exchangealgebra-0.7.0.1 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.0.0 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "The example attaches notes to the month's transactions from [Add the month's "
 "transactions](../algebra/redundant.md#add-the-months-transactions), adds a "
@@ -4546,7 +4593,7 @@ msgid ""
 "(../algebra/definitions.md#notes)."
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で準備したプロジェクトで, exchangealgebra-0.7.0.0 "
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.0.0 "
 "を使います. [月内の取引を足す](../algebra/redundant.md#add-the-months-"
 "transactions)の取引に注記を付け, 2 月の購入を加えたうえで, 注記, 基底, 日付範"
 "囲で仕訳を抽出します. 注記の集合, 有限の仕訳帳, その演算は[定義 10〜12](../"
@@ -4574,11 +4621,11 @@ msgstr "共通のインポートと言語拡張"
 msgid "Common declarations"
 msgstr "共通の宣言"
 
-#: src/journal/journal.md:61
+#: src/journal/journal.md:59
 msgid "Declare a note containing the date and description:"
 msgstr "日付と説明を含む摘要を宣言してください:"
 
-#: src/journal/journal.md:64
+#: src/journal/journal.md:62
 msgid ""
 "-- | A year, month, and day, compared in calendar order for the valid dates "
 "used here.\n"
@@ -4588,43 +4635,43 @@ msgstr ""
 "-- | 年, 月, 日を表し, 例で使う有効な日付を暦順に比較します.\n"
 "-- この別名は日付を検証せず, 他の整数の組と型で区別しません.\n"
 
-#: src/journal/journal.md:67
+#: src/journal/journal.md:65
 msgid "-- | Date and description shared by all terms in one journal entry.\n"
 msgstr "-- | 1 つの仕訳を構成する全ての項で共有する日付と摘要です.\n"
 
-#: src/journal/journal.md:70
+#: src/journal/journal.md:68
 msgid "-- ^ Calendar date of the transaction.\n"
 msgstr "-- ^ 取引の暦日です.\n"
 
-#: src/journal/journal.md:71
+#: src/journal/journal.md:69
 msgid "-- ^ Human-readable description.\n"
 msgstr "-- ^ 人が読むための摘要です.\n"
 
-#: src/journal/journal.md:75 src/bookkeeping/admission.md:50
-#: src/bookkeeping/trial-balance.md:52 src/bookkeeping/adjustment.md:53
-#: src/bookkeeping/closing.md:54 src/bookkeeping/statements.md:56
-#: src/bookkeeping/consolidation.md:59 src/io/input.md:74 src/io/output.md:60
+#: src/journal/journal.md:73 src/bookkeeping/admission.md:48
+#: src/bookkeeping/trial-balance.md:50 src/bookkeeping/adjustment.md:51
+#: src/bookkeeping/closing.md:52 src/bookkeeping/statements.md:54
+#: src/bookkeeping/consolidation.md:57 src/io/input.md:74 src/io/output.md:58
 msgid "\"\""
 msgstr "\"\""
 
-#: src/journal/journal.md:76
+#: src/journal/journal.md:74
 msgid ""
 "-- | Metadata for the withdrawal; the blank note is reserved for "
 "aggregation.\n"
 msgstr "-- | 引き出しのメタデータです. 空の摘要は集約のために予約します.\n"
 
-#: src/journal/journal.md:79 src/journal/journal.md:134
-#: src/bookkeeping/admission.md:77 src/bookkeeping/admission.md:79
-#: src/bookkeeping/trial-balance.md:75 src/bookkeeping/trial-balance.md:77
-#: src/bookkeeping/adjustment.md:76 src/bookkeeping/adjustment.md:78
-#: src/bookkeeping/closing.md:77 src/bookkeeping/closing.md:79
-#: src/bookkeeping/statements.md:79 src/bookkeeping/statements.md:81
-#: src/bookkeeping/consolidation.md:82 src/bookkeeping/consolidation.md:84
-#: src/io/output.md:83 src/io/output.md:85
+#: src/journal/journal.md:77 src/journal/journal.md:132
+#: src/bookkeeping/admission.md:75 src/bookkeeping/admission.md:77
+#: src/bookkeeping/trial-balance.md:73 src/bookkeeping/trial-balance.md:75
+#: src/bookkeeping/adjustment.md:74 src/bookkeeping/adjustment.md:76
+#: src/bookkeeping/closing.md:75 src/bookkeeping/closing.md:77
+#: src/bookkeeping/statements.md:77 src/bookkeeping/statements.md:79
+#: src/bookkeeping/consolidation.md:80 src/bookkeeping/consolidation.md:82
+#: src/io/output.md:81 src/io/output.md:83
 msgid "\"Withdrawal from Bank A\""
 msgstr "\"Withdrawal from Bank A\""
 
-#: src/journal/journal.md:82
+#: src/journal/journal.md:80
 msgid ""
 "`EntryDate` is a tuple ordered by year, month, and day. The example supplies "
 "valid dates directly; the alias performs no calendar validation. `EntryNote` "
@@ -4638,7 +4685,7 @@ msgstr ""
 "自動的に備えます. 特別な空の摘要を `plank` で定義してください. 残りのメソッド"
 "には既定の実装があります."
 
-#: src/journal/journal.md:84
+#: src/journal/journal.md:82
 msgid ""
 "The value `EntryNote (0, 0, 0) \"\"` is reserved for the empty note and is "
 "not a transaction date. `plank` is also the all-notes wildcard for "
@@ -4653,11 +4700,11 @@ msgstr ""
 "に等しい 2 つの仕訳はキーを共有し, 項が加算されます. 別々に選ぶ必要があれば, "
 "取引識別子を摘要に含めてください."
 
-#: src/journal/journal.md:86
+#: src/journal/journal.md:84
 msgid "Attach notes to the month"
 msgstr "月の取引に摘要を付ける"
 
-#: src/journal/journal.md:88
+#: src/journal/journal.md:86
 msgid ""
 "Construct each transaction as an algebra, then attach its note once with `.|"
 "`. The note operator `.|` (`infix 5`) binds more tightly than `.+` (`infixr "
@@ -4670,47 +4717,47 @@ msgstr ""
 "は和を括弧で囲んでください. 仕訳帳の出力で `.|` の後に摘要を表示する場合も, "
 "その前の和は括弧で囲まれます."
 
-#: src/journal/journal.md:111
+#: src/journal/journal.md:109
 msgid "-- | January 20: buy goods for 500 yen in cash.\n"
 msgstr "-- | 1 月 20 日: 現金で商品を 500 円仕入れます.\n"
 
-#: src/journal/journal.md:116
+#: src/journal/journal.md:114
 msgid "-- | January 25: exchange 1,500 yen for 10 dollars without a fee.\n"
 msgstr "-- | 1 月 25 日: 手数料なしで 1,500 円を 10 ドルに交換します.\n"
 
-#: src/journal/journal.md:121
+#: src/journal/journal.md:119
 msgid "-- | February 1: buy goods for 400 yen in cash.\n"
 msgstr "-- | 2 月 1 日: 現金で商品を 400 円仕入れます.\n"
 
-#: src/journal/journal.md:126
+#: src/journal/journal.md:124
 msgid ""
 "-- | Metadata for the February purchase, excluded by the January date "
 "range.\n"
 msgstr "-- | 2 月の仕入のメタデータです. 1 月の期間選択では除かれます.\n"
 
-#: src/journal/journal.md:129 src/journal/journal.md:135
-#: src/bookkeeping/admission.md:81 src/bookkeeping/trial-balance.md:79
-#: src/bookkeeping/adjustment.md:80 src/bookkeeping/closing.md:81
-#: src/bookkeeping/statements.md:83 src/bookkeeping/consolidation.md:86
-#: src/io/output.md:87
+#: src/journal/journal.md:127 src/journal/journal.md:133
+#: src/bookkeeping/admission.md:79 src/bookkeeping/trial-balance.md:77
+#: src/bookkeeping/adjustment.md:78 src/bookkeeping/closing.md:79
+#: src/bookkeeping/statements.md:81 src/bookkeeping/consolidation.md:84
+#: src/io/output.md:85
 msgid "\"Purchase of goods\""
 msgstr "\"Purchase of goods\""
 
-#: src/journal/journal.md:130
+#: src/journal/journal.md:128
 msgid ""
 "-- | January transactions and one February purchase, each with a date and "
 "description.\n"
 msgstr ""
 "-- | 1 月の取引と 2 月の仕入 1 件を, それぞれの日付と摘要で記録します.\n"
 
-#: src/journal/journal.md:136 src/bookkeeping/admission.md:83
-#: src/bookkeeping/trial-balance.md:81 src/bookkeeping/adjustment.md:82
-#: src/bookkeeping/closing.md:83 src/bookkeeping/statements.md:85
-#: src/bookkeeping/consolidation.md:88 src/io/output.md:89
+#: src/journal/journal.md:134 src/bookkeeping/admission.md:81
+#: src/bookkeeping/trial-balance.md:79 src/bookkeeping/adjustment.md:80
+#: src/bookkeeping/closing.md:81 src/bookkeeping/statements.md:83
+#: src/bookkeeping/consolidation.md:86 src/io/output.md:87
 msgid "\"Yen-dollar exchange\""
 msgstr "\"Yen-dollar exchange\""
 
-#: src/journal/journal.md:140
+#: src/journal/journal.md:138
 msgid ""
 "The two terms of the January 10 withdrawal share `withdrawalNote`. The "
 "January 15 withdrawal has a different date, so it remains separately "
@@ -4723,7 +4770,7 @@ msgstr ""
 "で加えると, 摘要を保ち, 共通の摘要では項の列を連結します. 項の相殺は行いませ"
 "ん."
 
-#: src/journal/journal.md:142
+#: src/journal/journal.md:140
 msgid ""
 "The January 20 purchase debits Purchases and credits Cash. The January 25 "
 "exchange reduces yen cash by 1,500 yen and increases dollar cash by 10 "
@@ -4736,7 +4783,7 @@ msgstr ""
 "を 10 ドル増やします. 額の合計では通貨を分けてください. 円とドルの換算前の数"
 "値は, 共通単位での貸借比較にはなりません."
 
-#: src/journal/journal.md:144
+#: src/journal/journal.md:142
 msgid ""
 "On February 1, the business buys another 400 yen of goods for cash. Record a "
 "debit to Purchases and a credit to Cash, both for 400 yen. `transactions` "
@@ -4746,11 +4793,11 @@ msgstr ""
 "に Cash を各 400 円記録してください. `transactions` は 1 月の 4 件とこの 2 月"
 "の仕訳を含みます."
 
-#: src/journal/journal.md:146
+#: src/journal/journal.md:144
 msgid "Select by note, base, and date"
 msgstr "摘要, 基底, 日付で選ぶ"
 
-#: src/journal/journal.md:148
+#: src/journal/journal.md:146
 msgid ""
 "For a date range, test the date field with `filterWithNote`. Use an "
 "inclusive lower bound and an exclusive upper bound:"
@@ -4758,15 +4805,15 @@ msgstr ""
 "日付の範囲では `filterWithNote` で日付フィールドを検査してください. 下限を含"
 "め, 上限を含めない範囲を使ってください:"
 
-#: src/journal/journal.md:151
+#: src/journal/journal.md:149
 msgid "-- | Select entries with an inclusive lower and exclusive upper date.\n"
 msgstr "-- | 下限の日付を含み上限の日付を含まない範囲で仕訳を選びます.\n"
 
-#: src/journal/journal.md:154
+#: src/journal/journal.md:152
 msgid "-- | Keep the notes while selecting the dates in January.\n"
 msgstr "-- | 摘要を保って 1 月の日付を選びます.\n"
 
-#: src/journal/journal.md:160
+#: src/journal/journal.md:158
 msgid ""
 "`january` contains the four January entries and excludes the February 1 "
 "purchase. The predicate selects by date even when the descriptions differ. "
@@ -4779,11 +4826,11 @@ msgstr ""
 "ともに含む摘要全体の一致で選びます. `projWithBase` は摘要を保持して項を選び, "
 "`projWithNoteBase` は両方の制限を合わせます."
 
-#: src/journal/journal.md:162
+#: src/journal/journal.md:160
 msgid "Total amounts and combine notes"
 msgstr "額を合計して摘要をまとめる"
 
-#: src/journal/journal.md:164
+#: src/journal/journal.md:162
 msgid ""
 "Print the February entry before and after date selection, the selected "
 "January records, the gross cash amount, and the cash balances:"
@@ -4791,50 +4838,50 @@ msgstr ""
 "日付による選択の前後で 2 月の仕訳を出力し, 選んだ 1 月の記録, 現金の総額, 現"
 "金の残高も出力してください:"
 
-#: src/journal/journal.md:170
+#: src/journal/journal.md:168
 msgid ""
 "-- | Ask questions by note, base, and date, then combine notes for net "
 "balances.\n"
 msgstr ""
 "-- | 摘要, 基底, 日付で問い合わせ, 残高を求めるために摘要をまとめます.\n"
 
-#: src/journal/journal.md:174
+#: src/journal/journal.md:172
 msgid "\"February 1 entry before date selection\""
 msgstr "\"February 1 entry before date selection\""
 
-#: src/journal/journal.md:176
+#: src/journal/journal.md:174
 msgid "\"February 1 entry after January selection\""
 msgstr "\"February 1 entry after January selection\""
 
-#: src/journal/journal.md:178
+#: src/journal/journal.md:176
 msgid "\"January 10 entry\""
 msgstr "\"January 10 entry\""
 
-#: src/journal/journal.md:179
+#: src/journal/journal.md:177
 msgid "\"January 10 cash terms\""
 msgstr "\"January 10 cash terms\""
 
-#: src/journal/journal.md:181
+#: src/journal/journal.md:179
 msgid "\"January yen cash terms\""
 msgstr "\"January yen cash terms\""
 
-#: src/journal/journal.md:183
+#: src/journal/journal.md:181
 msgid "\"January gross yen cash amount\""
 msgstr "\"January gross yen cash amount\""
 
-#: src/journal/journal.md:185
+#: src/journal/journal.md:183
 msgid "\"January cash balances by currency\""
 msgstr "\"January cash balances by currency\""
 
-#: src/journal/journal.md:187
+#: src/journal/journal.md:185
 msgid "\"Gathered January record\""
 msgstr "\"Gathered January record\""
 
-#: src/journal/journal.md:188
+#: src/journal/journal.md:186
 msgid "\"Bar across notes at plank\""
 msgstr "\"Bar across notes at plank\""
 
-#: src/journal/journal.md:191
+#: src/journal/journal.md:189
 msgid ""
 "Run `stack exec -- ghc -Wall -Werror Main.hs -o journal-example`, then run "
 "`./journal-example` in your project directory. The program prints:"
@@ -4843,7 +4890,7 @@ msgstr ""
 "journal-example` を実行し, 続いて `./journal-example` を実行してください. プ"
 "ログラムは次を出力します:"
 
-#: src/journal/journal.md:193
+#: src/journal/journal.md:191
 msgid ""
 "```text\n"
 "February 1 entry before date selection: (400:@Not:<(Purchases,Yen) .+ "
@@ -4901,7 +4948,7 @@ msgstr ""
 "+ 5000:@Hat:<(Deposits,Yen) .+ 500:@Not:<(Purchases,Yen)\n"
 "```"
 
-#: src/journal/journal.md:205
+#: src/journal/journal.md:203
 msgid ""
 "`February 1 entry before date selection` contains the 400-yen purchase with "
 "its February date. `February 1 entry after January selection` is `0`, so the "
@@ -4911,7 +4958,7 @@ msgstr ""
 "に含みます. `February 1 entry after January selection` は `0` なので, この仕"
 "入は 1 月の選択結果には含まれません."
 
-#: src/journal/journal.md:207
+#: src/journal/journal.md:205
 msgid ""
 "`January gross yen cash amount` is 7,000 yen: increases of 3,000 and 2,000 "
 "plus decreases of 500 and 1,500. `norm` counts all selected amounts in both "
@@ -4925,7 +4972,7 @@ msgstr ""
 "殺は行いません. 続いて `bar` が勘定科目と通貨の基底ごとに相殺します. 現金の変"
 "化は 3,000 円と 10 ドルです."
 
-#: src/journal/journal.md:209
+#: src/journal/journal.md:207
 msgid ""
 "`Journal.gather Journal.plank january` combines all entries under the empty "
 "note without canceling opposing terms. `bar january` combines the notes "
@@ -4942,19 +4989,19 @@ msgstr ""
 "`Journal.map bar january` を使ってください. 元の項の詳細が必要なときは "
 "`january` 自体を保持してください."
 
-#: src/journal/journal.md:215 src/bookkeeping/admission.md:174
-#: src/bookkeeping/trial-balance.md:239 src/bookkeeping/adjustment.md:249
-#: src/bookkeeping/closing.md:265 src/bookkeeping/statements.md:293
-#: src/bookkeeping/consolidation.md:323 src/io/input.md:148
-#: src/io/output.md:370
+#: src/journal/journal.md:213 src/bookkeeping/admission.md:172
+#: src/bookkeeping/trial-balance.md:237 src/bookkeeping/adjustment.md:247
+#: src/bookkeeping/closing.md:263 src/bookkeeping/statements.md:291
+#: src/bookkeeping/consolidation.md:321 src/io/input.md:148
+#: src/io/output.md:368
 msgid "Type or operation"
 msgstr "型または演算"
 
-#: src/journal/journal.md:217
+#: src/journal/journal.md:215
 msgid "`Note n`"
 msgstr "`Note n`"
 
-#: src/journal/journal.md:217
+#: src/journal/journal.md:215
 msgid ""
 "Requires `Show`, `Eq`, `Ord`, `Hashable`, and `Typeable`. Define `plank`; "
 "`isPlank` defaults to equality with `plank`."
@@ -4962,11 +5009,11 @@ msgstr ""
 "`Show`, `Eq`, `Ord`, `Hashable`, `Typeable` が必要です. `plank` を定義してく"
 "ださい. `isPlank` の既定値は `plank` との等値比較です."
 
-#: src/journal/journal.md:218
+#: src/journal/journal.md:216
 msgid "`algebra .\\| note`"
 msgstr "`algebra .\\| note`"
 
-#: src/journal/journal.md:218
+#: src/journal/journal.md:216
 msgid ""
 "Attach one note to all terms of an algebra. A zero algebra produces an empty "
 "journal."
@@ -4974,28 +5021,28 @@ msgstr ""
 "代数の全ての項に 1 つの摘要を付けます. ゼロの代数からは空の仕訳帳が得られま"
 "す."
 
-#: src/journal/journal.md:219
+#: src/journal/journal.md:217
 msgid "`Journal.fromList entries`"
 msgstr "`Journal.fromList entries`"
 
-#: src/journal/journal.md:219
+#: src/journal/journal.md:217
 msgid ""
 "Sum a list of journals, combining equal note keys with redundant addition."
 msgstr "仕訳帳のリストを合計し, 等しい摘要のキーでは冗長加算で合わせます."
 
-#: src/journal/journal.md:220
+#: src/journal/journal.md:218
 msgid "`Journal.sigma items f`"
 msgstr "`Journal.sigma items f`"
 
-#: src/journal/journal.md:220
+#: src/journal/journal.md:218
 msgid "Sum the journals produced by applying `f` to the items."
 msgstr "各要素に `f` を適用して得られる仕訳帳を合計します."
 
-#: src/journal/journal.md:221
+#: src/journal/journal.md:219
 msgid "`Journal.projWithNote notes journal`"
 msgstr "`Journal.projWithNote notes journal`"
 
-#: src/journal/journal.md:221
+#: src/journal/journal.md:219
 msgid ""
 "Select exact note keys. A list containing `plank` selects all notes; an "
 "empty list selects none."
@@ -5003,21 +5050,21 @@ msgstr ""
 "摘要のキー全体の一致で選びます. `plank` を含むリストは全摘要を選び, 空のリス"
 "トは何も選びません."
 
-#: src/journal/journal.md:222
+#: src/journal/journal.md:220
 msgid "`Journal.projWithBase bases journal`"
 msgstr "`Journal.projWithBase bases journal`"
 
-#: src/journal/journal.md:222
+#: src/journal/journal.md:220
 msgid ""
 "Select matching terms at every note. Drop a note whose selected algebra is "
 "zero."
 msgstr "各摘要から一致する項を選びます. 選んだ代数がゼロになる摘要は除きます."
 
-#: src/journal/journal.md:223
+#: src/journal/journal.md:221
 msgid "`Journal.projWithNoteBase notes bases journal`"
 msgstr "`Journal.projWithNoteBase notes bases journal`"
 
-#: src/journal/journal.md:223
+#: src/journal/journal.md:221
 msgid ""
 "Restrict notes and bases. An empty note list or a list containing `plank` "
 "imposes no note restriction. An empty base list selects nothing."
@@ -5025,49 +5072,49 @@ msgstr ""
 "摘要と基底を制限します. 摘要のリストが空または `plank` を含む場合は, 摘要を制"
 "限しません. 基底のリストが空なら何も選びません."
 
-#: src/journal/journal.md:224
+#: src/journal/journal.md:222
 msgid "`Journal.filterWithNote predicate journal`"
 msgstr "`Journal.filterWithNote predicate journal`"
 
-#: src/journal/journal.md:224
+#: src/journal/journal.md:222
 msgid "Keep note-algebra pairs satisfying the predicate."
 msgstr "述語を満たす摘要と代数の対を保持します."
 
-#: src/journal/journal.md:225
+#: src/journal/journal.md:223
 msgid "`Journal.toAlg journal`"
 msgstr "`Journal.toAlg journal`"
 
-#: src/journal/journal.md:225
+#: src/journal/journal.md:223
 msgid ""
 "Remove note keys and add their algebras, retaining term amounts without "
 "netting."
 msgstr "摘要のキーを除いて代数を加算し, 相殺せずに項の額を保持します."
 
-#: src/journal/journal.md:226
+#: src/journal/journal.md:224
 msgid "`Journal.gather note journal`"
 msgstr "`Journal.gather note journal`"
 
-#: src/journal/journal.md:226
+#: src/journal/journal.md:224
 msgid "Put the combined algebra under the specified note, without netting."
 msgstr "指定した摘要の下に代数をまとめます. 相殺は行いません."
 
-#: src/journal/journal.md:227
+#: src/journal/journal.md:225
 msgid "`bar journal`"
 msgstr "`bar journal`"
 
-#: src/journal/journal.md:227
+#: src/journal/journal.md:225
 msgid "Gather under `plank`, then net the combined algebra."
 msgstr "`plank` の下にまとめてから代数を相殺します."
 
-#: src/journal/journal.md:228
+#: src/journal/journal.md:226
 msgid "`Journal.map f journal`"
 msgstr "`Journal.map f journal`"
 
-#: src/journal/journal.md:228
+#: src/journal/journal.md:226
 msgid "Apply an algebra transformation separately at each note."
 msgstr "摘要ごとに代数の変換を適用します."
 
-#: src/journal/journal.md:230
+#: src/journal/journal.md:228
 msgid ""
 "Hat and scalar multiplication preserve note keys. `compress` aggregates "
 "within each note, while `norm` totals all amounts across notes. An account "
@@ -5096,7 +5143,7 @@ msgstr ""
 
 #: src/journal/agents.md:5
 msgid ""
-"Use exchangealgebra-0.7.0.1 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.0.0 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "The example extends [Record the withdrawal](../usage/withdrawal.md) from "
 "`HatBase (AccountTitles, Unit)` to `HatBase (AccountTitles, Owner, Unit)`. "
@@ -5104,7 +5151,7 @@ msgid ""
 "entity."
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で準備したプロジェクトで, exchangealgebra-0.7.0.0 "
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.0.0 "
 "を使います. [引き出しを記録する](../usage/withdrawal.md)の `HatBase "
 "(AccountTitles, Unit)` を `HatBase (AccountTitles, Owner, Unit)` に拡張しま"
 "す. 会計主体を識別する基底でも同じ代数演算が使えます."
@@ -5143,43 +5190,42 @@ msgstr "-- ^ 引き出しに応じて現金を払い出す銀行です.\n"
 msgid "-- | Account access for bases with an owner and a currency.\n"
 msgstr "-- | 会計主体と通貨を持つ基底で勘定科目へアクセスします.\n"
 
-#: src/journal/agents.md:59
+#: src/journal/agents.md:57
 msgid ""
 "`Business` and `BankA` identify the accounting entities. `Owner` is the "
-"wildcard element, used in queries to select both entities. `getAccountTitle` "
-"reads the account element, and `setAccountTitle` changes only that element. "
-"This custom base shape needs its own `ExBaseClass` instance; the `Alg` "
-"exchange operations are unchanged."
+"wildcard element, used in queries to select both entities. Declare an empty "
+"`ExBaseClass` instance for the new base. See [Declare the base instance](../"
+"algebra/bases.md#declare-the-base-instance) for the default methods."
 msgstr ""
-"`Business` と `BankA` は会計主体を識別します. `Owner` は問い合わせで両会計主"
-"体を選ぶワイルドカード要素です. `getAccountTitle` は勘定科目の要素を読み, "
-"`setAccountTitle` はその要素だけを変えます. この自作の基底の形には固有の "
-"`ExBaseClass` instance が必要ですが, `Alg` の交換代数演算は変わりません."
+"`Business` と `BankA` は会計主体を表します. `Owner` はワイルドカード要素で, "
+"問い合わせで両方の主体を選びます. 新しい基底には, 本体が空の `ExBaseClass` イ"
+"ンスタンスを宣言してください. 既定のメソッドについては [基底のインスタンスを"
+"宣言する](../algebra/bases.md#declare-the-base-instance) を参照してください."
 
-#: src/journal/agents.md:61
+#: src/journal/agents.md:59
 msgid "Record both sides of the withdrawal"
 msgstr "引き出しを両会計主体で記録する"
 
-#: src/journal/agents.md:63
+#: src/journal/agents.md:61
 msgid "Construct each entity's balanced record, then add the records:"
 msgstr "各会計主体の均衡した記録を構築し, 加えてください:"
 
-#: src/journal/agents.md:66
+#: src/journal/agents.md:64
 msgid "-- | The business receives cash and reduces its deposit asset.\n"
 msgstr "-- | 事業者は現金を受け取り, 預金資産を減らします.\n"
 
-#: src/journal/agents.md:70
+#: src/journal/agents.md:68
 msgid "-- | Bank A reduces its deposit liability and pays out cash.\n"
 msgstr "-- | A 銀行は預金負債を減らし, 現金を払い出します.\n"
 
-#: src/journal/agents.md:75
+#: src/journal/agents.md:73
 msgid ""
 "-- | Retain both owners' records in one algebra without canceling between "
 "owners.\n"
 msgstr ""
 "-- | 会計主体間で相殺せず, 両会計主体の記録を 1 つの代数に保持します.\n"
 
-#: src/journal/agents.md:81
+#: src/journal/agents.md:79
 msgid ""
 "The business debits Cash and credits Deposits. Bank A debits DepositPayable, "
 "an ordinary liability account for deposits accepted, and credits Cash. The "
@@ -5192,7 +5238,7 @@ msgstr ""
 "貸借の側が貸方なので, 銀行の負債の減少は方向が `Hat` でも借方です. したがって"
 "銀行の両項は `Hat` を使いますが, 借方と貸方に分かれます."
 
-#: src/journal/agents.md:83
+#: src/journal/agents.md:81
 msgid ""
 "`DepositPayable` describes a bank deposit liability. `DepositsReceived` "
 "describes other deposits held, so the bank record uses `DepositPayable`. "
@@ -5203,11 +5249,11 @@ msgstr ""
 "預り金を表すので, 銀行の記録には `DepositPayable` を使います. この引き出しで"
 "はどちらの会計主体も収益や費用を記録しません. 全ての額は非負のままです."
 
-#: src/journal/agents.md:85
+#: src/journal/agents.md:83
 msgid "Select entities and corresponding terms"
 msgstr "会計主体と対応する項を選ぶ"
 
-#: src/journal/agents.md:87
+#: src/journal/agents.md:85
 msgid ""
 "Restrict the accounting entity element to read one entity's record. Select "
 "the deposit asset and liability with separate patterns:"
@@ -5215,17 +5261,17 @@ msgstr ""
 "会計主体の要素を制限して 1 会計主体の記録を読んでください. 別々のパターンで預"
 "金資産と負債を選んでください:"
 
-#: src/journal/agents.md:90
+#: src/journal/agents.md:88
 msgid "-- | Select one owner's complete accounting record.\n"
 msgstr "-- | 1 会計主体の会計記録全体を選びます.\n"
 
-#: src/journal/agents.md:93
+#: src/journal/agents.md:91
 msgid ""
 "-- | Select the business deposit asset and the bank's corresponding "
 "liability.\n"
 msgstr "-- | 事業者の預金資産と, それに対応する銀行の負債を選びます.\n"
 
-#: src/journal/agents.md:100
+#: src/journal/agents.md:98
 msgid ""
 "`recordOf Business` contains both business terms, and `recordOf BankA` "
 "contains both bank terms. The cash increase of the business corresponds to "
@@ -5239,11 +5285,11 @@ msgstr ""
 "と, 銀行も対応する預金負債を減らします. 同じ取引に関する対応ですが, 完全な基"
 "底は会計主体または勘定科目が異なるので, 項は自動的には相殺されません."
 
-#: src/journal/agents.md:102
+#: src/journal/agents.md:100
 msgid "Read every entity's balance in one pass"
 msgstr "全会計主体の残高を 1 回の走査で読む"
 
-#: src/journal/agents.md:104
+#: src/journal/agents.md:102
 msgid ""
 "`recordOf` reads one entity per query. To read the same balance for every "
 "entity, call `balanceMapBy` once instead of selecting each entity in turn. "
@@ -5256,13 +5302,13 @@ msgstr ""
 "す. 各項の基底から向きを除いた要素の組を受け取り, その項を集計するキーを "
 "`Just` で返すか, 項を読み飛ばす `Nothing` を返す関数を定義します:"
 
-#: src/journal/agents.md:107
+#: src/journal/agents.md:105
 msgid "-- | Key yen cash terms by owner and skip every other term.\n"
 msgstr ""
 "-- | 円の現金の項を会計主体ごとのキーに振り分け, それ以外の項を読み飛ばしま"
 "す.\n"
 
-#: src/journal/agents.md:113
+#: src/journal/agents.md:111
 msgid ""
 "`balanceMapBy cashOwner combined` traverses `combined` once and returns a "
 "`Map` from each entity that has yen cash terms to its net yen cash. Each net "
@@ -5276,7 +5322,7 @@ msgstr ""
 "銀行 A の払出しは `-3000` と読めます. 項がちょうど打ち消し合うキーも, 値 `0` "
 "で `Map` に残ります."
 
-#: src/journal/agents.md:115
+#: src/journal/agents.md:113
 msgid ""
 "The values are signed readouts, not members of the redundant algebra. Do not "
 "pass a negative net to `.@`, because every term value is nonnegative. Record "
@@ -5286,7 +5332,7 @@ msgstr ""
 "ので, 負の純額を `.@` に渡さないでください. 減少は `Hat` の項として記録しま"
 "す."
 
-#: src/journal/agents.md:117
+#: src/journal/agents.md:115
 msgid ""
 "`cashOwner` returns the `Owner` element stored in each yen cash term as the "
 "key. If a term records the wildcard element `Owner` because no entity "
@@ -5299,61 +5345,61 @@ msgstr ""
 "`balanceMapBy` はその項をキー `Owner` の下に集計します. このキーに入るのはそ"
 "うした項だけで, `Business` や `BankA` の項は含みません."
 
-#: src/journal/agents.md:119
+#: src/journal/agents.md:117
 msgid "Check each entity's record"
 msgstr "会計主体ごとの記録を確かめる"
 
-#: src/journal/agents.md:121
+#: src/journal/agents.md:119
 msgid ""
 "Print the entity selections, balance checks, and corresponding movements:"
 msgstr "会計主体で選んだ結果, 貸借の検査, 対応する変化を出力してください:"
 
-#: src/journal/agents.md:127
+#: src/journal/agents.md:125
 msgid ""
 "-- | Inspect each owner and the corresponding cash and deposit movements.\n"
 msgstr "-- | 会計主体ごとの記録と, 対応する現金および預金の変化を調べます.\n"
 
-#: src/journal/agents.md:131
+#: src/journal/agents.md:129
 msgid "\"Business record\""
 msgstr "\"Business record\""
 
-#: src/journal/agents.md:132
+#: src/journal/agents.md:130
 msgid "\"Bank A record\""
 msgstr "\"Bank A record\""
 
-#: src/journal/agents.md:133
+#: src/journal/agents.md:131
 msgid "\"Business record is balanced\""
 msgstr "\"Business record is balanced\""
 
-#: src/journal/agents.md:134
+#: src/journal/agents.md:132
 msgid "\"Bank A record is balanced\""
 msgstr "\"Bank A record is balanced\""
 
-#: src/journal/agents.md:135
+#: src/journal/agents.md:133
 msgid "\"Combined record is balanced\""
 msgstr "\"Combined record is balanced\""
 
-#: src/journal/agents.md:136
+#: src/journal/agents.md:134
 msgid "\"Bank liability decrease side\""
 msgstr "\"Bank liability decrease side\""
 
-#: src/journal/agents.md:137
+#: src/journal/agents.md:135
 msgid "\"Corresponding deposit changes\""
 msgstr "\"Corresponding deposit changes\""
 
-#: src/journal/agents.md:138
+#: src/journal/agents.md:136
 msgid "\"Cash changes with owners retained\""
 msgstr "\"Cash changes with owners retained\""
 
-#: src/journal/agents.md:139
+#: src/journal/agents.md:137
 msgid "\"Net yen cash by owner\""
 msgstr "\"Net yen cash by owner\""
 
-#: src/journal/agents.md:140
+#: src/journal/agents.md:138
 msgid "\"Bar retains separate owners\""
 msgstr "\"Bar retains separate owners\""
 
-#: src/journal/agents.md:143
+#: src/journal/agents.md:141
 msgid ""
 "Run `stack exec -- ghc -Wall -Werror Main.hs -o agents-example`, then run `./"
 "agents-example` in your project directory. The program prints:"
@@ -5362,7 +5408,7 @@ msgstr ""
 "agents-example` を実行し, 続いて `./agents-example` を実行してください. プロ"
 "グラムは次を出力します:"
 
-#: src/journal/agents.md:158
+#: src/journal/agents.md:156
 msgid ""
 "The business, bank, and combined records are balanced in yen. `Net yen cash "
 "by owner` shows both entities' cash changes in one result. Check each entity "
@@ -5378,7 +5424,7 @@ msgstr ""
 "るので, `Bar retains separate owners` は依然として両会計主体の現金の項を含み"
 "ます."
 
-#: src/journal/agents.md:160
+#: src/journal/agents.md:158
 msgid ""
 "The accounting entity element identifies the entity whose record contains "
 "the term. Counterparty identity is separate. With only one business and one "
@@ -5393,29 +5439,25 @@ msgstr ""
 "note-type)で説明したように, 相手方か共通の取引識別子を摘要の型に加えてくださ"
 "い."
 
-#: src/journal/agents.md:162
-msgid "Tested with exchangealgebra-0.7.0.1 on 2026-12-01."
-msgstr "2026-12-01 に exchangealgebra-0.7.0.1 で検証しました."
-
-#: src/journal/agents.md:166
+#: src/journal/agents.md:164
 msgid "Construction or operation"
 msgstr "構築または演算"
 
-#: src/journal/agents.md:168
+#: src/journal/agents.md:166
 msgid "`HatBase (AccountTitles, Owner, Unit)`"
 msgstr "`HatBase (AccountTitles, Owner, Unit)`"
 
-#: src/journal/agents.md:168
+#: src/journal/agents.md:166
 msgid ""
 "Identify the account, the accounting entity, and the currency. Direction is "
 "separate from the tuple."
 msgstr "勘定科目, 会計主体, 通貨を識別します. 方向はタプルの外にあります."
 
-#: src/journal/agents.md:169
+#: src/journal/agents.md:167
 msgid "`Element Owner`"
 msgstr "`Element Owner`"
 
-#: src/journal/agents.md:169
+#: src/journal/agents.md:167
 msgid ""
 "Supply a wildcard element and derive consistent equality, ordering, and "
 "hashing."
@@ -5423,39 +5465,41 @@ msgstr ""
 "ワイルドカード要素を定義し, 整合する等値比較, 順序, ハッシュを導出してくださ"
 "い."
 
-#: src/journal/agents.md:170
+#: src/journal/agents.md:168
 msgid "`ExBaseClass` instance"
 msgstr "`ExBaseClass` instance"
 
-#: src/journal/agents.md:170
+#: src/journal/agents.md:168
 msgid ""
-"Read and replace the account while preserving entity, currency, and "
-"direction."
-msgstr "会計主体, 通貨, 方向を保ちながら勘定科目を読み出し, 置き換えます."
+"Use the default methods to read and replace the account title while "
+"preserving entity, currency, and direction."
+msgstr ""
+"既定のメソッドで勘定科目を読み取り, 会計主体, 通貨, 方向を保ったまま置き換え"
+"ます."
 
-#: src/journal/agents.md:171
+#: src/journal/agents.md:169
 msgid "`proj [HatNot :< ((.#), owner, (.#))]`"
 msgstr "`proj [HatNot :< ((.#), owner, (.#))]`"
 
-#: src/journal/agents.md:171
+#: src/journal/agents.md:169
 msgid "Select one entity across accounts, directions, and currencies."
 msgstr "勘定科目, 方向, 通貨を制限せずに 1 会計主体を選びます."
 
-#: src/journal/agents.md:172
+#: src/journal/agents.md:170
 msgid "`proj [HatNot :< (Cash, (.#), Yen)]`"
 msgstr "`proj [HatNot :< (Cash, (.#), Yen)]`"
 
-#: src/journal/agents.md:172
+#: src/journal/agents.md:170
 msgid ""
 "Select yen cash movements across entities, retaining the accounting entity "
 "elements."
 msgstr "会計主体の要素を保って, 会計主体をまたいだ円の現金の変化を選びます."
 
-#: src/journal/agents.md:173
+#: src/journal/agents.md:171
 msgid "`balanceMapBy cashOwner combined`"
 msgstr "`balanceMapBy cashOwner combined`"
 
-#: src/journal/agents.md:173
+#: src/journal/agents.md:171
 msgid ""
 "Read the net yen cash of every entity in one traversal. Each value is the "
 "`Not` total minus the `Hat` total and can be negative."
@@ -5463,25 +5507,25 @@ msgstr ""
 "全会計主体の円の現金の純額を 1 回の走査で読みます. 各値は `Not` の合計から "
 "`Hat` の合計を引いた値で, 負になりえます."
 
-#: src/journal/agents.md:174
+#: src/journal/agents.md:172
 msgid "`balance (recordOf owner)`"
 msgstr "`balance (recordOf owner)`"
 
-#: src/journal/agents.md:174
+#: src/journal/agents.md:172
 msgid ""
 "Compare debit and credit sums for the selected entity. The example uses only "
 "yen."
 msgstr "選択した会計主体の借方と貸方の合計を比べます. 例では円だけを使います."
 
-#: src/journal/agents.md:175
+#: src/journal/agents.md:173
 msgid "`bar combined`"
 msgstr "`bar combined`"
 
-#: src/journal/agents.md:175
+#: src/journal/agents.md:173
 msgid "Net within each full base. Keep different entities separate."
 msgstr "完全な基底ごとに相殺します. 異なる会計主体は分けて保ちます."
 
-#: src/journal/agents.md:177
+#: src/journal/agents.md:175
 msgid ""
 "The accounting entity element set is an ordinary element set for a base "
 "under [Definitions 1–3](../algebra/definitions.md#element-structure). The "
@@ -5730,11 +5774,6 @@ msgstr ""
 msgid "\"Missing account attributes\""
 msgstr "\"Missing account attributes\""
 
-#: src/accounts/attributes.md:83 src/accounts/custom.md:240
-#: src/accounts/custom.md:290
-msgid "Tested with exchangealgebra-0.7.0.1 on 2026-11-30."
-msgstr "2026-11-30 に exchangealgebra-0.7.0.1 で検証しました."
-
 #: src/accounts/attributes.md:85
 msgid "English names in the built-in chart"
 msgstr "既定の勘定科目の英語名"
@@ -5813,11 +5852,11 @@ msgstr "負債"
 msgid "Equity"
 msgstr "純資産"
 
-#: src/accounts/builtin.md:297
+#: src/accounts/builtin.md:298
 msgid "The tables are generated from the account registry."
 msgstr "表は勘定科目の登録表から生成しています."
 
-#: src/accounts/builtin.md:302
+#: src/accounts/builtin.md:303
 msgid "Table generation code (excerpt)"
 msgstr "表を作るコード (抜粋)"
 
@@ -5836,13 +5875,13 @@ msgstr ""
 
 #: src/accounts/custom.md:5
 msgid ""
-"Use exchangealgebra-0.7.0.1 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.0.0 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "The example starts with an adjusted ledger for a shop and ends with a credit "
 "balance of 600 in owner's capital."
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.7.0.1 "
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.0.0 "
 "を使います. この例では店舗の決算整理後の元帳から決算仕訳を作成し, 元入金に "
 "600 の貸方残高があることを確かめます."
 
@@ -5889,16 +5928,16 @@ msgstr ""
 "いだ別名を取り除いてください. `closingTarget` に `OwnersCapital` を指定してく"
 "ださい."
 
-#: src/accounts/custom.md:37 src/accounts/custom.md:161
+#: src/accounts/custom.md:37 src/accounts/custom.md:159
 msgid "\"Owner's capital\""
 msgstr "\"Owner's capital\""
 
 #: src/accounts/custom.md:38 src/accounts/custom.md:39
-#: src/accounts/custom.md:162 src/accounts/custom.md:163
+#: src/accounts/custom.md:160 src/accounts/custom.md:161
 msgid "\"元入金\""
 msgstr "\"元入金\""
 
-#: src/accounts/custom.md:40 src/accounts/custom.md:164
+#: src/accounts/custom.md:40 src/accounts/custom.md:162
 msgid "\"Equity: Owner's capital\""
 msgstr "\"Equity: Owner's capital\""
 
@@ -5985,18 +6024,20 @@ msgstr "勘定科目の型を基底で使う"
 #: src/accounts/custom.md:84
 msgid ""
 "Set `TitleOf (HatBase ShopTitle)` to `ShopTitle` in the `ExBaseClass` "
-"instance. `getAccountTitle` reads the title, and `setAccountTitle` replaces "
-"it while preserving the `Hat` or `Not` direction."
+"instance. The default methods read and replace the title while preserving "
+"the `Hat` or `Not` direction. See [Declare the base instance](../algebra/"
+"bases.md#declare-the-base-instance)."
 msgstr ""
 "`ExBaseClass` のインスタンスで `TitleOf (HatBase ShopTitle)` に `ShopTitle` "
-"を指定します. `getAccountTitle` は科目を読み出し, `setAccountTitle` は `Hat` "
-"または `Not` の方向を保ったまま科目を置き換えます."
+"を指定してください. 既定のメソッドは勘定科目を読み取り, `Hat` または `Not` の"
+"方向を保ったまま置き換えます. 詳しくは [基底のインスタンスを宣言する](../"
+"algebra/bases.md#declare-the-base-instance) を参照してください."
 
-#: src/accounts/custom.md:93
+#: src/accounts/custom.md:91
 msgid "Close the shop's ledger"
 msgstr "店舗の元帳を締め切る"
 
-#: src/accounts/custom.md:95
+#: src/accounts/custom.md:93
 msgid ""
 "The adjusted ledger records a debit of 1,000 to cash and a credit of 1,000 "
 "to sales, then a debit of 400 to cost of goods sold and a credit of 400 to "
@@ -6005,7 +6046,7 @@ msgstr ""
 "決算整理後の元帳では, 現金の借方と売上高の貸方にそれぞれ 1,000, 売上原価の借"
 "方と現金の貸方にそれぞれ 400 を記録しています. 現金の借方残高は 600 です."
 
-#: src/accounts/custom.md:97
+#: src/accounts/custom.md:95
 msgid ""
 "Pass `ledger` to `Closing.closingEntries`. On `Right additions`, add the "
 "closing entries to `ledger` with `.+`. Use `accountBalances` and "
@@ -6015,52 +6056,52 @@ msgstr ""
 "返ったら, `.+` で決算仕訳を `ledger` に加えてください. 締め切り後の残高は "
 "`accountBalances` と `balanceFor` で確認してください."
 
-#: src/accounts/custom.md:140
+#: src/accounts/custom.md:138
 msgid "-- ANCHOR: title\n"
 msgstr "-- ANCHOR: title\n"
 
-#: src/accounts/custom.md:152
+#: src/accounts/custom.md:150
 msgid "-- ANCHOR_END: title\n"
 msgstr "-- ANCHOR_END: title\n"
 
-#: src/accounts/custom.md:154
+#: src/accounts/custom.md:152
 msgid "-- ANCHOR: vocabulary\n"
 msgstr "-- ANCHOR: vocabulary\n"
 
-#: src/accounts/custom.md:171
+#: src/accounts/custom.md:169
 msgid "-- ANCHOR_END: vocabulary\n"
 msgstr "-- ANCHOR_END: vocabulary\n"
 
-#: src/accounts/custom.md:173
+#: src/accounts/custom.md:171
 msgid "-- ANCHOR: invalid-target\n"
 msgstr "-- ANCHOR: invalid-target\n"
 
-#: src/accounts/custom.md:190
+#: src/accounts/custom.md:188
 msgid "-- ANCHOR_END: invalid-target\n"
 msgstr "-- ANCHOR_END: invalid-target\n"
 
-#: src/accounts/custom.md:192
+#: src/accounts/custom.md:190
 msgid "-- ANCHOR: base\n"
 msgstr "-- ANCHOR: base\n"
 
-#: src/accounts/custom.md:197
+#: src/accounts/custom.md:193
 msgid "-- ANCHOR_END: base\n"
 msgstr "-- ANCHOR_END: base\n"
 
-#: src/accounts/custom.md:199
+#: src/accounts/custom.md:195
 msgid "-- ANCHOR: closing\n"
 msgstr "-- ANCHOR: closing\n"
 
-#: src/accounts/custom.md:214
+#: src/accounts/custom.md:210
 msgid "-- ANCHOR_END: closing\n"
 msgstr "-- ANCHOR_END: closing\n"
 
-#: src/accounts/custom.md:223 src/accounts/custom.md:276
+#: src/accounts/custom.md:219 src/accounts/custom.md:272
 msgid "From your Stack project directory, compile and run the program."
 msgstr ""
 "Stack プロジェクトのディレクトリで, プログラムをコンパイルして実行します."
 
-#: src/accounts/custom.md:230
+#: src/accounts/custom.md:226
 msgid ""
 "The first two lines report the target checks. The sales and cost of goods "
 "sold accounts then show `NoBalance`, and owner's capital shows a credit "
@@ -6069,11 +6110,11 @@ msgstr ""
 "最初の 2 行は締め先の検査結果です. 続いて売上高と売上原価には `NoBalance` が"
 "表示され, 元入金には 600 の貸方残高が表示されます."
 
-#: src/accounts/custom.md:242
+#: src/accounts/custom.md:238
 msgid "Use the JCCI chart"
 msgstr "日商の勘定科目を使う"
 
-#: src/accounts/custom.md:244
+#: src/accounts/custom.md:240
 msgid ""
 "Import `ExchangeAlgebra.Accounting.Account.Jcci` to use `JcciTitles` in a "
 "ledger limited to the library's Japan Chamber of Commerce and Industry "
@@ -6088,7 +6129,7 @@ msgstr ""
 "`Jcci.Cash` などのパターンシノニムを勘定科目に使います. 例のように `pattern "
 "Cash` を明示してインポートするには, `PatternSynonyms` を有効にしてください."
 
-#: src/accounts/custom.md:246
+#: src/accounts/custom.md:242
 msgid ""
 "Use `Jcci.widen` to convert a JCCI title to `AccountTitles`. Use "
 "`Jcci.narrow` to convert a built-in title to `Maybe JcciTitles`. For "
@@ -6104,7 +6145,7 @@ msgstr ""
 "カードは `AnyJcci` です. `Jcci.widen` は `Jcci.AnyJcci` を `AccountTitle` に"
 "写し, `Jcci.narrow` は `AccountTitle` を `Just Jcci.AnyJcci` に写します."
 
-#: src/accounts/custom.md:248
+#: src/accounts/custom.md:244
 msgid ""
 "To convert an entire ledger with account-only bases, use `mapBasePart "
 "Jcci.widen` to embed it in the built-in chart or `Jcci.narrowAlg` to "
@@ -6114,7 +6155,7 @@ msgstr ""
 "合は `mapBasePart Jcci.widen`, 日商の科目表に制限する場合は `Jcci.narrowAlg` "
 "を使ってください."
 
-#: src/accounts/custom.md:250
+#: src/accounts/custom.md:246
 msgid "Save this program as `Main.hs`."
 msgstr "このプログラムを `Main.hs` として保存します."
 
@@ -6134,11 +6175,11 @@ msgstr ""
 #: src/bookkeeping/admission.md:5 src/bookkeeping/trial-balance.md:5
 #: src/bookkeeping/adjustment.md:5 src/bookkeeping/closing.md:5
 msgid ""
-"Use exchangealgebra-0.7.0.1 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.0.0 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "Save the code blocks in their displayed order as `Main.hs`."
 msgstr ""
-"exchangealgebra-0.7.0.1 を, [Stack プロジェクトにパッケージを追加する](../"
+"exchangealgebra-0.8.0.0 を, [Stack プロジェクトにパッケージを追加する](../"
 "usage/installation.md#add-the-package-to-a-stack-project)で用意したプロジェク"
 "トで使ってください. コードブロックを表示順に並べ, `Main.hs` として保存してく"
 "ださい."
@@ -6169,30 +6210,30 @@ msgstr "前の章から引き継いだコード"
 msgid "-- | Currency element retained in the source journal.\n"
 msgstr "-- | 元の仕訳帳に残す通貨の要素です.\n"
 
-#: src/bookkeeping/admission.md:44 src/bookkeeping/trial-balance.md:46
-#: src/bookkeeping/adjustment.md:47 src/bookkeeping/closing.md:48
-#: src/bookkeeping/statements.md:50 src/bookkeeping/consolidation.md:53
-#: src/io/output.md:54
+#: src/bookkeeping/admission.md:42 src/bookkeeping/trial-balance.md:44
+#: src/bookkeeping/adjustment.md:45 src/bookkeeping/closing.md:46
+#: src/bookkeeping/statements.md:48 src/bookkeeping/consolidation.md:51
+#: src/io/output.md:52
 msgid "-- | Date and description; the example supplies valid calendar dates.\n"
 msgstr "-- | 日付と説明です. 例では有効な暦日を与えます.\n"
 
-#: src/bookkeeping/admission.md:51 src/bookkeeping/trial-balance.md:53
-#: src/bookkeeping/adjustment.md:54 src/bookkeeping/closing.md:55
-#: src/bookkeeping/statements.md:57 src/bookkeeping/consolidation.md:60
-#: src/io/output.md:61
+#: src/bookkeeping/admission.md:49 src/bookkeeping/trial-balance.md:51
+#: src/bookkeeping/adjustment.md:52 src/bookkeeping/closing.md:53
+#: src/bookkeeping/statements.md:55 src/bookkeeping/consolidation.md:58
+#: src/io/output.md:59
 msgid ""
 "-- | One entry with account and currency elements; the alias adds no "
 "validation.\n"
 msgstr "-- | 勘定科目と通貨の要素を持つ仕訳です. この別名は検証を加えません.\n"
 
-#: src/bookkeeping/admission.md:54 src/bookkeeping/trial-balance.md:56
-#: src/bookkeeping/adjustment.md:57 src/bookkeeping/closing.md:58
-#: src/bookkeeping/statements.md:60 src/bookkeeping/consolidation.md:63
-#: src/io/output.md:64
+#: src/bookkeeping/admission.md:52 src/bookkeeping/trial-balance.md:54
+#: src/bookkeeping/adjustment.md:55 src/bookkeeping/closing.md:56
+#: src/bookkeeping/statements.md:58 src/bookkeeping/consolidation.md:61
+#: src/io/output.md:62
 msgid "-- | January journal with one distinct note per transaction.\n"
 msgstr "-- | 取引ごとに異なる摘要を持つ 1 月の仕訳帳です.\n"
 
-#: src/bookkeeping/admission.md:61
+#: src/bookkeeping/admission.md:59
 msgid ""
 "Keep the account-and-currency base and a note containing the date and "
 "description. Each description is distinct within its date. The check applies "
@@ -6203,50 +6244,50 @@ msgstr ""
 "を重複させません. 検査は摘要ごとに項をまとめた単位で行います. 摘要が同じ仕訳"
 "は, 検査前にまとめられています."
 
-#: src/bookkeeping/admission.md:64 src/bookkeeping/trial-balance.md:62
-#: src/bookkeeping/adjustment.md:63 src/bookkeeping/closing.md:64
-#: src/bookkeeping/statements.md:66 src/bookkeeping/consolidation.md:69
-#: src/io/output.md:70
+#: src/bookkeeping/admission.md:62 src/bookkeeping/trial-balance.md:60
+#: src/bookkeeping/adjustment.md:61 src/bookkeeping/closing.md:62
+#: src/bookkeeping/statements.md:64 src/bookkeeping/consolidation.md:67
+#: src/io/output.md:68
 msgid ""
 "-- | Attach a January date and description after constructing all terms.\n"
 msgstr "-- | すべての項を構築してから, 1 月の日付と説明を付けます.\n"
 
-#: src/bookkeeping/admission.md:67 src/bookkeeping/trial-balance.md:65
-#: src/bookkeeping/adjustment.md:66 src/bookkeeping/closing.md:67
-#: src/bookkeeping/statements.md:69 src/bookkeeping/consolidation.md:72
-#: src/io/output.md:73
+#: src/bookkeeping/admission.md:65 src/bookkeeping/trial-balance.md:63
+#: src/bookkeeping/adjustment.md:64 src/bookkeeping/closing.md:65
+#: src/bookkeeping/statements.md:67 src/bookkeeping/consolidation.md:70
+#: src/io/output.md:71
 msgid "-- | January 1: capital paid into Bank A's savings account.\n"
 msgstr "-- | 1 月 1 日に, 資本金を A 銀行の普通預金口座へ払い込みます.\n"
 
-#: src/bookkeeping/admission.md:70 src/bookkeeping/trial-balance.md:68
-#: src/bookkeeping/adjustment.md:69 src/bookkeeping/closing.md:70
-#: src/bookkeeping/statements.md:72 src/bookkeeping/consolidation.md:75
-#: src/io/output.md:76
+#: src/bookkeeping/admission.md:68 src/bookkeeping/trial-balance.md:66
+#: src/bookkeeping/adjustment.md:67 src/bookkeeping/closing.md:68
+#: src/bookkeeping/statements.md:70 src/bookkeeping/consolidation.md:73
+#: src/io/output.md:74
 msgid "\"Opening capital\""
 msgstr "\"Opening capital\""
 
-#: src/bookkeeping/admission.md:73 src/bookkeeping/trial-balance.md:71
-#: src/bookkeeping/adjustment.md:72 src/bookkeeping/closing.md:73
-#: src/bookkeeping/statements.md:75 src/bookkeeping/consolidation.md:78
-#: src/io/output.md:79
+#: src/bookkeeping/admission.md:71 src/bookkeeping/trial-balance.md:69
+#: src/bookkeeping/adjustment.md:70 src/bookkeeping/closing.md:71
+#: src/bookkeeping/statements.md:73 src/bookkeeping/consolidation.md:76
+#: src/io/output.md:77
 msgid "-- | Transactions through January 30, before adjusting entries.\n"
 msgstr "-- | 決算整理前の, 1 月 30 日までの取引です.\n"
+
+#: src/bookkeeping/admission.md:83 src/bookkeeping/trial-balance.md:81
+#: src/bookkeeping/adjustment.md:82 src/bookkeeping/closing.md:83
+#: src/bookkeeping/statements.md:85 src/bookkeeping/consolidation.md:88
+#: src/io/output.md:89
+msgid "\"Cash sale\""
+msgstr "\"Cash sale\""
 
 #: src/bookkeeping/admission.md:85 src/bookkeeping/trial-balance.md:83
 #: src/bookkeeping/adjustment.md:84 src/bookkeeping/closing.md:85
 #: src/bookkeeping/statements.md:87 src/bookkeeping/consolidation.md:90
 #: src/io/output.md:91
-msgid "\"Cash sale\""
-msgstr "\"Cash sale\""
-
-#: src/bookkeeping/admission.md:87 src/bookkeeping/trial-balance.md:85
-#: src/bookkeeping/adjustment.md:86 src/bookkeeping/closing.md:87
-#: src/bookkeeping/statements.md:89 src/bookkeeping/consolidation.md:92
-#: src/io/output.md:93
 msgid "\"January and February rent\""
 msgstr "\"January and February rent\""
 
-#: src/bookkeeping/admission.md:91
+#: src/bookkeeping/admission.md:89
 msgid ""
 "On January 1, the owner contributes 10,000 yen of capital to Bank A’s "
 "savings account: debit Deposits and credit CapitalStock. The two withdrawals "
@@ -6259,7 +6300,7 @@ msgstr ""
 "5,000 円が残ります. 1 月 28 日に商品を現金 2,000 円で売り上げます. 借方は "
 "Cash, 貸方は Sales です. 三分法では, 売り上げた商品の原価を期末に計上します."
 
-#: src/bookkeeping/admission.md:93
+#: src/bookkeeping/admission.md:91
 msgid ""
 "The January 30 rent payment initially records all 1,200 yen as an expense. "
 "Keep the 600-yen deferral as a separate January 31 adjusting entry in "
@@ -6270,11 +6311,11 @@ msgstr ""
 "円の前払分は, [決算整理仕訳](adjustment.md#defer-rent-and-count-inventory)で "
 "1 月 31 日の独立した仕訳として加えます. 重ねて加えないでください."
 
-#: src/bookkeeping/admission.md:95
+#: src/bookkeeping/admission.md:93
 msgid "Express dollar cash in yen"
 msgstr "ドル現金の円換算"
 
-#: src/bookkeeping/admission.md:97
+#: src/bookkeeping/admission.md:95
 msgid ""
 "At January 31, the 10 dollars are worth 1,500 yen at 150 yen per dollar, the "
 "same rate as on January 25. The transfer in the preprint’s [Definition 9](../"
@@ -6293,7 +6334,7 @@ msgstr ""
 "$f(v)=150v$ の三つ組を使います. `Algebra.mapPosting` は, 該当する各項を置き換"
 "える形でこの三つ組を適用します. `Journal.map` は摘要ごとに換算を適用します."
 
-#: src/bookkeeping/admission.md:99
+#: src/bookkeeping/admission.md:97
 msgid ""
 "Use `mkTransferTable` to build the accounting transfer table in [Transfers]"
 "(../exchange/transfer.md). On success, `transferEntries` returns only the "
@@ -6308,34 +6349,34 @@ msgstr ""
 "の金額は同じです. 金額が変わる単位換算には `mapPosting` を使ってください. "
 "`MulBy` と `DivBy` は 0.7.0.0 で削除されました."
 
-#: src/bookkeeping/admission.md:102 src/bookkeeping/trial-balance.md:90
-#: src/bookkeeping/adjustment.md:91 src/bookkeeping/closing.md:92
-#: src/bookkeeping/statements.md:94 src/bookkeeping/consolidation.md:97
-#: src/io/output.md:98
+#: src/bookkeeping/admission.md:100 src/bookkeeping/trial-balance.md:88
+#: src/bookkeeping/adjustment.md:89 src/bookkeeping/closing.md:90
+#: src/bookkeeping/statements.md:92 src/bookkeeping/consolidation.md:95
+#: src/io/output.md:96
 msgid ""
 "-- | Express dollars in yen at 150 yen per dollar, preserving account and "
 "side.\n"
 msgstr "-- | 勘定科目と側を保ち, 1 ドル 150 円でドルを円換算します.\n"
 
-#: src/bookkeeping/admission.md:108 src/bookkeeping/trial-balance.md:96
-#: src/bookkeeping/adjustment.md:97 src/bookkeeping/closing.md:98
-#: src/bookkeeping/statements.md:100 src/bookkeeping/consolidation.md:103
-#: src/io/output.md:104
+#: src/bookkeeping/admission.md:106 src/bookkeeping/trial-balance.md:94
+#: src/bookkeeping/adjustment.md:95 src/bookkeeping/closing.md:96
+#: src/bookkeeping/statements.md:98 src/bookkeeping/consolidation.md:101
+#: src/io/output.md:102
 msgid ""
 "-- | Reporting representation at the January 31 rate, equal to the exchange "
 "rate.\n"
 msgstr "-- | 両替時と同じ 1 月 31 日の相場による報告用の表現です.\n"
 
-#: src/bookkeeping/admission.md:112 src/bookkeeping/trial-balance.md:100
-#: src/bookkeeping/adjustment.md:101 src/bookkeeping/closing.md:102
-#: src/bookkeeping/statements.md:104 src/bookkeeping/consolidation.md:107
-#: src/io/output.md:108
+#: src/bookkeeping/admission.md:110 src/bookkeeping/trial-balance.md:98
+#: src/bookkeeping/adjustment.md:99 src/bookkeeping/closing.md:100
+#: src/bookkeeping/statements.md:102 src/bookkeeping/consolidation.md:105
+#: src/io/output.md:106
 msgid ""
 "-- | Check the converted journal without changing its notes or term "
 "sequences.\n"
 msgstr "-- | 摘要や項の列を変えずに, 換算した仕訳帳を検査します.\n"
 
-#: src/bookkeeping/admission.md:119
+#: src/bookkeeping/admission.md:117
 msgid ""
 "`sourceJournal` retains the original currency records; `yenJournal` is a "
 "reporting representation that preserves notes and term detail but replaces "
@@ -6351,11 +6392,11 @@ msgstr ""
 "計するため, 円で表した仕訳帳を渡してください. 両替日と決算日の相場が異なる場"
 "合は, 評価差額を為替差損益として締めの前に計上します."
 
-#: src/bookkeeping/admission.md:121
+#: src/bookkeeping/admission.md:119
 msgid "Check the January journal"
 msgstr "1 月の仕訳帳の検査"
 
-#: src/bookkeeping/admission.md:123
+#: src/bookkeeping/admission.md:121
 msgid ""
 "`Admission.admit` checks positive finite term amounts, concrete Hat/Not "
 "sides, accounts that some process may post, and exact equality of debit and "
@@ -6371,66 +6412,66 @@ msgstr ""
 "`Right` に入れます. 日付, 証憑との一致, 期首残高, 決算整理や締めの手続きの正"
 "しさは検査しません."
 
-#: src/bookkeeping/admission.md:126 src/bookkeeping/trial-balance.md:108
-#: src/bookkeeping/adjustment.md:109 src/bookkeeping/closing.md:110
-#: src/bookkeeping/statements.md:112 src/bookkeeping/consolidation.md:115
-#: src/io/output.md:116
+#: src/bookkeeping/admission.md:124 src/bookkeeping/trial-balance.md:106
+#: src/bookkeeping/adjustment.md:107 src/bookkeeping/closing.md:108
+#: src/bookkeeping/statements.md:110 src/bookkeeping/consolidation.md:113
+#: src/io/output.md:114
 msgid ""
 "-- | Print a labeled result, retaining the library's diagnostic "
 "constructors.\n"
 msgstr ""
 "-- | ライブラリの入力エラーの構築子を保ち, ラベル付きの結果を表示します.\n"
 
-#: src/bookkeeping/admission.md:129 src/bookkeeping/trial-balance.md:111
-#: src/bookkeeping/adjustment.md:112 src/bookkeeping/closing.md:113
-#: src/bookkeeping/statements.md:115 src/bookkeeping/consolidation.md:118
-#: src/io/input.md:45 src/io/output.md:119
+#: src/bookkeeping/admission.md:127 src/bookkeeping/trial-balance.md:109
+#: src/bookkeeping/adjustment.md:110 src/bookkeeping/closing.md:111
+#: src/bookkeeping/statements.md:113 src/bookkeeping/consolidation.md:116
+#: src/io/input.md:45 src/io/output.md:117
 msgid "-- | Stop the example on an unexpected checked failure.\n"
 msgstr "-- | 検査で予期しない失敗があれば例の実行を止めます.\n"
 
-#: src/bookkeeping/admission.md:133 src/bookkeeping/trial-balance.md:115
-#: src/bookkeeping/adjustment.md:116 src/bookkeeping/closing.md:117
+#: src/bookkeeping/admission.md:131 src/bookkeeping/trial-balance.md:113
+#: src/bookkeeping/adjustment.md:114 src/bookkeeping/closing.md:115
 msgid ""
 "-- | Show gross debit and credit totals in yen, without netting the source.\n"
 msgstr "-- | 元の項を相殺せずに, 借方合計と貸方合計を円で表示します.\n"
 
-#: src/bookkeeping/admission.md:137 src/bookkeeping/trial-balance.md:119
-#: src/bookkeeping/adjustment.md:120 src/bookkeeping/closing.md:121
+#: src/bookkeeping/admission.md:135 src/bookkeeping/trial-balance.md:117
+#: src/bookkeeping/adjustment.md:118 src/bookkeeping/closing.md:119
 msgid "\"Term totals (debit, credit)\""
 msgstr "\"Term totals (debit, credit)\""
 
-#: src/bookkeeping/admission.md:138 src/bookkeeping/trial-balance.md:120
-#: src/bookkeeping/adjustment.md:121 src/bookkeeping/closing.md:122
+#: src/bookkeeping/admission.md:136 src/bookkeeping/trial-balance.md:118
+#: src/bookkeeping/adjustment.md:119 src/bookkeeping/closing.md:120
 msgid "\"Balanced\""
 msgstr "\"Balanced\""
 
-#: src/bookkeeping/admission.md:142 src/bookkeeping/trial-balance.md:182
-#: src/bookkeeping/adjustment.md:208 src/bookkeeping/closing.md:220
+#: src/bookkeeping/admission.md:140 src/bookkeeping/trial-balance.md:180
+#: src/bookkeeping/adjustment.md:206 src/bookkeeping/closing.md:218
 msgid "-- | Run the January procedure and print its checked results.\n"
 msgstr "-- | 1 月の手続きを実行し, 検査した結果を表示します.\n"
 
-#: src/bookkeeping/admission.md:147
+#: src/bookkeeping/admission.md:145
 msgid "\"January journal admitted\""
 msgstr "\"January journal admitted\""
 
-#: src/bookkeeping/admission.md:150 src/bookkeeping/trial-balance.md:167
-#: src/bookkeeping/adjustment.md:162 src/bookkeeping/closing.md:163
+#: src/bookkeeping/admission.md:148 src/bookkeeping/trial-balance.md:165
+#: src/bookkeeping/adjustment.md:160 src/bookkeeping/closing.md:161
 msgid "\"Balance totals (debit, credit)\""
 msgstr "\"Balance totals (debit, credit)\""
 
-#: src/bookkeeping/admission.md:151
+#: src/bookkeeping/admission.md:149
 msgid "\"Unbalanced sale\""
 msgstr "\"Unbalanced sale\""
 
-#: src/bookkeeping/admission.md:154
+#: src/bookkeeping/admission.md:152
 msgid "\"Rejected\""
 msgstr "\"Rejected\""
 
-#: src/bookkeeping/admission.md:155
+#: src/bookkeeping/admission.md:153
 msgid "\"Expected the unbalanced sale to be rejected\""
 msgstr "\"Expected the unbalanced sale to be rejected\""
 
-#: src/bookkeeping/admission.md:158
+#: src/bookkeeping/admission.md:156
 msgid ""
 "Run `stack exec -- ghc -Wall -Werror Main.hs -o admission-example`, then run "
 "`./admission-example` in your project directory. The program prints:"
@@ -6439,7 +6480,7 @@ msgstr ""
 "admission-example` を実行し, 続けて `./admission-example` を実行してくださ"
 "い. プログラムは次の結果を出力します:"
 
-#: src/bookkeeping/admission.md:160
+#: src/bookkeeping/admission.md:158
 msgid ""
 "```text\n"
 "January journal admitted\n"
@@ -6459,7 +6500,7 @@ msgstr ""
 "1900 :| []\n"
 "```"
 
-#: src/bookkeeping/admission.md:168
+#: src/bookkeeping/admission.md:166
 msgid ""
 "The checked journal has equal debit and credit totals of 20,200 yen. An "
 "explicit `bar` of the combined record gives balance totals of 12,000 yen on "
@@ -6475,37 +6516,37 @@ msgstr ""
 "します. 仕訳を訂正してもう一度検査に渡してください. 拒否された場合は "
 "`Admitted` は返りません."
 
-#: src/bookkeeping/admission.md:176
+#: src/bookkeeping/admission.md:174
 msgid "`Admission.admit journal`"
 msgstr "`Admission.admit journal`"
 
-#: src/bookkeeping/admission.md:176
+#: src/bookkeeping/admission.md:174
 msgid ""
 "Check every note; return an input error report or an `Admitted` journal."
 msgstr ""
 "摘要ごとに検査し, 入力エラーの報告または `Admitted` で包んだ仕訳帳を返します."
 
-#: src/bookkeeping/admission.md:177
+#: src/bookkeeping/admission.md:175
 msgid "`Admission.admittedJournal accepted`"
 msgstr "`Admission.admittedJournal accepted`"
 
-#: src/bookkeeping/admission.md:177
+#: src/bookkeeping/admission.md:175
 msgid "Recover the journal without netting or changing its notes."
 msgstr "相殺や摘要の変更をせずに仕訳帳を取り出します."
 
-#: src/bookkeeping/admission.md:178
+#: src/bookkeeping/admission.md:176
 msgid "`Admission.failureErrors failure`"
 msgstr "`Admission.failureErrors failure`"
 
-#: src/bookkeeping/admission.md:178
+#: src/bookkeeping/admission.md:176
 msgid "Read input errors in ascending note order."
 msgstr "摘要の昇順で入力エラーを読み出します."
 
-#: src/bookkeeping/admission.md:179
+#: src/bookkeeping/admission.md:177
 msgid "`Algebra.mapPosting f algebra`"
 msgstr "`Algebra.mapPosting f algebra`"
 
-#: src/bookkeeping/admission.md:179
+#: src/bookkeeping/admission.md:177
 msgid "Transform each amount and base, without implicit `bar` or `compress`."
 msgstr "暗黙に `bar` や `compress` を適用せず, 各項の金額と基底を変換します."
 
@@ -6535,7 +6576,7 @@ msgstr ""
 "プログラムは, [仕訳帳の検査](admission.md#prepare-the-january-records)で説明"
 "した記録, 通貨の換算, 仕訳帳の検査, 表示用の補助関数から始まります."
 
-#: src/bookkeeping/trial-balance.md:125
+#: src/bookkeeping/trial-balance.md:123
 msgid ""
 "The opening contribution, the two withdrawals, the purchase, the cash sale, "
 "and the rent payment are unchanged. Dollar cash has already been expressed "
@@ -6548,20 +6589,20 @@ msgstr ""
 "体の残高を計算するときに `Journal.toAlg` で摘要のキーを外してください. いずれ"
 "の操作も項を相殺しません."
 
-#: src/bookkeeping/trial-balance.md:127
+#: src/bookkeeping/trial-balance.md:125
 msgid "Compute debit and credit totals and balances"
 msgstr "借方合計・貸方合計と残高の計算"
 
-#: src/bookkeeping/trial-balance.md:130 src/bookkeeping/adjustment.md:125
-#: src/bookkeeping/closing.md:126
+#: src/bookkeeping/trial-balance.md:128 src/bookkeeping/adjustment.md:123
+#: src/bookkeeping/closing.md:124
 msgid ""
 "-- | Accounts used in the shop, ordered for repeatable output including zero "
 "balances.\n"
 msgstr "-- | 店で使う勘定を並べます. 残高 0 も含め, 出力の順序を固定します.\n"
 
-#: src/bookkeeping/trial-balance.md:134 src/bookkeeping/adjustment.md:129
-#: src/bookkeeping/closing.md:130 src/bookkeeping/statements.md:119
-#: src/bookkeeping/consolidation.md:122 src/io/output.md:123
+#: src/bookkeeping/trial-balance.md:132 src/bookkeeping/adjustment.md:127
+#: src/bookkeeping/closing.md:128 src/bookkeeping/statements.md:117
+#: src/bookkeeping/consolidation.md:120 src/io/output.md:121
 msgid ""
 "-- | Drop the currency element only after checking every term is in yen.\n"
 "-- This reporting projection removes the currency element; it does not net "
@@ -6570,14 +6611,14 @@ msgstr ""
 "-- | すべての項が円であることを確認してから, 通貨の要素を外します.\n"
 "-- この報告用の射影では通貨の要素を外します. 項は相殺しません.\n"
 
-#: src/bookkeeping/trial-balance.md:140 src/bookkeeping/adjustment.md:135
-#: src/bookkeeping/closing.md:136 src/bookkeeping/statements.md:125
-#: src/bookkeeping/consolidation.md:128 src/io/output.md:129
+#: src/bookkeeping/trial-balance.md:138 src/bookkeeping/adjustment.md:133
+#: src/bookkeeping/closing.md:134 src/bookkeeping/statements.md:123
+#: src/bookkeeping/consolidation.md:126 src/io/output.md:127
 msgid "\"Audit requires yen on every term\""
 msgstr "\"Audit requires yen on every term\""
 
-#: src/bookkeeping/trial-balance.md:149 src/bookkeeping/adjustment.md:144
-#: src/bookkeeping/closing.md:145
+#: src/bookkeeping/trial-balance.md:147 src/bookkeeping/adjustment.md:142
+#: src/bookkeeping/closing.md:143
 msgid ""
 "-- | Print account debit and credit totals, net balances, balance totals, "
 "and accounting findings.\n"
@@ -6585,20 +6626,20 @@ msgstr ""
 "-- | 勘定ごとの借方合計と貸方合計, 残高, 残高の合計, 会計上の指摘事項を表示し"
 "ます.\n"
 
-#: src/bookkeeping/trial-balance.md:165 src/bookkeeping/adjustment.md:160
-#: src/bookkeeping/closing.md:161
+#: src/bookkeeping/trial-balance.md:163 src/bookkeeping/adjustment.md:158
+#: src/bookkeeping/closing.md:159
 msgid "\"Account: (debit turnover, credit turnover, balance)\""
 msgstr "\"Account: (debit turnover, credit turnover, balance)\""
 
-#: src/bookkeeping/trial-balance.md:169
+#: src/bookkeeping/trial-balance.md:167
 msgid "\"Impossible balances\""
 msgstr "\"Impossible balances\""
 
-#: src/bookkeeping/trial-balance.md:170
+#: src/bookkeeping/trial-balance.md:168
 msgid "\"Abnormal balances\""
 msgstr "\"Abnormal balances\""
 
-#: src/bookkeeping/trial-balance.md:173
+#: src/bookkeeping/trial-balance.md:171
 msgid ""
 "`decL` selects debit terms and `decR` selects credit terms, as in "
 "[Definition 8](../algebra/definitions.md#debit-and-credit-decomposition); "
@@ -6613,7 +6654,7 @@ msgstr ""
 "sides)のとおり, 勘定の区分と Hat/Not で決まります. たとえば現金売上では, "
 "Cash と Sales がともに `Not` で増加しますが, Cash は借方, Sales は貸方です."
 
-#: src/bookkeeping/trial-balance.md:175
+#: src/bookkeeping/trial-balance.md:173
 msgid ""
 "`accountBalances` sums each account exactly and returns a non-negative "
 "magnitude with `DebitBalance`, `CreditBalance`, or `NoBalance`. It computes "
@@ -6625,7 +6666,7 @@ msgstr ""
 "変えずに残高を計算します. 報告では, 借方残高と貸方残高の合計を, 借方合計と貸"
 "方合計とは別に求めます."
 
-#: src/bookkeeping/trial-balance.md:177
+#: src/bookkeeping/trial-balance.md:175
 msgid ""
 "Check that every term is in yen before removing the currency element. "
 "Removing that element produces a trial balance with bases of type `HatBase "
@@ -6642,19 +6683,19 @@ msgstr ""
 "ぶ前に, 期首残高を含めてください. 各監査は該当する問題を検出しなければ "
 "`NoProblem` を返します."
 
-#: src/bookkeeping/trial-balance.md:179
+#: src/bookkeeping/trial-balance.md:177
 msgid "Inspect a balance on the opposite side"
 msgstr "通常と反対側にある残高を調べる"
 
-#: src/bookkeeping/trial-balance.md:188
+#: src/bookkeeping/trial-balance.md:186
 msgid "\"Additional withdrawal\""
 msgstr "\"Additional withdrawal\""
 
-#: src/bookkeeping/trial-balance.md:191
+#: src/bookkeeping/trial-balance.md:189
 msgid "\"With an additional withdrawal:\""
 msgstr "\"With an additional withdrawal:\""
 
-#: src/bookkeeping/trial-balance.md:195
+#: src/bookkeeping/trial-balance.md:193
 msgid ""
 "Run `stack exec -- ghc -Wall -Werror Main.hs -o trial-balance-example`, then "
 "run `./trial-balance-example` in your project directory. The program prints:"
@@ -6663,7 +6704,7 @@ msgstr ""
 "trial-balance-example` を実行し, 続けて `./trial-balance-example` を実行して"
 "ください. プログラムは次の結果を出力します:"
 
-#: src/bookkeeping/trial-balance.md:231
+#: src/bookkeeping/trial-balance.md:229
 msgid ""
 "With the opening contribution, Deposits has a debit balance of 5,000 yen and "
 "the balance columns each total 12,000 yen. Cash has a debit balance of 5,300 "
@@ -6674,7 +6715,7 @@ msgstr ""
 "ともに 12,000 円です. Cash は, 10 ドルを円換算した額を含めて借方残高 5,300 円"
 "です. Cash の借方合計と貸方合計は, それぞれ 8,500 円と 3,200 円です."
 
-#: src/bookkeeping/trial-balance.md:233
+#: src/bookkeeping/trial-balance.md:231
 msgid ""
 "The program then adds a third withdrawal of 6,000 yen to the journal, and "
 "each transaction still balances. Deposits now has a credit balance of 1,000 "
@@ -6687,35 +6728,35 @@ msgstr ""
 "方に残高を持つため, `Audit.abnormalBalances` は預金について `Warning` を返し"
 "ます. 引き出しの記録が正しいか, 銀行の記録と照合してください."
 
-#: src/bookkeeping/trial-balance.md:241
+#: src/bookkeeping/trial-balance.md:239
 msgid "`TrialBalance.accountBalances ledger`"
 msgstr "`TrialBalance.accountBalances ledger`"
 
-#: src/bookkeeping/trial-balance.md:241
+#: src/bookkeeping/trial-balance.md:239
 msgid "Compute account balances across all supplied terms."
 msgstr "渡したすべての項から勘定ごとの残高を計算します."
 
-#: src/bookkeeping/trial-balance.md:242
+#: src/bookkeeping/trial-balance.md:240
 msgid "`TrialBalance.balanceFor account balances`"
 msgstr "`TrialBalance.balanceFor account balances`"
 
-#: src/bookkeeping/trial-balance.md:242
+#: src/bookkeeping/trial-balance.md:240
 msgid "Read an account; an absent account returns `NoBalance`."
 msgstr "勘定の残高を取り出します. 存在しない勘定は `NoBalance` を返します."
 
-#: src/bookkeeping/trial-balance.md:243
+#: src/bookkeeping/trial-balance.md:241
 msgid "`TrialBalance.balancePair balance`"
 msgstr "`TrialBalance.balancePair balance`"
 
-#: src/bookkeeping/trial-balance.md:243
+#: src/bookkeeping/trial-balance.md:241
 msgid "Return a pair ordered as debit balance, then credit balance."
 msgstr "借方残高, 貸方残高の順で組を返します."
 
-#: src/bookkeeping/trial-balance.md:244
+#: src/bookkeeping/trial-balance.md:242
 msgid "`Audit.impossibleBalances ledger`"
 msgstr "`Audit.impossibleBalances ledger`"
 
-#: src/bookkeeping/trial-balance.md:244
+#: src/bookkeeping/trial-balance.md:242
 msgid ""
 "Return `Error` for balances on sides that the built-in chart rules out, such "
 "as a credit balance in Cash."
@@ -6723,11 +6764,11 @@ msgstr ""
 "現金の貸方残高など, 既定の勘定科目であり得ない側に残高がある場合は `Error` を"
 "返します."
 
-#: src/bookkeeping/trial-balance.md:245
+#: src/bookkeeping/trial-balance.md:243
 msgid "`Audit.abnormalBalances ledger`"
 msgstr "`Audit.abnormalBalances ledger`"
 
-#: src/bookkeeping/trial-balance.md:245
+#: src/bookkeeping/trial-balance.md:243
 msgid ""
 "Return `Warning` when an account classified as `OrdinaryAccount` has a "
 "balance on the side opposite its fixed normal balance. Accounts audited by "
@@ -6762,15 +6803,15 @@ msgstr ""
 "プログラムは, [試算表と点検](trial-balance.md#recover-the-admitted-records)と"
 "それまでの章で説明した検査を通った記録, および試算表の計算から始まります."
 
-#: src/bookkeeping/adjustment.md:164
+#: src/bookkeeping/adjustment.md:162
 msgid "\"Temporary account balances\""
 msgstr "\"Temporary account balances\""
 
-#: src/bookkeeping/adjustment.md:169
+#: src/bookkeeping/adjustment.md:167
 msgid "Defer rent and count inventory"
 msgstr "家賃の前払分の振替と棚卸"
 
-#: src/bookkeeping/adjustment.md:171
+#: src/bookkeeping/adjustment.md:169
 msgid ""
 "The [rent transfer](../exchange/transfer.md#add-the-transfer-entry-and-read-"
 "the-balances) moves 600 yen from RentExpense to PrepaidExpenses. It is an "
@@ -6784,7 +6825,7 @@ msgstr ""
 "記録し, 1 月分の家賃 600 円を費用に残します. 決算整理前の記録から, この仕訳を"
 "一度だけ生成してください."
 
-#: src/bookkeeping/adjustment.md:173
+#: src/bookkeeping/adjustment.md:171
 msgid ""
 "The shop has no beginning merchandise inventory, purchases goods for 500 yen "
 "during January, and counts ending inventory worth 200 yen at cost. Under the "
@@ -6799,9 +6840,9 @@ msgstr ""
 "す. MerchandiseInventory を借方, Purchases を貸方に 200 円記録すると, "
 "Purchases の残高が売上原価になります."
 
-#: src/bookkeeping/adjustment.md:176 src/bookkeeping/closing.md:169
-#: src/bookkeeping/statements.md:137 src/bookkeeping/consolidation.md:140
-#: src/io/output.md:141
+#: src/bookkeeping/adjustment.md:174 src/bookkeeping/closing.md:167
+#: src/bookkeeping/statements.md:135 src/bookkeeping/consolidation.md:138
+#: src/io/output.md:139
 msgid ""
 "-- | January 31: defer February's half of the rent, using the rent transfer "
 "table.\n"
@@ -6809,45 +6850,45 @@ msgstr ""
 "-- | 1 月 31 日に, 家賃の振替表を使い, 半額に当たる 2 月分を前払いに振り替え"
 "ます.\n"
 
-#: src/bookkeeping/adjustment.md:182 src/bookkeeping/closing.md:175
-#: src/bookkeeping/statements.md:143 src/bookkeeping/consolidation.md:146
-#: src/io/output.md:147
+#: src/bookkeeping/adjustment.md:180 src/bookkeeping/closing.md:173
+#: src/bookkeeping/statements.md:141 src/bookkeeping/consolidation.md:144
+#: src/io/output.md:145
 msgid ""
 "-- | Keep the currency element when building the periodic inventory "
 "adjustment.\n"
 msgstr ""
 "-- | 三分法による商品の決算整理仕訳を構築する際に, 通貨の要素を保ちます.\n"
 
-#: src/bookkeeping/adjustment.md:186 src/bookkeeping/closing.md:179
-#: src/bookkeeping/statements.md:147 src/bookkeeping/consolidation.md:150
-#: src/io/output.md:151
+#: src/bookkeeping/adjustment.md:184 src/bookkeeping/closing.md:177
+#: src/bookkeeping/statements.md:145 src/bookkeeping/consolidation.md:148
+#: src/io/output.md:149
 msgid ""
 "-- | No beginning inventory; the January 31 physical count is worth 200 yen "
 "at cost.\n"
 msgstr ""
 "-- | 期首商品棚卸高は 0 円です. 1 月 31 日の実地棚卸高は原価で 200 円です.\n"
 
-#: src/bookkeeping/adjustment.md:190 src/bookkeeping/closing.md:183
-#: src/bookkeeping/statements.md:151 src/bookkeeping/consolidation.md:154
-#: src/io/output.md:155
+#: src/bookkeeping/adjustment.md:188 src/bookkeeping/closing.md:181
+#: src/bookkeeping/statements.md:149 src/bookkeeping/consolidation.md:152
+#: src/io/output.md:153
 msgid ""
 "-- | Add adjustments under distinct notes and check the resulting journal "
 "again.\n"
 msgstr "-- | 異なる摘要で決算整理仕訳を加え, できた仕訳帳を再検査します.\n"
 
-#: src/bookkeeping/adjustment.md:197 src/bookkeeping/closing.md:190
-#: src/bookkeeping/statements.md:158 src/bookkeeping/consolidation.md:161
-#: src/io/output.md:162
+#: src/bookkeeping/adjustment.md:195 src/bookkeeping/closing.md:188
+#: src/bookkeeping/statements.md:156 src/bookkeeping/consolidation.md:159
+#: src/io/output.md:160
 msgid "\"Defer February rent\""
 msgstr "\"Defer February rent\""
 
-#: src/bookkeeping/adjustment.md:198 src/bookkeeping/closing.md:191
-#: src/bookkeeping/statements.md:159 src/bookkeeping/consolidation.md:162
-#: src/io/output.md:163
+#: src/bookkeeping/adjustment.md:196 src/bookkeeping/closing.md:189
+#: src/bookkeeping/statements.md:157 src/bookkeeping/consolidation.md:160
+#: src/io/output.md:161
 msgid "\"Ending inventory\""
 msgstr "\"Ending inventory\""
 
-#: src/bookkeeping/adjustment.md:203
+#: src/bookkeeping/adjustment.md:201
 msgid ""
 "Use `Entries.cogsAdjustmentEntries` with a `MkBase` that fills in `Yen`, "
 "because the entry builder accepts the existing account-and-currency base "
@@ -6864,19 +6905,19 @@ msgstr ""
 "は生成しません. 関数が返すのは追加する項だけです. 暗黙に `bar` や `compress` "
 "は適用しません. 摘要を付け, `.+` で仕訳帳に加えてください."
 
-#: src/bookkeeping/adjustment.md:205
+#: src/bookkeeping/adjustment.md:203
 msgid "Check and inspect the adjusted journal"
 msgstr "決算整理後の仕訳帳の検査と点検"
 
-#: src/bookkeeping/adjustment.md:214
+#: src/bookkeeping/adjustment.md:212
 msgid "\"Rent adjustment\""
 msgstr "\"Rent adjustment\""
 
-#: src/bookkeeping/adjustment.md:215
+#: src/bookkeeping/adjustment.md:213
 msgid "\"Inventory adjustment\""
 msgstr "\"Inventory adjustment\""
 
-#: src/bookkeeping/adjustment.md:220
+#: src/bookkeeping/adjustment.md:218
 msgid ""
 "Run `stack exec -- ghc -Wall -Werror Main.hs -o adjustment-example`, then "
 "run `./adjustment-example` in your project directory. The program prints:"
@@ -6885,7 +6926,7 @@ msgstr ""
 "adjustment-example` を実行し, 続けて `./adjustment-example` を実行してくださ"
 "い. プログラムは次の結果を出力します:"
 
-#: src/bookkeeping/adjustment.md:241
+#: src/bookkeeping/adjustment.md:239
 msgid ""
 "The rent and inventory adjustments remain separately selectable under their "
 "January 31 notes. Checking the journal again checks their debit-credit "
@@ -6902,7 +6943,7 @@ msgstr ""
 "12,000 円のままです. 追加した仕訳が記録に残るため, 借方合計と貸方合計はそれぞ"
 "れ 21,000 円に増えます."
 
-#: src/bookkeeping/adjustment.md:243
+#: src/bookkeeping/adjustment.md:241
 msgid ""
 "Pass the adjusted trial balance to `Audit.temporaryAccountBalances`, the "
 "audit for suspense accounts. With the built-in chart, it returns `Warning` "
@@ -6915,19 +6956,19 @@ msgstr ""
 "理後も仮払金, 仮受金, 仮勘定のいずれかに残高があれば `Warning` を返します. こ"
 "の例の出力は `Temporary account balances: NoProblem` です."
 
-#: src/bookkeeping/adjustment.md:251
+#: src/bookkeeping/adjustment.md:249
 msgid "`Entries.MkBase b`"
 msgstr "`Entries.MkBase b`"
 
-#: src/bookkeeping/adjustment.md:251
+#: src/bookkeeping/adjustment.md:249
 msgid "A function from Hat/Not and account title to the chosen base."
 msgstr "Hat/Not と勘定科目を受け取り, 選んだ基底を返す関数です."
 
-#: src/bookkeeping/adjustment.md:252
+#: src/bookkeeping/adjustment.md:250
 msgid "`Entries.cogsAdjustmentEntries mk beginning ending`"
 msgstr "`Entries.cogsAdjustmentEntries mk beginning ending`"
 
-#: src/bookkeeping/adjustment.md:252
+#: src/bookkeeping/adjustment.md:250
 msgid ""
 "Return the periodic inventory adjustment; supply non-negative finite amounts "
 "in the same unit."
@@ -6935,11 +6976,11 @@ msgstr ""
 "三分法による商品の決算整理仕訳を返します. 同じ単位で非負かつ有限の金額を渡し"
 "てください."
 
-#: src/bookkeeping/adjustment.md:253
+#: src/bookkeeping/adjustment.md:251
 msgid "`transferEntries table ledger`"
 msgstr "`transferEntries table ledger`"
 
-#: src/bookkeeping/adjustment.md:253
+#: src/bookkeeping/adjustment.md:251
 msgid ""
 "Return the additional rent reclassification entry, or a checked transfer "
 "error."
@@ -6972,15 +7013,15 @@ msgstr ""
 "プログラムは, [決算整理仕訳](adjustment.md#defer-rent-and-count-inventory)と"
 "それまでの章で説明したコードから始まります."
 
-#: src/bookkeeping/closing.md:165
+#: src/bookkeeping/closing.md:163
 msgid "\"Closing residuals\""
 msgstr "\"Closing residuals\""
 
-#: src/bookkeeping/closing.md:198
+#: src/bookkeeping/closing.md:196
 msgid "Generate closing entries"
 msgstr "決算振替仕訳の生成"
 
-#: src/bookkeeping/closing.md:200
+#: src/bookkeeping/closing.md:198
 msgid ""
 "`Closing.closingEntries` reads the ledger through the closing date and "
 "returns only additional entries. For each eligible account-and-currency "
@@ -6996,7 +7037,7 @@ msgstr ""
 "ます. 基底の他の要素は保ちます. 内部で元の残高を集計しますが, `bar` は呼びま"
 "せん. 費用と収益の各勘定から生じた振替先の項は, 別々のまま残ります."
 
-#: src/bookkeeping/closing.md:202
+#: src/bookkeeping/closing.md:200
 msgid ""
 "See [Account titles and their attributes](../accounts/attributes.md) for the "
 "closing rule and division used to select accounts for transfer to "
@@ -7005,20 +7046,20 @@ msgstr ""
 "`RetainedEarnings` への振替の対象を選ぶ締めの規則と区分は[勘定科目と属性](../"
 "accounts/attributes.md)を参照してください."
 
-#: src/bookkeeping/closing.md:205 src/bookkeeping/statements.md:165
-#: src/bookkeeping/consolidation.md:168 src/io/output.md:169
+#: src/bookkeeping/closing.md:203 src/bookkeeping/statements.md:163
+#: src/bookkeeping/consolidation.md:166 src/io/output.md:167
 msgid ""
 "-- | Generate additional closing entries from the adjusted ledger, then "
 "check the resulting journal.\n"
 msgstr ""
 "-- | 決算整理後の記録から決算振替仕訳を生成し, 追加後の仕訳帳を検査します.\n"
 
-#: src/bookkeeping/closing.md:210 src/bookkeeping/statements.md:170
-#: src/bookkeeping/consolidation.md:173 src/io/output.md:174
+#: src/bookkeeping/closing.md:208 src/bookkeeping/statements.md:168
+#: src/bookkeeping/consolidation.md:171 src/io/output.md:172
 msgid "\"Close January\""
 msgstr "\"Close January\""
 
-#: src/bookkeeping/closing.md:215
+#: src/bookkeeping/closing.md:213
 msgid ""
 "For Sales, debit 2,000 yen by reversing its `Not` balance with `Hat`, and "
 "credit RetainedEarnings. For Purchases and RentExpense, credit 300 and 600 "
@@ -7034,19 +7075,19 @@ msgstr ""
 "なり, 貸方残高は 1,100 円です. 既定の勘定科目を使うと, `closingEntries` は収"
 "益と費用の残高を `RetainedEarnings` へ直接振り替えます."
 
-#: src/bookkeeping/closing.md:217
+#: src/bookkeeping/closing.md:215
 msgid "Inspect the post-closing trial balance"
 msgstr "繰越試算表を点検する"
 
-#: src/bookkeeping/closing.md:230
+#: src/bookkeeping/closing.md:228
 msgid "\"Closing entries\""
 msgstr "\"Closing entries\""
 
-#: src/bookkeeping/closing.md:233
+#: src/bookkeeping/closing.md:231
 msgid "\"Closing again\""
 msgstr "\"Closing again\""
 
-#: src/bookkeeping/closing.md:236
+#: src/bookkeeping/closing.md:234
 msgid ""
 "Run `stack exec -- ghc -Wall -Werror Main.hs -o closing-example`, then run "
 "`./closing-example` in your project directory. The program prints:"
@@ -7055,7 +7096,7 @@ msgstr ""
 "closing-example` を実行し, 続けて `./closing-example` を実行してください. プ"
 "ログラムは次の結果を出力します:"
 
-#: src/bookkeeping/closing.md:257
+#: src/bookkeeping/closing.md:255
 msgid ""
 "Sales, Purchases, and RentExpense each have `NoBalance`; their original and "
 "closing terms remain in the columns for debit and credit totals. Cash, "
@@ -7070,7 +7111,7 @@ msgstr ""
 "10,000 円と RetainedEarnings の 1,100 円を合わせた貸方残高も 11,100 円です. "
 "この例では資産と純資産だけに残高があり, 負債はありません."
 
-#: src/bookkeeping/closing.md:259
+#: src/bookkeeping/closing.md:257
 msgid ""
 "Pass the post-closing trial balance to `Audit.closingResiduals`. It reports "
 "`Error` if an account that closing must clear still has a balance. The "
@@ -7084,11 +7125,11 @@ msgstr ""
 "は個々の仕訳をたどれないため, すべての日付付き仕訳を含む検査済みの決算後仕訳"
 "帳を記録として保存してください."
 
-#: src/bookkeeping/closing.md:267
+#: src/bookkeeping/closing.md:265
 msgid "`Closing.closingEntries ledger`"
 msgstr "`Closing.closingEntries ledger`"
 
-#: src/bookkeeping/closing.md:267
+#: src/bookkeeping/closing.md:265
 msgid ""
 "Return additional entries to RetainedEarnings, or `Left` for an invalid "
 "eligible balance."
@@ -7096,22 +7137,22 @@ msgstr ""
 "RetainedEarnings への追加の仕訳を返します. 対象の残高が不正な場合は `Left` を"
 "返します."
 
-#: src/bookkeeping/closing.md:268
+#: src/bookkeeping/closing.md:266
 msgid "`Audit.closingResiduals ledger`"
 msgstr "`Audit.closingResiduals ledger`"
 
-#: src/bookkeeping/closing.md:268
+#: src/bookkeeping/closing.md:266
 msgid ""
 "Audit a post-closing trial balance for balances that closing must clear, "
 "including revenue and expense balances."
 msgstr ""
 "決算振替後の試算表で, 収益や費用など決算振替で消すべき残高を検査します."
 
-#: src/bookkeeping/closing.md:269
+#: src/bookkeeping/closing.md:267
 msgid "`additions .\\| note` and `journal .+ closingJournal`"
 msgstr "`additions .\\| note` と `journal .+ closingJournal`"
 
-#: src/bookkeeping/closing.md:269
+#: src/bookkeeping/closing.md:267
 msgid ""
 "Attach a closing note to the additions, then add them to the adjusted "
 "journal."
@@ -7131,12 +7172,12 @@ msgstr ""
 #: src/bookkeeping/statements.md:5 src/bookkeeping/consolidation.md:5
 #: src/io/input.md:5 src/io/output.md:5
 msgid ""
-"Use exchangealgebra-0.7.0.1 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.0.0 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "Save the Haskell blocks in their displayed order as `Main.hs`."
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.7.0.1 "
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.0.0 "
 "を使います. Haskell のコードブロックを表示順に `Main.hs` に保存してください."
 
 #: src/bookkeeping/statements.md:7
@@ -7157,11 +7198,11 @@ msgstr ""
 "帳を使います. どちらの表も基底は `HatBase AccountTitles` です. この基底へ移す"
 "前に, すべての項が円建てであることを確認し, 通貨の要素を外します."
 
-#: src/bookkeeping/statements.md:177
+#: src/bookkeeping/statements.md:175
 msgid "Build the income statement"
 msgstr "損益計算書の作成"
 
-#: src/bookkeeping/statements.md:179
+#: src/bookkeeping/statements.md:177
 msgid ""
 "Pass the adjusted ledger to `Statements.present` with `BeforeClosing`. "
 "`jcciSecondGradeContext Standalone` starts with the Japanese GAAP "
@@ -7174,7 +7215,7 @@ msgstr ""
 "表示するための設定を返します. 表示名を英語にするには `CanonicalEnglish` を選"
 "びます. 表示では, 明細を収益や費用などの区分に分けます."
 
-#: src/bookkeeping/statements.md:181
+#: src/bookkeeping/statements.md:179
 msgid ""
 "After the periodic inventory adjustment, the 300-yen balance of `Purchases` "
 "represents the cost of goods sold. Use `PresentationRelabel` to display that "
@@ -7186,7 +7227,7 @@ msgstr ""
 "付け替えは財務諸表の表示に適用されます. 決算整理後の仕訳帳では, 引き続き "
 "`Purchases` に残高があります."
 
-#: src/bookkeeping/statements.md:183
+#: src/bookkeeping/statements.md:181
 msgid ""
 "`periodResultOf` computes the difference between revenue and expenses as a "
 "reporting projection. `PeriodResult` distinguishes profit, loss, and break-"
@@ -7199,20 +7240,20 @@ msgstr ""
 "ます. `present` も決算振替前の記録から当期損益の小計を作ります. どちらの演算"
 "も内部で残高を集計し, 元の項を保ちます."
 
-#: src/bookkeeping/statements.md:186 src/io/output.md:180
+#: src/bookkeeping/statements.md:184 src/io/output.md:178
 msgid "-- | Choose English labels for the shop's standalone statements.\n"
 msgstr "-- | 店の個別財務諸表には英語の表示名を使います.\n"
 
-#: src/bookkeeping/statements.md:190 src/io/output.md:184
+#: src/bookkeeping/statements.md:188 src/io/output.md:182
 msgid ""
 "-- | Present the adjusted Purchases balance under the cost-of-sales title.\n"
 msgstr "-- | 決算整理後の Purchases の残高を売上原価として表示します.\n"
 
-#: src/bookkeeping/statements.md:195 src/io/output.md:189
+#: src/bookkeeping/statements.md:193 src/io/output.md:187
 msgid "\"Periodic inventory adjustment\""
 msgstr "\"Periodic inventory adjustment\""
 
-#: src/bookkeeping/statements.md:197
+#: src/bookkeeping/statements.md:195
 msgid ""
 "-- | Use the adjusted ledger to retain January's revenue and expense "
 "balances.\n"
@@ -7220,15 +7261,15 @@ msgstr ""
 "-- | 決算整理を終え, 締める前の記録を使います. 1 月の収益と費用に残高がありま"
 "す.\n"
 
-#: src/bookkeeping/statements.md:210
+#: src/bookkeeping/statements.md:208
 msgid "\"Period result\""
 msgstr "\"Period result\""
 
-#: src/bookkeeping/statements.md:213
+#: src/bookkeeping/statements.md:211
 msgid "Build the balance sheet"
 msgstr "貸借対照表の作成"
 
-#: src/bookkeeping/statements.md:215
+#: src/bookkeeping/statements.md:213
 msgid ""
 "Present the closed ledger with `AfterClosing`. The January result is already "
 "in `RetainedEarnings`. The balance sheet uses the asset, liability, and "
@@ -7241,29 +7282,29 @@ msgstr ""
 "区分を使います. この店では各残高が通常の側にあり, 控除項目がないため, プログ"
 "ラムは表示額を足して合計を求めます."
 
-#: src/bookkeeping/statements.md:218 src/bookkeeping/consolidation.md:179
+#: src/bookkeeping/statements.md:216 src/bookkeeping/consolidation.md:177
 msgid "-- | Print the balance-sheet lines and totals for this example.\n"
 msgstr "-- | 例の貸借対照表の明細と合計を表示します.\n"
 
-#: src/bookkeeping/statements.md:234 src/bookkeeping/consolidation.md:195
+#: src/bookkeeping/statements.md:232 src/bookkeeping/consolidation.md:193
 msgid "\"Total assets\""
 msgstr "\"Total assets\""
 
-#: src/bookkeeping/statements.md:236 src/bookkeeping/consolidation.md:197
+#: src/bookkeeping/statements.md:234 src/bookkeeping/consolidation.md:195
 msgid "\"Total liabilities and equity\""
 msgstr "\"Total liabilities and equity\""
 
-#: src/bookkeeping/statements.md:238 src/bookkeeping/consolidation.md:199
+#: src/bookkeeping/statements.md:236 src/bookkeeping/consolidation.md:197
 msgid ""
 "-- | Keep the displayed section, account label, side, and magnitude "
 "visible.\n"
 msgstr "-- | 表示区分, 科目名, 借方と貸方の別, 金額を表示します.\n"
 
-#: src/bookkeeping/statements.md:249
+#: src/bookkeeping/statements.md:247
 msgid "Inspect both statements"
 msgstr "損益計算書と貸借対照表の確認"
 
-#: src/bookkeeping/statements.md:267
+#: src/bookkeeping/statements.md:265
 msgid ""
 "In your project directory, run `stack exec -- ghc -Wall -Werror Main.hs -o "
 "statements-example`, then run `./statements-example`."
@@ -7272,7 +7313,7 @@ msgstr ""
 "statements-example` を実行し, 続けて `./statements-example` を実行してくださ"
 "い."
 
-#: src/bookkeeping/statements.md:269
+#: src/bookkeeping/statements.md:267
 msgid ""
 "```text\n"
 "Income statement for January (yen)\n"
@@ -7310,7 +7351,7 @@ msgstr ""
 "Total liabilities and equity: 11100\n"
 "```"
 
-#: src/bookkeeping/statements.md:287
+#: src/bookkeeping/statements.md:285
 msgid ""
 "Sales of 2,000 yen less cost of goods sold of 300 yen and rent of 600 yen "
 "leave net income of 1,100 yen. At January 31, assets total 11,100 yen. "
@@ -7322,11 +7363,11 @@ msgstr ""
 "11,100 円の内訳は, 資本金 10,000 円と「Retained earnings brought forward」と"
 "表示される繰越利益剰余金 1,100 円です."
 
-#: src/bookkeeping/statements.md:295
+#: src/bookkeeping/statements.md:293
 msgid "`present context stage ledger`"
 msgstr "`present context stage ledger`"
 
-#: src/bookkeeping/statements.md:295
+#: src/bookkeeping/statements.md:293
 msgid ""
 "Prepare statement lines, subtotals, and presentation events. `BeforeClosing` "
 "includes the period result. Run the [trial balance audits](trial-"
@@ -7336,11 +7377,11 @@ msgstr ""
 "損益を含めます. あり得ない側や通常と反対側にある残高は, [試算表の監査](trial-"
 "balance.md#reference)で別途調べてください."
 
-#: src/bookkeeping/statements.md:296
+#: src/bookkeeping/statements.md:294
 msgid "`jcciSecondGradeContext scope` and `PresentationProfile`"
 msgstr "`jcciSecondGradeContext scope` と `PresentationProfile`"
 
-#: src/bookkeeping/statements.md:296
+#: src/bookkeeping/statements.md:294
 msgid ""
 "Start with the JCCI grade-2 profile. Set `_presentationProfile` to "
 "`CanonicalJapanese` or `CanonicalEnglish` to use canonical labels."
@@ -7349,11 +7390,11 @@ msgstr ""
 "`_presentationProfile` に `CanonicalJapanese` または `CanonicalEnglish` を指"
 "定します."
 
-#: src/bookkeeping/statements.md:297
+#: src/bookkeeping/statements.md:295
 msgid "`ReportingContext`"
 msgstr "`ReportingContext`"
 
-#: src/bookkeeping/statements.md:297
+#: src/bookkeeping/statements.md:295
 msgid ""
 "Supply reporting instructions such as `PresentationRelabel` or "
 "`PresentationAllocation`. An allocation splits an asset or liability balance "
@@ -7362,11 +7403,11 @@ msgstr ""
 "表示指示として `PresentationRelabel` や `PresentationAllocation` などを指定し"
 "ます. 資産や負債の残高を流動と固定に分ける配分には, 根拠が必要です."
 
-#: src/bookkeeping/statements.md:298
+#: src/bookkeeping/statements.md:296
 msgid "`periodResultOf stage ledger`"
 msgstr "`periodResultOf stage ledger`"
 
-#: src/bookkeeping/statements.md:298
+#: src/bookkeeping/statements.md:296
 msgid ""
 "Derive `PeriodProfit`, `PeriodLoss`, or `PeriodBreakEven` from a before-"
 "closing ledger. `AfterClosing` returns `MetricNotAvailableAtStage`."
@@ -7374,11 +7415,11 @@ msgstr ""
 "決算振替前の記録から `PeriodProfit`, `PeriodLoss`, `PeriodBreakEven` のいずれ"
 "かを求めます. `AfterClosing` では `MetricNotAvailableAtStage` を返します."
 
-#: src/bookkeeping/statements.md:299
+#: src/bookkeeping/statements.md:297
 msgid "`defaultPresentationGrouping` and `presentGroups`"
 msgstr "`defaultPresentationGrouping` と `presentGroups`"
 
-#: src/bookkeeping/statements.md:299
+#: src/bookkeeping/statements.md:297
 msgid ""
 "For group-based displays, pass the default groups and gross debit and credit "
 "totals by title to `presentGroups`. To change group membership or "
@@ -7419,7 +7460,7 @@ msgstr ""
 "通貨の要素を外します. 2 月の両社の仕訳は, 通貨の要素を外した `HatBase "
 "AccountTitles` を基底に使い, 金額は円で記録します."
 
-#: src/bookkeeping/consolidation.md:212
+#: src/bookkeeping/consolidation.md:210
 msgid ""
 "In the parent’s books, debit subsidiary shares and credit deposits for 3,000 "
 "yen. In the parent’s standalone balance sheet, `SubsidiaryStocks` represents "
@@ -7434,25 +7475,25 @@ msgstr ""
 "つ記入します. `bar` で親会社の 2 月 1 日時点の残高を求め, 両社の残高に "
 "`TrialBalanceSource` で会社の識別子を付けます."
 
-#: src/bookkeeping/consolidation.md:215
+#: src/bookkeeping/consolidation.md:213
 msgid ""
 "-- | Parent and subsidiary trial balances immediately after the February 1 "
 "contribution.\n"
 msgstr "-- | 2 月 1 日の出資直後の親会社と子会社の試算表です.\n"
 
-#: src/bookkeeping/consolidation.md:219 src/bookkeeping/consolidation.md:238
+#: src/bookkeeping/consolidation.md:217 src/bookkeeping/consolidation.md:236
 msgid "\"shop\""
 msgstr "\"shop\""
 
-#: src/bookkeeping/consolidation.md:220 src/bookkeeping/consolidation.md:238
+#: src/bookkeeping/consolidation.md:218 src/bookkeeping/consolidation.md:236
 msgid "\"subsidiary\""
 msgstr "\"subsidiary\""
 
-#: src/bookkeeping/consolidation.md:229
+#: src/bookkeeping/consolidation.md:227
 msgid "Eliminate the investment and subsidiary capital"
 msgstr "投資と資本の相殺消去"
 
-#: src/bookkeeping/consolidation.md:231
+#: src/bookkeeping/consolidation.md:229
 msgid ""
 "The parent’s subsidiary shares and the subsidiary’s capital stock record the "
 "same contribution within the group. Eliminate them with a debit to "
@@ -7466,20 +7507,20 @@ msgstr ""
 "消去します. どちらの項も残高を減らすため, `Hat` を使います. この仕訳を両社に"
 "ひも付けた `WorksheetAdjustment` として連結精算表に記録します."
 
-#: src/bookkeeping/consolidation.md:234
+#: src/bookkeeping/consolidation.md:232
 msgid ""
 "-- | Debit the subsidiary's capital and credit the parent's investment.\n"
 msgstr "-- | 子会社の資本金を借方に, 親会社の子会社株式を貸方に記入します.\n"
 
-#: src/bookkeeping/consolidation.md:237
+#: src/bookkeeping/consolidation.md:235
 msgid "\"investment against subsidiary capital\""
 msgstr "\"investment against subsidiary capital\""
 
-#: src/bookkeeping/consolidation.md:243
+#: src/bookkeeping/consolidation.md:241
 msgid "Link the statement columns"
 msgstr "財務諸表の欄を結びつける"
 
-#: src/bookkeeping/consolidation.md:245
+#: src/bookkeeping/consolidation.md:243
 msgid ""
 "Supply the period result, its attribution, and the equity roll-forwards in a "
 "`WorksheetLinkage`. February’s result is zero at incorporation. January’s "
@@ -7495,7 +7536,7 @@ msgstr ""
 "残高と貸借対照表の残高はいずれも報告時点で 1,100 円です. 親会社が全株式を保有"
 "するため, 非支配株主持分の各欄にはゼロまたは `NoBalance` を指定します."
 
-#: src/bookkeeping/consolidation.md:247
+#: src/bookkeeping/consolidation.md:245
 msgid ""
 "`validateConsolidationWorksheet` checks the balance of each source and "
 "adjustment, the adjustment’s source IDs and permitted accounts, and the "
@@ -7509,16 +7550,16 @@ msgstr ""
 "す. 入力した金額と財務諸表の残高は別途照合してください. 例では 1 月の記録から"
 "繰越利益剰余金を取り出し, 合算した後で連結残高を確認します."
 
-#: src/bookkeeping/consolidation.md:250
+#: src/bookkeeping/consolidation.md:248
 msgid ""
 "-- | Link February's opening and reporting balances at the formation date.\n"
 msgstr "-- | 2 月の期首残高と設立時点の報告残高を照合します.\n"
 
-#: src/bookkeeping/consolidation.md:268
+#: src/bookkeeping/consolidation.md:266
 msgid "Inspect the consolidated balance sheet"
 msgstr "連結貸借対照表の確認"
 
-#: src/bookkeeping/consolidation.md:270
+#: src/bookkeeping/consolidation.md:268
 msgid ""
 "`combinedWorksheet` adds the two trial balances and the elimination with `."
 "+`, retaining terms on the same base. Apply `bar` explicitly to inspect the "
@@ -7528,7 +7569,7 @@ msgstr ""
 "項を並べて保ちます. 正味残高の合計を確かめるときは `bar` を明示して適用し, 合"
 "算した記録は `Combined` で連結貸借対照表として表示します."
 
-#: src/bookkeeping/consolidation.md:299
+#: src/bookkeeping/consolidation.md:297
 msgid ""
 "In your project directory, run `stack exec -- ghc -Wall -Werror Main.hs -o "
 "consolidation-example`, then run `./consolidation-example`."
@@ -7537,7 +7578,7 @@ msgstr ""
 "consolidation-example` を実行し, 続けて `./consolidation-example` を実行して"
 "ください."
 
-#: src/bookkeeping/consolidation.md:301
+#: src/bookkeeping/consolidation.md:299
 msgid ""
 "```text\n"
 "Combined net totals (debit, credit): (11100,11100)\n"
@@ -7571,7 +7612,7 @@ msgstr ""
 "Total liabilities and equity: 11100\n"
 "```"
 
-#: src/bookkeeping/consolidation.md:317
+#: src/bookkeeping/consolidation.md:315
 msgid ""
 "The investment has no remaining balance. Capital stock is 10,000 yen, the "
 "parent’s own capital. The group shows cash of 8,300 yen and deposits of "
@@ -7584,11 +7625,11 @@ msgstr ""
 "産合計は 11,100 円です. 負債は 0 円です. 「Retained earnings brought "
 "forward」と表示される繰越利益剰余金は 1,100 円で, 純資産合計は 11,100 円です."
 
-#: src/bookkeeping/consolidation.md:325
+#: src/bookkeeping/consolidation.md:323
 msgid "`TrialBalanceSource`"
 msgstr "`TrialBalanceSource`"
 
-#: src/bookkeeping/consolidation.md:325
+#: src/bookkeeping/consolidation.md:323
 msgid ""
 "Identify one entity and supply its balanced trial balance over `HatBase "
 "AccountTitles`."
@@ -7596,11 +7637,11 @@ msgstr ""
 "会社を識別し, `HatBase AccountTitles` を基底とする貸借の一致した試算表を渡し"
 "ます."
 
-#: src/bookkeeping/consolidation.md:326
+#: src/bookkeeping/consolidation.md:324
 msgid "`WorksheetAdjustment`"
 msgstr "`WorksheetAdjustment`"
 
-#: src/bookkeeping/consolidation.md:326
+#: src/bookkeeping/consolidation.md:324
 msgid ""
 "Supply an independently balanced adjustment with its own ID and the nonempty "
 "list of source IDs it affects."
@@ -7608,11 +7649,11 @@ msgstr ""
 "調整の識別子, 貸借の一致した修正仕訳, 影響を受ける会社の識別子を 1 件以上渡し"
 "ます."
 
-#: src/bookkeeping/consolidation.md:327
+#: src/bookkeeping/consolidation.md:325
 msgid "`WorksheetLinkage`"
 msgstr "`WorksheetLinkage`"
 
-#: src/bookkeeping/consolidation.md:327
+#: src/bookkeeping/consolidation.md:325
 msgid ""
 "Supply the period result and its attribution, and reconcile opening "
 "balances, period movements, dividends, and closing balances for retained "
@@ -7621,11 +7662,11 @@ msgstr ""
 "当期損益とその帰属額を渡します. 繰越利益剰余金と非支配株主持分について, 期首"
 "残高, 当期の増減, 配当, 期末残高を照合します."
 
-#: src/bookkeeping/consolidation.md:328
+#: src/bookkeeping/consolidation.md:326
 msgid "`validateConsolidationWorksheet input`"
 msgstr "`validateConsolidationWorksheet input`"
 
-#: src/bookkeeping/consolidation.md:328
+#: src/bookkeeping/consolidation.md:326
 msgid ""
 "Validate the worksheet or return a nonempty list of `WorksheetError` values "
 "identifying the rejected inputs."
@@ -7633,11 +7674,11 @@ msgstr ""
 "連結精算表を検査します. 検査に通らなければ, 該当する入力を示す "
 "`WorksheetError` を 1 件以上返します."
 
-#: src/bookkeeping/consolidation.md:329
+#: src/bookkeeping/consolidation.md:327
 msgid "`combinedWorksheet`, `validatedSources`, and `validatedAdjustments`"
 msgstr "`combinedWorksheet`, `validatedSources`, `validatedAdjustments`"
 
-#: src/bookkeeping/consolidation.md:329
+#: src/bookkeeping/consolidation.md:327
 msgid ""
 "Project the combined ledger, or retrieve the original source and adjustment "
 "columns to trace each contribution."
@@ -7972,58 +8013,60 @@ msgstr ""
 "を摘要の日付で選びます. 円建てであることを確認してから, 通貨の要素を日付に置"
 "き換えてください."
 
-#: src/io/output.md:195
+#: src/io/output.md:193
 msgid ""
 "Store each date as `Exactly day` in a `Wild Day` element. Pass the dated "
 "terms and a function that extracts the concrete date to `journalRows` and "
 "`accountLedgerRows`. Within each date and side, `journalRows` sorts terms by "
-"account title and then by hat base. The general ledger groups terms by "
-"account and orders each side by date. Request `Cash` to inspect the cash "
-"account. Both reports retain the individual terms."
+"account title and then by hat base. Terms with the same date, account title, "
+"and hat base stay in the order they were added. The general ledger groups "
+"terms by account and orders each side by date. Request `Cash` to inspect the "
+"cash account. Both reports retain the individual terms."
 msgstr ""
 "日付は `Wild Day` の要素 `Exactly day` として記録してください. 日付付きの項と"
 "具体的な日付を取り出す関数を `journalRows` と `accountLedgerRows` に渡してく"
 "ださい. `journalRows` は日付ごとに, 借方と貸方それぞれの項を勘定科目順, 次い"
-"で Hat 基底順に並べます. 総勘定元帳は項を科目別に分け, 借方と貸方それぞれを日"
-"付順に並べます. 現金勘定を確認するには `Cash` を指定してください. どちらの帳"
-"簿にも個々の項が残ります."
+"で Hat 基底順に並べます. 日付, 勘定科目, Hat 基底が同じ項は, 加えた順に並びま"
+"す. 総勘定元帳は項を科目別に分け, 借方と貸方それぞれを日付順に並べます. 現金"
+"勘定を確認するには `Cash` を指定してください. どちらの帳簿にも個々の項が残り"
+"ます."
 
-#: src/io/output.md:198
+#: src/io/output.md:196
 msgid ""
 "-- | Select one date while retaining the terms from every matching note.\n"
 msgstr "-- | 1 日を選び, その日に該当する摘要のすべての項を保ちます.\n"
 
-#: src/io/output.md:203
+#: src/io/output.md:201
 msgid ""
 "-- | Put the note's date on each term in the day selected for the dated "
 "reports.\n"
 msgstr "-- | 日付付きの表に使う項に, 摘要から選んだ日付を付けます.\n"
 
-#: src/io/output.md:210
+#: src/io/output.md:208
 msgid "\"Expected a concrete date\""
 msgstr "\"Expected a concrete date\""
 
-#: src/io/output.md:211
+#: src/io/output.md:209
 msgid "\"Journal by day\""
 msgstr "\"Journal by day\""
 
-#: src/io/output.md:213
+#: src/io/output.md:211
 msgid "\"\\nGeneral ledger (Cash)\""
 msgstr "\"\\nGeneral ledger (Cash)\""
 
-#: src/io/output.md:217
+#: src/io/output.md:215
 msgid "\"2026-01-%02d\""
 msgstr "\"2026-01-%02d\""
 
-#: src/io/output.md:218
+#: src/io/output.md:216
 msgid "\"Invalid date \""
 msgstr "\"Invalid date \""
 
-#: src/io/output.md:225
+#: src/io/output.md:223
 msgid "Lay out the trial balances and worksheet"
 msgstr "試算表と精算表の表示"
 
-#: src/io/output.md:227
+#: src/io/output.md:225
 msgid ""
 "Give `compoundTrialBalanceRows` the pre-adjustment ledger to display a trial "
 "balance with debit and credit totals and net balances by account. Give "
@@ -8038,7 +8081,7 @@ msgstr ""
 "決算整理前の残高試算表, 整理記入, 損益計算書, 貸借対照表のそれぞれに借方と貸"
 "方の列を設けます."
 
-#: src/io/output.md:229
+#: src/io/output.md:227
 msgid ""
 "Pass the ledger with closing entries to `postClosingTrialBalanceRows` to "
 "display the post-closing trial balance. This report selects the asset, "
@@ -8049,29 +8092,29 @@ msgstr ""
 "渡してください. この表には資産, 負債, 純資産の科目を載せます. 試算表と精算表"
 "の行を作る関数は, 表示のための射影として合計と正味残高を内部で計算します."
 
-#: src/io/output.md:232
+#: src/io/output.md:230
 msgid ""
 "-- | Use the January 31 adjusting entries separately from the pre-adjustment "
 "ledger.\n"
 msgstr "-- | 1 月 31 日の決算整理仕訳を, 決算整理前の記録と別に使います.\n"
 
-#: src/io/output.md:238
+#: src/io/output.md:236
 msgid "\"\\nPre-adjustment compound trial balance\""
 msgstr "\"\\nPre-adjustment compound trial balance\""
 
-#: src/io/output.md:240
+#: src/io/output.md:238
 msgid "\"\\nEight-column worksheet\""
 msgstr "\"\\nEight-column worksheet\""
 
-#: src/io/output.md:242
+#: src/io/output.md:240
 msgid "\"\\nPost-closing trial balance\""
 msgstr "\"\\nPost-closing trial balance\""
 
-#: src/io/output.md:246
+#: src/io/output.md:244
 msgid "Select financial statement rows"
 msgstr "財務諸表に載せる行の選択"
 
-#: src/io/output.md:248
+#: src/io/output.md:246
 msgid ""
 "Present balances after adjustments and before closing entries for the income "
 "statement. Use the ledger with closing entries for the balance sheet. Pass "
@@ -8087,24 +8130,24 @@ msgstr ""
 "列は明細の `line` と小計の `subtotal` を区別します. 二重計上を避けるには科目"
 "の明細を合計し, 小計は別個の結果として扱います."
 
-#: src/io/output.md:251
+#: src/io/output.md:249
 msgid ""
 "-- | Select the financial statement sections appropriate to each stage.\n"
 msgstr "-- | 締め前と締め後のそれぞれに対応する財務諸表の区分を選びます.\n"
 
-#: src/io/output.md:267
+#: src/io/output.md:265
 msgid "\"\\nIncome statement for January\""
 msgstr "\"\\nIncome statement for January\""
 
-#: src/io/output.md:269
+#: src/io/output.md:267
 msgid "\"\\nBalance sheet at January 31\""
 msgstr "\"\\nBalance sheet at January 31\""
 
-#: src/io/output.md:273
+#: src/io/output.md:271
 msgid "Inspect the text rows"
 msgstr "文字列の行の確認"
 
-#: src/io/output.md:275
+#: src/io/output.md:273
 msgid ""
 "The program prints each report as lists of text cells on standard output. "
 "The file writers in [Reference](#reference) serialize rows as CSV."
@@ -8112,7 +8155,7 @@ msgstr ""
 "プログラムは, 各表を文字列の一覧にした行として標準出力に表示します. [リファレ"
 "ンス](#reference)にある書き出し関数は, 行を CSV に変換して保存します."
 
-#: src/io/output.md:290
+#: src/io/output.md:288
 msgid ""
 "In your project directory, run `stack exec -- ghc -Wall -Werror Main.hs -o "
 "output-example`, then run `./output-example`."
@@ -8120,7 +8163,7 @@ msgstr ""
 "プロジェクトのディレクトリで `stack exec -- ghc -Wall -Werror Main.hs -o "
 "output-example` を実行し, 続けて `./output-example` を実行してください."
 
-#: src/io/output.md:292
+#: src/io/output.md:290
 msgid ""
 "```text\n"
 "January reports (yen)\n"
@@ -8286,7 +8329,7 @@ msgstr ""
 "forward\",\"line\",\"Credit\",\"1100\"]\n"
 "```"
 
-#: src/io/output.md:364
+#: src/io/output.md:362
 msgid ""
 "The cash ledger shows the 2,000-yen sale as a debit on January 28. The "
 "worksheet shows net income of 1,100 yen, which appears as a subtotal in the "
@@ -8297,11 +8340,11 @@ msgstr ""
 "期純利益 1,100 円は, 損益計算書にも小計として出ます. 繰越試算表では, 繰り越す"
 "残高の合計が借方と貸方ともに 11,100 円です."
 
-#: src/io/output.md:372
+#: src/io/output.md:370
 msgid "`journalRows` and `writeJournal`"
 msgstr "`journalRows` と `writeJournal`"
 
-#: src/io/output.md:372
+#: src/io/output.md:370
 msgid ""
 "Lay out a journal by day from terms and a date accessor. The writer saves "
 "the rows to a path."
@@ -8309,46 +8352,46 @@ msgstr ""
 "項と日付を取り出す関数から, 日ごとの仕訳帳を作ります. 書き出し関数は, 指定し"
 "たパスに行を保存します."
 
-#: src/io/output.md:373
+#: src/io/output.md:371
 msgid "`accountLedgerRows` and `writeAccountOf`"
 msgstr "`accountLedgerRows` と `writeAccountOf`"
 
-#: src/io/output.md:373
+#: src/io/output.md:371
 msgid "Lay out a general ledger for the requested accounts from dated terms."
 msgstr "日付付きの項から, 指定した科目の総勘定元帳を作ります."
 
-#: src/io/output.md:374
+#: src/io/output.md:372
 msgid "`compoundTrialBalanceRows` and `writeCompoundTrialBalance`"
 msgstr "`compoundTrialBalanceRows` と `writeCompoundTrialBalance`"
 
-#: src/io/output.md:374
+#: src/io/output.md:372
 msgid "Lay out debit and credit totals and net balances from one ledger."
 msgstr ""
 "1 つの記録から, 借方合計・貸方合計と残高を併記する合計残高試算表を作ります."
 
-#: src/io/output.md:375
+#: src/io/output.md:373
 msgid "`worksheetRows` and `writeWorksheet`"
 msgstr "`worksheetRows` と `writeWorksheet`"
 
-#: src/io/output.md:375
+#: src/io/output.md:373
 msgid ""
 "Lay out the eight-column worksheet from a pre-adjustment ledger and separate "
 "adjusting entries."
 msgstr "決算整理前の記録と決算整理仕訳を別々に渡して, 8 桁精算表を作ります."
 
-#: src/io/output.md:376
+#: src/io/output.md:374
 msgid "`postClosingTrialBalanceRows` and `writePostClosingTrialBalance`"
 msgstr "`postClosingTrialBalanceRows` と `writePostClosingTrialBalance`"
 
-#: src/io/output.md:376
+#: src/io/output.md:374
 msgid "Lay out the balances carried forward from a closed ledger."
 msgstr "決算振替後の記録から, 繰越試算表を作ります."
 
-#: src/io/output.md:377
+#: src/io/output.md:375
 msgid "`financialStatementRows` and `writeFinancialStatements`"
 msgstr "`financialStatementRows` と `writeFinancialStatements`"
 
-#: src/io/output.md:377
+#: src/io/output.md:375
 msgid ""
 "Render the requested sections of `FinancialStatements`. A request for "
 "revenue or expenses without a period-result subtotal returns "
@@ -8357,177 +8400,14 @@ msgstr ""
 "`FinancialStatements` から指定された区分を表示します. 当期損益の小計がない状"
 "態で収益や費用を指定すると, `PeriodResultMissing` を返します."
 
-#: src/io/output.md:378
+#: src/io/output.md:376
 msgid "`ExchangeAlgebra.IO.Output.Csv.writeCSV`"
 msgstr "`ExchangeAlgebra.IO.Output.Csv.writeCSV`"
 
-#: src/io/output.md:378
+#: src/io/output.md:376
 msgid ""
 "Write a table of text cells to a file. Every cell is quoted, and embedded "
 "quotation marks are doubled."
 msgstr ""
 "文字列の欄を並べた表をファイルに書き出します. すべての欄を引用符で囲み, 欄に"
 "含まれる引用符は 2 つ重ねます."
-
-#~ msgid ""
-#~ "`AccountVocabulary` supplies bookkeeping and reporting attributes for an "
-#~ "account title type. The [built-in chart](builtin.md) is one instance. For "
-#~ "`AccountTitles`, `vocabSpec = accountSpec` and `vocabSemantics = "
-#~ "accountSemantics`. Both methods return `Nothing` for the built-in "
-#~ "wildcard `AccountTitle`. To supply attributes for another type, see "
-#~ "[Using your own account titles](custom.md)."
-#~ msgstr ""
-#~ "`AccountVocabulary` は, 勘定科目の型に記帳と財務諸表の表示に使う属性を与え"
-#~ "ます. [組み込みの勘定科目](builtin.md)はそのインスタンスの一つです. "
-#~ "`AccountTitles` では `vocabSpec = accountSpec`, `vocabSemantics = "
-#~ "accountSemantics` です. 組み込みのワイルドカード `AccountTitle` に対して"
-#~ "は, どちらも `Nothing` を返します. 別の型の属性を定義する方法は[独自の勘定"
-#~ "科目を使う](custom.md)を参照してください."
-
-#~ msgid ""
-#~ "`asemHomeSideSemantics` describes the home side, the debit or credit side "
-#~ "on which you record an increase in the account. `FixedHomeSide` specifies "
-#~ "`Debit` or `Credit`. `ContextDependentHomeSide` depends on the context. "
-#~ "`NoFixedHomeSide` gives no single home side. `NoPostingSide` means that "
-#~ "no posting side applies."
-#~ msgstr ""
-#~ "`asemHomeSideSemantics` は定位置, つまりその勘定の増加を記録する側 (借方か"
-#~ "貸方) を表します. `FixedHomeSide` は `Debit` (借方) または `Credit` (貸"
-#~ "方) を指定します. `ContextDependentHomeSide` は状況に応じて決まります. "
-#~ "`NoFixedHomeSide` には固定の定位置がなく, `NoPostingSide` には記帳する側が"
-#~ "ありません."
-
-#~ msgid ""
-#~ "This program uses the four methods to print the classification and "
-#~ "semantics for `Cash` and `AccumulatedDepreciation`. It then prints the "
-#~ "built-in aliases for `Cash`."
-#~ msgstr ""
-#~ "このプログラムは 4 つのメソッドを使って, `Cash` と "
-#~ "`AccumulatedDepreciation` の分類と会計処理の属性を表示します. 続けて "
-#~ "`Cash` に登録されている組み込みの別名を表示します."
-
-#~ msgid ""
-#~ "Wrap the built-in titles with `Std` and add `OwnersCapital`. The "
-#~ "`Element` instance uses `Std AccountTitle` as the wildcard. The "
-#~ "`BaseClass` instance lets you use `ShopTitle` as a base with one element."
-#~ msgstr ""
-#~ "組み込みの勘定科目を `Std` で包み, `OwnersCapital` を追加します. "
-#~ "`Element` のインスタンスでは `Std AccountTitle` をワイルドカードに指定しま"
-#~ "す. `BaseClass` のインスタンスを定義すると, `ShopTitle` を一つの要素からな"
-#~ "る基底として使えます."
-
-#~ msgid ""
-#~ "Implement `vocabSpec` and `closingTarget`. These are the two methods of "
-#~ "`AccountVocabulary` that require definitions. The other methods have "
-#~ "defaults. For example, `vocabDivision` and `vocabContra` read the "
-#~ "division and contra status from the specification."
-#~ msgstr ""
-#~ "`vocabSpec` と `closingTarget` を定義します. `AccountVocabulary` で定義が"
-#~ "必須なのはこの 2 つです. 他のメソッドには既定の実装があります. 例えば "
-#~ "`vocabDivision` と `vocabContra` は, 勘定区分と評価勘定かどうかを "
-#~ "`AccountSpec` から取得します."
-
-#~ msgid ""
-#~ "For `Std` titles, use the built-in specification. For `OwnersCapital`, "
-#~ "copy the specification for `RetainedEarnings` so that the new title has "
-#~ "the same equity classification and contra status. Replace the names and "
-#~ "description, and clear the aliases inherited from `RetainedEarnings`. Set "
-#~ "`closingTarget` to `OwnersCapital`."
-#~ msgstr ""
-#~ "`Std` の科目には組み込みの `AccountSpec` を使います. `OwnersCapital` には "
-#~ "`RetainedEarnings` の `AccountSpec` を写し, 純資産への分類と評価勘定の属性"
-#~ "を引き継ぎます. 名称と説明を差し替え, `RetainedEarnings` から引き継いだ別"
-#~ "名を取り除きます. `closingTarget` に `OwnersCapital` を指定します."
-
-#~ msgid ""
-#~ "**Note:** The example also supplies `vocabSemantics` to reuse the built-"
-#~ "in bookkeeping and reporting metadata. For example, `vocabSemantics "
-#~ "OwnersCapital` gives the same ordinary-account role as `accountSemantics "
-#~ "RetainedEarnings`. See [Account titles and their attributes]"
-#~ "(attributes.md)."
-#~ msgstr ""
-#~ "**補足.** この例では `vocabSemantics` も定義し, 記帳と表示に使う組み込みの"
-#~ "属性を再利用します. 例えば, `vocabSemantics OwnersCapital` は "
-#~ "`accountSemantics RetainedEarnings` と同じ通常勘定の役割を返します. [勘定"
-#~ "科目とその属性](attributes.md)を参照してください."
-
-#~ msgid ""
-#~ "Every `AccountVocabulary` instance must satisfy four laws under exact "
-#~ "equality."
-#~ msgstr ""
-#~ "`AccountVocabulary` のインスタンスには次の 4 つの法則があり, 等しさは厳密"
-#~ "に判定します."
-
-#~ msgid ""
-#~ "The closing target must differ from the wildcard and have an "
-#~ "`AccountSpec`. Its division must be `Equity`, and its contra flag must be "
-#~ "`False`."
-#~ msgstr ""
-#~ "締め先はワイルドカードと異なり, `AccountSpec` を持つ必要があります. 勘定区"
-#~ "分は `Equity` で, 評価勘定フラグは `False` でなければなりません."
-
-#~ msgid ""
-#~ "Each title in `vocabReciprocalPairs` must be concrete and have the "
-#~ "`ReciprocalAccount` role in `vocabSemantics`. Only divisions other than "
-#~ "`Cost` and `Revenue` qualify. Each title may occur at most once across "
-#~ "all pairs."
-#~ msgstr ""
-#~ "`vocabReciprocalPairs` の各科目はワイルドカード以外の科目で, "
-#~ "`vocabSemantics` に `ReciprocalAccount` の役割を持ちます. 対象になるのは "
-#~ "`Cost` と `Revenue` 以外の区分です. すべての組を通じて, 各科目が現れるのは"
-#~ "多くても一度です."
-
-#~ msgid ""
-#~ "Use `Closing.closingTargetViolation` to check the closing-target law. For "
-#~ "`ShopTitle`, the result is `Nothing`. The counterexample `MisclosedTitle` "
-#~ "names `Sales` as the target. Its result is `Just (ClosingTargetNotEquity "
-#~ "Revenue)`."
-#~ msgstr ""
-#~ "`Closing.closingTargetViolation` で締め先の法則を検査します. `ShopTitle` "
-#~ "の場合は `Nothing` が返ります. 反例の `MisclosedTitle` は売上高 (`Sales`) "
-#~ "を締め先に指定するため, `Just (ClosingTargetNotEquity Revenue)` が返りま"
-#~ "す."
-
-#~ msgid ""
-#~ "The adjusted ledger contains sales of 1,000 and cost of goods sold of "
-#~ "400. Pass the ledger through the closing date to `Closing.closingEntries` "
-#~ "and add the resulting entries to it with `.+`. Use `accountBalances` and "
-#~ "`balanceFor` to read the balances after closing."
-#~ msgstr ""
-#~ "決算整理後の元帳には売上高 1,000 と売上原価 400 が記録されています. 決算日"
-#~ "までの元帳を `Closing.closingEntries` に渡し, 得られた決算仕訳を `.+` で加"
-#~ "えます. 締め切り後の残高は `accountBalances` と `balanceFor` で確認します."
-
-#~ msgid ""
-#~ "Import `ExchangeAlgebra.Accounting.Account.Jcci` to use `JcciTitles` in a "
-#~ "ledger limited to the library's Japan Chamber of Commerce and Industry "
-#~ "(JCCI) account titles. A term with `HatBase JcciTitles` can use "
-#~ "`Jcci.Cash` directly. Use `widen` to convert a JCCI title to "
-#~ "`AccountTitles` and `narrow` to convert back. For example, narrowing the "
-#~ "built-in `Cash` returns `Just Cash`, and narrowing the macroeconomic "
-#~ "title `GovernmentService` returns `Nothing`."
-#~ msgstr ""
-#~ "ライブラリに収録された日本商工会議所 (日商) の勘定科目だけで元帳を作るとき"
-#~ "は, `ExchangeAlgebra.Accounting.Account.Jcci` をインポートして "
-#~ "`JcciTitles` を使います. `HatBase JcciTitles` を持つ項には `Jcci.Cash` を"
-#~ "直接使えます. 日商の科目を `AccountTitles` に変換するときは `widen`, 日商"
-#~ "の科目に戻すときは `narrow` を使います. 例えば組み込みの `Cash` を "
-#~ "`narrow` に渡すと `Just Cash` が返り, マクロ経済用の科目 "
-#~ "`GovernmentService` を渡すと `Nothing` が返ります."
-
-#~ msgid ""
-#~ "`AccountTitles` is the element type for account titles. Each constructor, "
-#~ "such as `Cash`, is an element. The wildcard element `AccountTitle` has no "
-#~ "account attributes. Both `accountSpec AccountTitle` and `accountSemantics "
-#~ "AccountTitle` return `Nothing`."
-#~ msgstr ""
-#~ "`AccountTitles` は勘定科目の要素の型です. `Cash` など, 各構成子は要素で"
-#~ "す. ワイルドカードの要素 `AccountTitle` は属性を持ちません. `accountSpec "
-#~ "AccountTitle` と `accountSemantics AccountTitle` はどちらも `Nothing` を返"
-#~ "します."
-
-#~ msgid ""
-#~ "Use `accountSpec` to get the `AccountSpec` record for a concrete account "
-#~ "title."
-#~ msgstr ""
-#~ "具体的な勘定科目の `AccountSpec` レコードは `accountSpec` で取得できます."

@@ -2,7 +2,7 @@
 
 The January 10 withdrawal appears in two accounting records. The business receives 3,000 yen in cash and reduces its deposit asset. Bank A reduces the deposit liability it owes to the business and pays out 3,000 yen in cash. Add an element that identifies the accounting entity to the base to keep both records in one algebra while retaining whose accounts each term describes.
 
-Use exchangealgebra-0.7.0.1 in the project prepared in [Add the package to a Stack project](../usage/installation.md#add-the-package-to-a-stack-project). The example extends [Record the withdrawal](../usage/withdrawal.md) from `HatBase (AccountTitles, Unit)` to `HatBase (AccountTitles, Owner, Unit)`. The same algebra operations apply to bases that also identify the accounting entity.
+Use exchangealgebra-0.8.0.0 in the project prepared in [Add the package to a Stack project](../usage/installation.md#add-the-package-to-a-stack-project). The example extends [Record the withdrawal](../usage/withdrawal.md) from `HatBase (AccountTitles, Unit)` to `HatBase (AccountTitles, Owner, Unit)`. The same algebra operations apply to bases that also identify the accounting entity.
 
 ## Add an element type for accounting entities {#add-the-owner-element-type}
 
@@ -27,7 +27,7 @@ Declare the accounting entities and account access for the expanded base:
 {{#include ../../code/agents.hs:owner}}
 ```
 
-`Business` and `BankA` identify the accounting entities. `Owner` is the wildcard element, used in queries to select both entities. `getAccountTitle` reads the account element, and `setAccountTitle` changes only that element. This custom base shape needs its own `ExBaseClass` instance; the `Alg` exchange operations are unchanged.
+`Business` and `BankA` identify the accounting entities. `Owner` is the wildcard element, used in queries to select both entities. Declare an empty `ExBaseClass` instance for the new base. See [Declare the base instance](../algebra/bases.md#declare-the-base-instance) for the default methods.
 
 ## Record both sides of the withdrawal {#record-both-sides-of-the-withdrawal}
 
@@ -83,7 +83,7 @@ The business, bank, and combined records are balanced in yen. `Net yen cash by o
 
 The accounting entity element identifies the entity whose record contains the term. Counterparty identity is separate. With only one business and one bank the correspondence is specified by the example. To identify particular pairs in a larger set of transactions, add the counterparty or a shared transaction identifier to the note type, as described in [Declare a note type](journal.md#declare-a-note-type).
 
-Tested with exchangealgebra-0.7.0.1 on 2026-12-01.
+Tested with exchangealgebra-0.8.0.0 on 2026-12-23.
 
 ## Reference {#reference}
 
@@ -91,7 +91,7 @@ Tested with exchangealgebra-0.7.0.1 on 2026-12-01.
 |---|---|
 | `HatBase (AccountTitles, Owner, Unit)` | Identify the account, the accounting entity, and the currency. Direction is separate from the tuple. |
 | `Element Owner` | Supply a wildcard element and derive consistent equality, ordering, and hashing. |
-| `ExBaseClass` instance | Read and replace the account while preserving entity, currency, and direction. |
+| `ExBaseClass` instance | Use the default methods to read and replace the account title while preserving entity, currency, and direction. |
 | `proj [HatNot :< ((.#), owner, (.#))]` | Select one entity across accounts, directions, and currencies. |
 | `proj [HatNot :< (Cash, (.#), Yen)]` | Select yen cash movements across entities, retaining the accounting entity elements. |
 | `balanceMapBy cashOwner combined` | Read the net yen cash of every entity in one traversal. Each value is the `Not` total minus the `Hat` total and can be negative. |

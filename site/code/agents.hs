@@ -30,9 +30,7 @@ instance Element Owner where
     wildcard = Owner
 
 -- | Account access for bases with an owner and a currency.
-instance ExBaseClass (HatBase (AccountTitles, Owner, Unit)) where
-    getAccountTitle (_ :< (account, _, _)) = account
-    setAccountTitle (direction :< (_, owner, unit)) account = direction :< (account, owner, unit)
+instance ExBaseClass (HatBase (AccountTitles, Owner, Unit))
 -- ANCHOR_END: owner
 
 -- ANCHOR: records

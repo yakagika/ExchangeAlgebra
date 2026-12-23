@@ -1,6 +1,6 @@
 # Redundant and exchange algebras
 
-Compare amount types, work with a month's terms, and read debit and credit differences. The examples use exchangealgebra-0.7.0.0 and keep the account-and-unit base from [Record a withdrawal](../usage/withdrawal.md).
+Compare amount types, work with a month's terms, and read debit and credit differences. The examples keep the account-and-unit base from [Record a withdrawal](../usage/withdrawal.md).
 
 ## Amount types {#amount-types}
 
@@ -191,7 +191,7 @@ Complete program
 
 </details>
 
-Tested with exchangealgebra-0.7.0.1 on 2026-11-28.
+Tested with exchangealgebra-0.8.0.0 on 2026-12-23.
 
 ## Reference {#reference}
 
@@ -221,7 +221,7 @@ An accumulator must merge associatively and commutatively with zero as its unit,
 
 `Alg` requires a `HatVal` amount type and a `HatBaseClass` base type. Its `Redundant` instance implements the operations; defining a new element type does not require another `Redundant` instance. `Zero` is the empty algebra and the identity for addition. For value and direction checks, see [Construction and scalar checks](#construction-and-scalar-checks).
 
-Use the public `(:@)` pattern to match a singleton term. Construct terms with `.@`. `toList` returns singleton terms, `vals` returns amounts, and `bases` returns hat bases.
+Use the public `(:@)` pattern to match a singleton term. Construct terms with `.@`. Within each base and direction, `toList` returns singleton terms in the order they were added. `vals` returns amounts, and `bases` returns hat bases.
 
 | Operation | Inputs and result |
 |---|---|
@@ -248,7 +248,7 @@ Overlapping or repeated `proj` patterns select each term once. `projByAccountTit
 
 | Class or operation | Inputs and result |
 |---|---|
-| `ExBaseClass` | A `HatBaseClass` base with account access. Implement `getAccountTitle` and `setAccountTitle`; the setter must retain the other elements and direction. |
+| `ExBaseClass` | A `HatBaseClass` base with access to its account title. See [Declare the base instance](bases.md#declare-the-base-instance) for the default methods. |
 | `whatDiv`, `isContra`, `whatPIMO`, `fixedCurrent` | Classify an account from its base. The defaults use the account registry. |
 | `whichSide` | Return the debit or credit side from account classification and `Hat` or `Not`. A query direction `HatNot` causes an error. |
 | `decL`, `decR` | Select debit (left) or credit (right) terms without changing their amounts or aggregating them. |
