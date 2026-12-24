@@ -19,14 +19,19 @@ type Ledger = Alg MoneyDecimal (HatBase UsGaapTitles)
 -- A bond bought for 300 rises to 340. The company sells part of it,
 -- carried at 170 with an original cost of 150, for 170.
 ledger :: Ledger
-ledger = 1500 .@ Not :< Cash                           .+ 1000 .@ Not :< CommonStock
-                                                       .+  500 .@ Not :< AdditionalPaidInCapital
-      .+  400 .@ Not :< Cash                           .+  400 .@ Not :< SalesRevenue
-      .+  250 .@ Not :< OperatingExpenses              .+  250 .@ Hat :< Cash
-      .+  300 .@ Not :< AvailableForSaleDebtSecurities .+  300 .@ Hat :< Cash
+ledger = 1500 .@ Not :< Cash
+      .+ 1000 .@ Not :< CommonStock
+      .+  500 .@ Not :< AdditionalPaidInCapital
+      .+  400 .@ Not :< Cash
+      .+  400 .@ Not :< SalesRevenue
+      .+  250 .@ Not :< OperatingExpenses
+      .+  250 .@ Hat :< Cash
+      .+  300 .@ Not :< AvailableForSaleDebtSecurities
+      .+  300 .@ Hat :< Cash
       .+   40 .@ Not :< AvailableForSaleDebtSecurities
       .+   40 .@ Not :< UnrealizedGainOrLossOnDebtSecurities
-      .+  170 .@ Not :< Cash                           .+  170 .@ Hat :< AvailableForSaleDebtSecurities
+      .+  170 .@ Not :< Cash
+      .+  170 .@ Hat :< AvailableForSaleDebtSecurities
       .+   20 .@ Hat :< ReclassificationOfRealizedGainOrLoss
       .+   20 .@ Not :< RealizedGainOrLossOnDebtSecurities
 

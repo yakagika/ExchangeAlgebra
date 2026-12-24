@@ -1,0 +1,25 @@
+code	constructor	division	maturity	contra	home_side	closing	name_en	name_ja
+0xD001	Cash	Assets	Current	False	Debit	CloseByDivision	Cash	現金及び要求払預金
+0xD002	AccountsReceivable	Assets	Current	False	Debit	CloseByDivision	Accounts Receivable	売掛金
+0xD003	AllowanceForDoubtfulAccounts	Assets	Current	True	Credit	CloseByDivision	Allowance for Doubtful Accounts	貸倒引当金
+0xD004	Inventory	Assets	Current	False	Debit	CloseByDivision	Inventory	棚卸資産
+0xD005	PropertyPlantAndEquipment	Assets	Fixed	False	Debit	CloseByDivision	Property, Plant and Equipment	有形固定資産
+0xD006	AccumulatedDepreciation	Assets	Fixed	True	Credit	CloseByDivision	Accumulated Depreciation	減価償却累計額
+0xD007	AvailableForSaleDebtSecurities	Assets	Fixed	False	Debit	CloseByDivision	Available-for-Sale Debt Securities	売却可能債券
+0xD008	ShortTermDebt	Liability	Current	False	Credit	CloseByDivision	Short-Term Debt	短期借入債務
+0xD009	LongTermDebt	Liability	Fixed	False	Credit	CloseByDivision	Long-Term Debt	長期借入債務
+0xD00A	AccountsPayable	Liability	Current	False	Credit	CloseByDivision	Accounts Payable	買掛金
+0xD00B	CommonStock	Equity	Other	False	Credit	CloseByDivision	Common Stock	普通株式資本金
+0xD00C	AdditionalPaidInCapital	Equity	Other	False	Credit	CloseByDivision	Additional Paid-In Capital	株式払込剰余金
+0xD00D	RetainedEarnings	Equity	Other	False	Credit	CloseByDivision	Retained Earnings	利益剰余金
+0xD00E	TreasuryStock	Equity	Other	True	Debit	CloseByDivision	Treasury Stock	自己株式
+0xD00F	AccumulatedOtherComprehensiveIncome	Equity	Other	False	Both	CloseByDivision	Accumulated Other Comprehensive Income	その他の包括利益累計額
+0xD010	SalesRevenue	Revenue	Other	False	Credit	CloseByDivision	Sales Revenue	売上高
+0xD011	CostOfGoodsSold	Cost	Other	False	Debit	CloseByDivision	Cost of Goods Sold	売上原価
+0xD012	OperatingExpenses	Cost	Other	False	Debit	CloseByDivision	Operating Expenses	営業費用
+0xD013	InterestIncome	Revenue	Other	False	Credit	CloseByDivision	Interest Income	受取利息
+0xD014	InterestExpense	Cost	Other	False	Debit	CloseByDivision	Interest Expense	支払利息
+0xD015	RealizedGainOrLossOnDebtSecurities	Revenue	Other	False	Both	CloseByDivision	Realized Gain or Loss on Debt Securities	債券売却損益
+0xD016	IncomeTaxExpense	Cost	Other	False	Both	CloseByDivision	Income Tax Expense	法人所得税費用
+0xD017	UnrealizedGainOrLossOnDebtSecurities	Equity	Other	False	Both	NoClose	Unrealized Gain or Loss on Debt Securities	債券評価差額 (その他の包括利益)
+0xD018	ReclassificationOfRealizedGainOrLoss	Equity	Other	False	Both	NoClose	Reclassification of Realized Gain or Loss	売却に伴う組替調整額

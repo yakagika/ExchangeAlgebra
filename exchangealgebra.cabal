@@ -127,6 +127,7 @@ extra-source-files:
     test/fixtures/registry-aliases/alias-resolution.tsv
     test/fixtures/representation-laws/observations.txt
     test/fixtures/statement-presentation/presentation.txt
+    test/fixtures/us-gaap-titles.tsv
     test/fixtures/wire-format-p2/decode-boundaries.tsv
     test/fixtures/wire-format-p2/README.md
     test/fixtures/wire-format-p2/wire-format.tsv

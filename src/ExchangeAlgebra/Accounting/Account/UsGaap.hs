@@ -6,9 +6,10 @@
 --
 -- The chart has 24 titles. It covers trading, borrowing, share capital,
 -- treasury stock, and available-for-sale debt securities, up to closing and
--- the trial balance. It does not define statement presentation, tax effects
--- of other comprehensive income, or a mapping to t'JcciTitles'. The titles are
--- bookkeeping terms and do not stand for elements of the FASB taxonomy.
+-- the trial balance. It does not define statement presentation, credit losses
+-- on debt securities, or tax effects of other comprehensive income. The caller
+-- posts other comprehensive income net of tax. The titles are bookkeeping
+-- terms and do not stand for elements of the FASB taxonomy.
 --
 -- Closing transfers revenue and cost balances to 'RetainedEarnings'. It does
 -- not transfer 'UnrealizedGainOrLossOnDebtSecurities' and
@@ -54,7 +55,7 @@ data UsGaapTitles
     = AnyUsGaap
       -- ^ The wildcard. It has no specification.
     | Cash
-      -- ^ Cash on hand and demand deposits. Cash equivalents are not included.
+      -- ^ Unrestricted cash on hand and demand deposits, without cash equivalents.
     | AccountsReceivable
       -- ^ Current amounts due from customers before the allowance.
     | AllowanceForDoubtfulAccounts
@@ -75,15 +76,15 @@ data UsGaapTitles
     | AccountsPayable
       -- ^ Current amounts owed to suppliers.
     | CommonStock
-      -- ^ Par or stated value of common shares.
+      -- ^ Par or stated value of common shares, or the full proceeds if there is neither.
     | AdditionalPaidInCapital
-      -- ^ Amounts paid in beyond the par or stated value of shares.
+      -- ^ Paid-in amounts beyond par or stated value, including those from treasury stock.
     | RetainedEarnings
       -- ^ Undistributed earnings. Closing transfers revenue and cost balances here.
     | TreasuryStock
-      -- ^ Reacquired shares held at cost.
+      -- ^ Reacquired shares, recorded by the cost method.
     | AccumulatedOtherComprehensiveIncome
-      -- ^ Other comprehensive income accumulated in equity, net of tax.
+      -- ^ Accumulated balance of other comprehensive income.
     | SalesRevenue
       -- ^ Revenue from contracts with customers.
     | CostOfGoodsSold
@@ -99,21 +100,22 @@ data UsGaapTitles
     | IncomeTaxExpense
       -- ^ Income tax expense (debit) or benefit (credit).
     | UnrealizedGainOrLossOnDebtSecurities
-      -- ^ Change in fair value of available-for-sale debt securities
-      -- during the period, recorded in other comprehensive income.
+      -- ^ Holding gain (credit) or loss (debit) of the period on available-for-sale
+      -- debt securities in other comprehensive income. Credit losses are excluded.
     | ReclassificationOfRealizedGainOrLoss
-      -- ^ Realized gain (debit) or loss (credit) reclassified out of other comprehensive income.
-    deriving (Bounded, Enum, Eq, Ord, Show)
+      -- ^ Amount recognized in other comprehensive income for securities sold,
+      -- reclassified to earnings as a gain (debit) or loss (credit).
+    deriving (Eq, Ord, Show)
 
 instance NFData UsGaapTitles where
     rnf title = title `seq` ()
 
 instance Hashable UsGaapTitles where
-    hashWithSalt salt = hashWithSalt salt . fromEnum
+    hashWithSalt salt title = hashWithSalt salt (fromIntegral (usGaapCode title) :: Int)
 
--- | Each title has a fixed two-byte big-endian code: zero for the wildcard,
--- and @0x0001@ through @0x0018@ for the others. Decoding an encoded title
--- returns that title. Decoding fails for truncated input and unknown codes.
+-- | Each title has a fixed two-byte big-endian code: @0xD000@ for the
+-- wildcard, and @0xD001@ through @0xD018@ for the others. Decoding an encoded
+-- title returns that title. Decoding fails for truncated input and unknown codes.
 instance Binary.Binary UsGaapTitles where
     put = Put.putWord16be . usGaapCode
     get = do
@@ -130,99 +132,113 @@ instance ExBaseClass (HatBase UsGaapTitles) where
     type TitleOf (HatBase UsGaapTitles) = UsGaapTitles
 
 instance AccountVocabulary UsGaapTitles where
-    vocabSpec title = fst . snd <$> Map.lookup title usGaapEntries
-    vocabSemantics title = snd . snd <$> Map.lookup title usGaapEntries
+    vocabSpec AnyUsGaap = Nothing
+    vocabSpec title     = Just (fst (snd (usGaapEntry title)))
+    vocabSemantics AnyUsGaap = Nothing
+    vocabSemantics title     = Just (snd (snd (usGaapEntry title)))
     vocabImpossibleBalanceSides =
-        [(CommonStock, Debit), (AccumulatedDepreciation, Debit)]
+        [(CommonStock, Debit), (AccumulatedDepreciation, Debit), (TreasuryStock, Credit)]
     vocabAdditionalClosingResidualTitles =
         [UnrealizedGainOrLossOnDebtSecurities, ReclassificationOfRealizedGainOrLoss]
     closingTarget = RetainedEarnings
 
--- | The wire code. A title without an entry is the wildcard.
+-- | The permanent wire code, including the one of the wildcard.
 usGaapCode :: UsGaapTitles -> Word16
-usGaapCode title = maybe 0 fst (Map.lookup title usGaapEntries)
+usGaapCode AnyUsGaap = 0xD000
+usGaapCode title     = fst (usGaapEntry title)
+
+-- | Look up a title's wire code and metadata.
+-- Invariant: callers handle the wildcard before calling this partial function,
+-- and every other title has an entry.
+usGaapEntry :: UsGaapTitles -> (Word16, (AccountSpec, AccountSemantics))
+usGaapEntry title = case Map.lookup title usGaapEntries of
+    Just entry -> entry
+    Nothing    -> error ("UsGaapTitles: no entry for " ++ show title)
 
 -- | The inverse wire-code lookup, including the wildcard.
 usGaapTitlesByCode :: Map.Map Word16 UsGaapTitles
 usGaapTitlesByCode = Map.fromList
-    [(usGaapCode title, title) | title <- [minBound .. maxBound]]
+    [(usGaapCode title, title) | title <- AnyUsGaap : Map.keys usGaapEntries]
 
 -- | Every title except the wildcard, with its permanent wire code.
 usGaapEntries :: Map.Map UsGaapTitles (Word16, (AccountSpec, AccountSemantics))
 usGaapEntries = Map.fromList
-    [ (Cash, (0x0001, statementRow Assets Current (FixedHomeSide Debit)
+    [ (Cash, (0xD001, statementRow Assets Current (FixedHomeSide Debit)
         "Cash" "現金及び要求払預金"
-        "Cash on hand and demand deposits. Cash equivalents are not included."))
-    , (AccountsReceivable, (0x0002, statementRow Assets Current (FixedHomeSide Debit)
+        "Unrestricted cash on hand and demand deposits, without cash equivalents."))
+    , (AccountsReceivable, (0xD002, statementRow Assets Current (FixedHomeSide Debit)
         "Accounts Receivable" "売掛金"
         "Current amounts due from customers before the allowance."))
-    , (AllowanceForDoubtfulAccounts, (0x0003, contraRow Assets Current (FixedHomeSide Credit)
+    , (AllowanceForDoubtfulAccounts, (0xD003, contraRow Assets Current (FixedHomeSide Credit)
         "Allowance for Doubtful Accounts" "貸倒引当金"
         "Expected credit losses on accounts receivable."))
-    , (Inventory, (0x0004, statementRow Assets Current (FixedHomeSide Debit)
+    , (Inventory, (0xD004, statementRow Assets Current (FixedHomeSide Debit)
         "Inventory" "棚卸資産"
         "Goods, materials, and work in process at carrying amount."))
-    , (PropertyPlantAndEquipment, (0x0005, statementRow Assets Fixed (FixedHomeSide Debit)
+    , (PropertyPlantAndEquipment, (0xD005, statementRow Assets Fixed (FixedHomeSide Debit)
         "Property, Plant and Equipment" "有形固定資産"
         "Tangible assets held for use, before accumulated depreciation."))
-    , (AccumulatedDepreciation, (0x0006, contraRow Assets Fixed (FixedHomeSide Credit)
+    , (AccumulatedDepreciation, (0xD006, contraRow Assets Fixed (FixedHomeSide Credit)
         "Accumulated Depreciation" "減価償却累計額"
         "Depreciation accumulated on property, plant and equipment."))
-    , (AvailableForSaleDebtSecurities, (0x0007, statementRow Assets Fixed (FixedHomeSide Debit)
+    , (AvailableForSaleDebtSecurities, (0xD007, statementRow Assets Fixed (FixedHomeSide Debit)
         "Available-for-Sale Debt Securities" "売却可能債券"
         "Noncurrent debt securities classified as available for sale."))
-    , (ShortTermDebt, (0x0008, statementRow Liability Current (FixedHomeSide Credit)
+    , (ShortTermDebt, (0xD008, statementRow Liability Current (FixedHomeSide Credit)
         "Short-Term Debt" "短期借入債務"
         "Borrowings classified as current, including the current portion of long-term debt."))
-    , (LongTermDebt, (0x0009, statementRow Liability Fixed (FixedHomeSide Credit)
+    , (LongTermDebt, (0xD009, statementRow Liability Fixed (FixedHomeSide Credit)
         "Long-Term Debt" "長期借入債務"
         "Borrowings classified as noncurrent."))
-    , (AccountsPayable, (0x000A, statementRow Liability Current (FixedHomeSide Credit)
+    , (AccountsPayable, (0xD00A, statementRow Liability Current (FixedHomeSide Credit)
         "Accounts Payable" "買掛金"
         "Current amounts owed to suppliers."))
-    , (CommonStock, (0x000B, statementRow Equity Other (FixedHomeSide Credit)
+    , (CommonStock, (0xD00B, statementRow Equity Other (FixedHomeSide Credit)
         "Common Stock" "普通株式資本金"
-        "Par or stated value of common shares."))
-    , (AdditionalPaidInCapital, (0x000C, statementRow Equity Other (FixedHomeSide Credit)
+        "Par or stated value of common shares, or the full proceeds if there is neither."))
+    , (AdditionalPaidInCapital, (0xD00C, statementRow Equity Other (FixedHomeSide Credit)
         "Additional Paid-In Capital" "株式払込剰余金"
-        "Amounts paid in beyond the par or stated value of shares."))
-    , (RetainedEarnings, (0x000D, statementRow Equity Other (FixedHomeSide Credit)
+        "Paid-in amounts beyond par or stated value, including those from treasury stock."))
+    , (RetainedEarnings, (0xD00D, statementRow Equity Other (FixedHomeSide Credit)
         "Retained Earnings" "利益剰余金"
         "Undistributed earnings. Closing transfers revenue and cost balances here."))
-    , (TreasuryStock, (0x000E, contraRow Equity Other (FixedHomeSide Debit)
+    , (TreasuryStock, (0xD00E, contraRow Equity Other (FixedHomeSide Debit)
         "Treasury Stock" "自己株式"
-        "Reacquired shares held at cost."))
-    , (AccumulatedOtherComprehensiveIncome, (0x000F, statementRow Equity Other ContextDependentHomeSide
+        "Reacquired shares, recorded by the cost method."))
+    , (AccumulatedOtherComprehensiveIncome, 
+        (0xD00F, statementRow Equity Other ContextDependentHomeSide
         "Accumulated Other Comprehensive Income" "その他の包括利益累計額"
-        "Other comprehensive income accumulated in equity, net of tax."))
-    , (SalesRevenue, (0x0010, statementRow Revenue Other (FixedHomeSide Credit)
+        "Accumulated balance of other comprehensive income."))
+    , (SalesRevenue, (0xD010, statementRow Revenue Other (FixedHomeSide Credit)
         "Sales Revenue" "売上高"
         "Revenue from contracts with customers."))
-    , (CostOfGoodsSold, (0x0011, statementRow Cost Other (FixedHomeSide Debit)
+    , (CostOfGoodsSold, (0xD011, statementRow Cost Other (FixedHomeSide Debit)
         "Cost of Goods Sold" "売上原価"
         "Cost of goods and services delivered to customers."))
-    , (OperatingExpenses, (0x0012, statementRow Cost Other (FixedHomeSide Debit)
+    , (OperatingExpenses, (0xD012, statementRow Cost Other (FixedHomeSide Debit)
         "Operating Expenses" "営業費用"
         "Operating expenses other than cost of goods sold."))
-    , (InterestIncome, (0x0013, statementRow Revenue Other (FixedHomeSide Credit)
+    , (InterestIncome, (0xD013, statementRow Revenue Other (FixedHomeSide Credit)
         "Interest Income" "受取利息"
         "Interest earned outside the main operations."))
-    , (InterestExpense, (0x0014, statementRow Cost Other (FixedHomeSide Debit)
+    , (InterestExpense, (0xD014, statementRow Cost Other (FixedHomeSide Debit)
         "Interest Expense" "支払利息"
         "Interest incurred on borrowings."))
-    , (RealizedGainOrLossOnDebtSecurities, (0x0015, statementRow Revenue Other ContextDependentHomeSide
+    , (RealizedGainOrLossOnDebtSecurities, 
+        (0xD015, statementRow Revenue Other ContextDependentHomeSide
         "Realized Gain or Loss on Debt Securities" "債券売却損益"
         "Gain (credit) or loss (debit) realized on available-for-sale debt securities."))
-    , (IncomeTaxExpense, (0x0016, statementRow Cost Other ContextDependentHomeSide
+    , (IncomeTaxExpense, (0xD016, statementRow Cost Other ContextDependentHomeSide
         "Income Tax Expense" "法人所得税費用"
         "Income tax expense (debit) or benefit (credit)."))
-    , (UnrealizedGainOrLossOnDebtSecurities, (0x0017, comprehensiveIncomeRow
+    , (UnrealizedGainOrLossOnDebtSecurities, (0xD017, comprehensiveIncomeRow
         "Unrealized Gain or Loss on Debt Securities" "債券評価差額 (その他の包括利益)"
-        "Change in fair value of available-for-sale debt securities \
-        \during the period, recorded in other comprehensive income."))
-    , (ReclassificationOfRealizedGainOrLoss, (0x0018, comprehensiveIncomeRow
+        "Holding gain (credit) or loss (debit) of the period on available-for-sale \
+        \debt securities in other comprehensive income. Credit losses are excluded."))
+    , (ReclassificationOfRealizedGainOrLoss, (0xD018, comprehensiveIncomeRow
         "Reclassification of Realized Gain or Loss" "売却に伴う組替調整額"
-        "Realized gain (debit) or loss (credit) reclassified out of other comprehensive income."))
+        "Amount recognized in other comprehensive income for securities sold, \
+        \reclassified to earnings as a gain (debit) or loss (credit)."))
     ]
 
 -- | Define an account that belongs to a statement division.
