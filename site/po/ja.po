@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: ExchangeAlgebra Manual\n"
-"POT-Creation-Date: 2026-12-23T00:07:32+09:00\n"
+"POT-Creation-Date: 2026-12-24T16:58:40+09:00\n"
 "PO-Revision-Date: 2026-11-19 00:00+0900\n"
 "Last-Translator: ExchangeAlgebra contributors\n"
 "Language-Team: Japanese\n"
@@ -133,7 +133,7 @@ msgstr "はじめに"
 
 #: src/introduction.md:3
 msgid ""
-"This manual describes exchangealgebra-0.8.0.0. With ExchangeAlgebra, you "
+"This manual describes exchangealgebra-0.8.1.0. With ExchangeAlgebra, you "
 "record transactions in Haskell as sums of exchange algebra terms, keep "
 "journals, carry out bookkeeping procedures, and prepare financial "
 "statements. It covers four layers of the library: Algebra, Journal, "
@@ -142,7 +142,7 @@ msgid ""
 "notation. For module documentation and the full API, see the [Haddock "
 "reference on Hackage](https://hackage.haskell.org/package/exchangealgebra)."
 msgstr ""
-"このマニュアルは exchangealgebra-0.8.0.0 を対象とします. ExchangeAlgebra を使"
+"このマニュアルは exchangealgebra-0.8.1.0 を対象とします. ExchangeAlgebra を使"
 "うと, Haskell で取引を交換代数の項の和として記録し, 仕訳帳を作り, 簿記の手続"
 "きを進めて財務諸表を作成できます. このマニュアルでは, ライブラリの Algebra, "
 "Journal, Accounting, IO の 4 層を扱います. まず[仕訳から交換代数へ]"
@@ -1615,11 +1615,11 @@ msgstr ""
 
 #: src/usage/installation.md:3
 msgid ""
-"This manual uses **exchangealgebra-0.8.0.0** from Hackage. The examples "
+"This manual uses **exchangealgebra-0.8.1.0** from Hackage. The examples "
 "assume that you can write Haskell programs and have Stack installed. They "
 "use GHC 9.10.3 with the Stackage snapshot `lts-24.65`."
 msgstr ""
-"このマニュアルでは, Hackage の **exchangealgebra-0.8.0.0** を使います. 例は, "
+"このマニュアルでは, Hackage の **exchangealgebra-0.8.1.0** を使います. 例は, "
 "Haskell のプログラムを書けることと Stack の導入が済んでいることを前提としま"
 "す. GHC 9.10.3 と Stackage snapshot `lts-24.65` を使います."
 
@@ -1665,8 +1665,8 @@ msgid "extra-deps"
 msgstr "extra-deps"
 
 #: src/usage/installation.md:16
-msgid "exchangealgebra-0.8.0.0"
-msgstr "exchangealgebra-0.8.0.0"
+msgid "exchangealgebra-0.8.1.0"
+msgstr "exchangealgebra-0.8.1.0"
 
 #: src/usage/installation.md:19
 msgid ""
@@ -1685,22 +1685,22 @@ msgid "base"
 msgstr "base"
 
 #: src/usage/installation.md:24
-msgid "exchangealgebra == 0.8.0.0"
-msgstr "exchangealgebra == 0.8.0.0"
+msgid "exchangealgebra == 0.8.1.0"
+msgstr "exchangealgebra == 0.8.1.0"
 
 #: src/usage/installation.md:27
 msgid ""
 "`extra-deps` selects the package source for Stack; the dependency in "
 "`package.yaml` makes the library available to your program. Run `stack "
 "build` in the project directory to build the project and its dependencies. "
-"For a Cabal project, put `exchangealgebra == 0.8.0.0` in the component's "
+"For a Cabal project, put `exchangealgebra == 0.8.1.0` in the component's "
 "`build-depends` instead."
 msgstr ""
 "`extra-deps` は Stack が取得するパッケージのソースを選びます. `package.yaml` "
 "の依存指定は, プログラムからライブラリを使えるようにします. プロジェクトの"
 "ディレクトリで `stack build` を実行し, プロジェクトとその依存をビルドしてくだ"
 "さい. Cabal プロジェクトの場合は, 代わりにコンポーネントの `build-depends` "
-"に `exchangealgebra == 0.8.0.0` を指定してください."
+"に `exchangealgebra == 0.8.1.0` を指定してください."
 
 #: src/usage/installation.md:29
 msgid "Choose imports by layer"
@@ -2275,13 +2275,14 @@ msgstr ""
 #: src/exchange/transfer.md:135 src/journal/journal.md:209
 #: src/journal/agents.md:160 src/accounts/attributes.md:83
 #: src/accounts/builtin.md:326 src/accounts/custom.md:236
-#: src/accounts/custom.md:286 src/bookkeeping/admission.md:168
+#: src/accounts/custom.md:286 src/accounts/custom.md:396
+#: src/accounts/custom.md:553 src/bookkeeping/admission.md:168
 #: src/bookkeeping/trial-balance.md:233 src/bookkeeping/adjustment.md:243
 #: src/bookkeeping/closing.md:259 src/bookkeeping/statements.md:287
 #: src/bookkeeping/consolidation.md:317 src/io/input.md:144
 #: src/io/output.md:364
-msgid "Tested with exchangealgebra-0.8.0.0 on 2026-12-23."
-msgstr "2026-12-23 に exchangealgebra-0.8.0.0 で検証しました."
+msgid "Tested with exchangealgebra-0.8.1.0 on 2026-12-24."
+msgstr "2026-12-24 に exchangealgebra-0.8.1.0 で検証しました."
 
 #: src/algebra/elements.md:3
 msgid ""
@@ -2406,6 +2407,7 @@ msgstr "-- | 結果と, その結果を得た問い合わせまたは演算を�
 #: src/algebra/elements.md:117 src/algebra/bases.md:130
 #: src/algebra/redundant.md:476 src/exchange/transfer.md:101
 #: src/journal/journal.md:167 src/journal/agents.md:124
+#: src/accounts/custom.md:372 src/accounts/custom.md:523
 #: src/bookkeeping/admission.md:126 src/bookkeeping/trial-balance.md:108
 #: src/bookkeeping/adjustment.md:109 src/bookkeeping/closing.md:110
 #: src/bookkeeping/statements.md:112 src/bookkeeping/consolidation.md:115
@@ -4226,14 +4228,14 @@ msgstr ""
 
 #: src/exchange/transfer.md:5
 msgid ""
-"Use exchangealgebra-0.8.0.0 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.1.0 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "The example extends [Record the withdrawal](../usage/withdrawal.md) with the "
 "rent payment and its transfer entry. It uses the accounting transfer API "
 "from `ExchangeAlgebra.Accounting.Transfer`, re-exported by `ExchangeAlgebra`."
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.0.0 "
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.0 "
 "を使います. [引き出しを記録する](../usage/withdrawal.md)の例に, 家賃の支払い"
 "とその振替の仕訳を加えます. 会計用の振替 API は "
 "`ExchangeAlgebra.Accounting.Transfer` が提供し, `ExchangeAlgebra` からも利用"
@@ -4584,7 +4586,7 @@ msgstr ""
 
 #: src/journal/journal.md:5
 msgid ""
-"Use exchangealgebra-0.8.0.0 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.1.0 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "The example attaches notes to the month's transactions from [Add the month's "
 "transactions](../algebra/redundant.md#add-the-months-transactions), adds a "
@@ -4593,7 +4595,7 @@ msgid ""
 "(../algebra/definitions.md#notes)."
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.0.0 "
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.0 "
 "を使います. [月内の取引を足す](../algebra/redundant.md#add-the-months-"
 "transactions)の取引に注記を付け, 2 月の購入を加えたうえで, 注記, 基底, 日付範"
 "囲で仕訳を抽出します. 注記の集合, 有限の仕訳帳, その演算は[定義 10〜12](../"
@@ -5143,7 +5145,7 @@ msgstr ""
 
 #: src/journal/agents.md:5
 msgid ""
-"Use exchangealgebra-0.8.0.0 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.1.0 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "The example extends [Record the withdrawal](../usage/withdrawal.md) from "
 "`HatBase (AccountTitles, Unit)` to `HatBase (AccountTitles, Owner, Unit)`. "
@@ -5151,7 +5153,7 @@ msgid ""
 "entity."
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.0.0 "
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.0 "
 "を使います. [引き出しを記録する](../usage/withdrawal.md)の `HatBase "
 "(AccountTitles, Unit)` を `HatBase (AccountTitles, Owner, Unit)` に拡張しま"
 "す. 会計主体を識別する基底でも同じ代数演算が使えます."
@@ -5875,13 +5877,13 @@ msgstr ""
 
 #: src/accounts/custom.md:5
 msgid ""
-"Use exchangealgebra-0.8.0.0 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.1.0 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "The example starts with an adjusted ledger for a shop and ends with a credit "
 "balance of 600 in owner's capital."
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.0.0 "
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.0 "
 "を使います. この例では店舗の決算整理後の元帳から決算仕訳を作成し, 元入金に "
 "600 の貸方残高があることを確かめます."
 
@@ -6088,15 +6090,16 @@ msgstr "-- ANCHOR: base\n"
 msgid "-- ANCHOR_END: base\n"
 msgstr "-- ANCHOR_END: base\n"
 
-#: src/accounts/custom.md:195
+#: src/accounts/custom.md:195 src/accounts/custom.md:514
 msgid "-- ANCHOR: closing\n"
 msgstr "-- ANCHOR: closing\n"
 
-#: src/accounts/custom.md:210
+#: src/accounts/custom.md:210 src/accounts/custom.md:531
 msgid "-- ANCHOR_END: closing\n"
 msgstr "-- ANCHOR_END: closing\n"
 
 #: src/accounts/custom.md:219 src/accounts/custom.md:272
+#: src/accounts/custom.md:378 src/accounts/custom.md:535
 msgid "From your Stack project directory, compile and run the program."
 msgstr ""
 "Stack プロジェクトのディレクトリで, プログラムをコンパイルして実行します."
@@ -6155,9 +6158,205 @@ msgstr ""
 "合は `mapBasePart Jcci.widen`, 日商の科目表に制限する場合は `Jcci.narrowAlg` "
 "を使ってください."
 
-#: src/accounts/custom.md:246
+#: src/accounts/custom.md:246 src/accounts/custom.md:320
+#: src/accounts/custom.md:465
 msgid "Save this program as `Main.hs`."
 msgstr "このプログラムを `Main.hs` として保存します."
+
+#: src/accounts/custom.md:288
+msgid "Use the JCCI grade 1 chart"
+msgstr "日商 1 級の勘定科目を使う"
+
+#: src/accounts/custom.md:290
+msgid ""
+"Import `ExchangeAlgebra.Accounting.Account.JcciGrade1` for bookkeeping that "
+"needs selected JCCI grade 1 topics, such as industrial bookkeeping, cost "
+"accounting, and leases. `JcciGrade1Titles` contains every `JcciTitles` "
+"account and 47 additional accounts. `JcciGrade1Titles` covers part of the "
+"grade 1 topics and does not define how the additional accounts appear in "
+"financial statements."
+msgstr ""
+"工業簿記, 原価計算, リース取引など, 日商 1 級の一部の論点を扱う簿記では, "
+"`ExchangeAlgebra.Accounting.Account.JcciGrade1` をインポートしてください. "
+"`JcciGrade1Titles` は `JcciTitles` のすべての科目と, 追加の 47 科目を持ちま"
+"す. `JcciGrade1Titles` が扱うのは 1 級の論点の一部です. 追加の科目を財務諸表"
+"にどう表示するかは定めていません."
+
+#: src/accounts/custom.md:292
+msgid ""
+"The import form depends on the account. The 47 additional accounts, such as "
+"`FinishedGoods` and `ManufacturingOverhead`, are constructors of "
+"`JcciGrade1Titles`. The accounts shared with `JcciTitles`, such as `Cash` "
+"and `WorkInProcess`, are pattern synonyms. When you name them in an explicit "
+"import list, prefix them with `pattern` and enable `PatternSynonyms` in your "
+"module. The import `JcciGrade1Titles(..)` brings only the additional "
+"accounts into scope."
+msgstr ""
+"インポートの書き方は科目によって異なります. `FinishedGoods` や "
+"`ManufacturingOverhead` など追加の 47 科目は, `JcciGrade1Titles` の構築子で"
+"す. `Cash` や `WorkInProcess` など `JcciTitles` と共通の科目は, パターンシノ"
+"ニムです. 共通の科目をインポートリストに明示するときは, 名前の前に `pattern` "
+"を付け, 自分のモジュールで `PatternSynonyms` を有効にしてください. "
+"`JcciGrade1Titles(..)` と書いてインポートすると, 追加の科目だけが使えるように"
+"なります."
+
+#: src/accounts/custom.md:294
+msgid ""
+"The example follows a manufacturer's costs. The company sells goods for 900 "
+"in cash and pays 300 for manufacturing overhead. It then transfers the 300 "
+"through work in process to finished goods and records 200 of the finished "
+"goods as cost of goods sold."
+msgstr ""
+"この例では, 製造業の原価の流れを記録します. 会社は商品を現金 900 で販売し, 製"
+"造間接費 300 を現金で支払います. 次に, この 300 を仕掛品を経て製品に振り替"
+"え, 製品のうち 200 を売上原価に計上します."
+
+#: src/accounts/custom.md:310
+msgid ""
+"Use `fromJcci` to convert a `JcciTitles` account to `JcciGrade1Titles`. Use "
+"`toJcci` to convert a `JcciGrade1Titles` account to `Maybe JcciTitles`. "
+"`toJcci` returns `Nothing` for the 47 additional accounts."
+msgstr ""
+"`JcciTitles` の科目を `JcciGrade1Titles` に変換するには `fromJcci` を使ってく"
+"ださい. `JcciGrade1Titles` の科目を `Maybe JcciTitles` に変換するには "
+"`toJcci` を使ってください. 追加の 47 科目を渡すと, `toJcci` は `Nothing` を返"
+"します."
+
+#: src/accounts/custom.md:345 src/accounts/custom.md:480
+msgid "-- ANCHOR: ledger\n"
+msgstr "-- ANCHOR: ledger\n"
+
+#: src/accounts/custom.md:357 src/accounts/custom.md:500
+msgid "-- ANCHOR_END: ledger\n"
+msgstr "-- ANCHOR_END: ledger\n"
+
+#: src/accounts/custom.md:359
+msgid "-- ANCHOR: convert\n"
+msgstr "-- ANCHOR: convert\n"
+
+#: src/accounts/custom.md:365
+msgid "-- ANCHOR_END: convert\n"
+msgstr "-- ANCHOR_END: convert\n"
+
+#: src/accounts/custom.md:385
+msgid ""
+"After closing, cash has a debit balance of 600 and finished goods has a "
+"debit balance of 100. Manufacturing overhead has no balance because the "
+"ledger transfers all of it to work in process. Retained earnings shows the "
+"profit of 700. The last two lines show the conversion results."
+msgstr ""
+"決算振替の後, 現金の借方残高は 600, 製品の借方残高は 100 です. 製造間接費は全"
+"額を仕掛品に振り替えたので, 残高がありません. 繰越利益剰余金は利益の 700 を示"
+"します. 最後の 2 行は変換の結果です."
+
+#: src/accounts/custom.md:398
+msgid "Use the US GAAP chart"
+msgstr "米国会計基準の勘定科目を使う"
+
+#: src/accounts/custom.md:400
+msgid ""
+"Import `ExchangeAlgebra.Accounting.Account.UsGaap` for basic bookkeeping "
+"under US GAAP, through closing and the post-closing trial balance. "
+"`UsGaapTitles` has 24 accounts for trading, borrowing, common stock, "
+"treasury stock, and available-for-sale debt securities. It does not cover "
+"financial statement presentation, credit losses on debt securities, or the "
+"tax effects of other comprehensive income. Record other comprehensive income "
+"net of tax. The account names are bookkeeping terms and do not represent "
+"elements of the FASB US GAAP taxonomy."
+msgstr ""
+"米国会計基準の基本的な簿記を, 決算振替と繰越試算表まで行うには, "
+"`ExchangeAlgebra.Accounting.Account.UsGaap` をインポートしてください. "
+"`UsGaapTitles` は, 売買, 借入, 普通株式, 自己株式, 売却可能負債証券を扱う 24 "
+"科目を持ちます. 財務諸表の表示, 負債証券の信用損失, その他の包括利益の税効果"
+"は扱いません. その他の包括利益は税引後の金額で記録してください. 科目名は簿記"
+"の用語であり, FASB の US GAAP タクソノミの要素を表すものではありません."
+
+#: src/accounts/custom.md:402
+msgid ""
+"Several names, such as `Cash` and `RetainedEarnings`, also exist in "
+"`ExchangeAlgebra.Accounting.Account`. Import one of the two modules "
+"qualified when you use both."
+msgstr ""
+"`Cash` や `RetainedEarnings` など, いくつかの名前は "
+"`ExchangeAlgebra.Accounting.Account` にもあります. 両方のモジュールを使うとき"
+"は, どちらか一方を修飾付きでインポートしてください."
+
+#: src/accounts/custom.md:404
+msgid ""
+"In the example, a company receives 1,000 for common stock, earns sales "
+"revenue of 400, and pays operating expenses of 250. It buys a bond for 300 "
+"and classifies it as available for sale. The fair value rises to 340, and "
+"the company records the gain of 40 in other comprehensive income. It then "
+"sells part of the bond for 170. That part cost 150, so the company "
+"reclassifies the realized gain of 20 from other comprehensive income to net "
+"income."
+msgstr ""
+"この例では, 会社が普通株式の発行で 1,000 を受け取り, 売上収益 400 を得て, 営"
+"業費用 250 を支払います. 次に債券を 300 で購入し, 売却可能に分類します. 公正"
+"価値が 340 に上がったので, 評価益 40 をその他の包括利益に記録します. その後, "
+"債券の一部を 170 で売却します. 売却した部分の取得原価は 150 なので, 実現した"
+"利益 20 をその他の包括利益から純利益に組み替えます."
+
+#: src/accounts/custom.md:428
+msgid ""
+"At the end of the period, transfer the balances of "
+"`UnrealizedGainOrLossOnDebtSecurities` and "
+"`ReclassificationOfRealizedGainOrLoss` to "
+"`AccumulatedOtherComprehensiveIncome`. `Closing.closingEntries` closes "
+"revenues, expenses, and realized gains and losses to `RetainedEarnings`. It "
+"leaves the two accounts for other comprehensive income unchanged. See "
+"[Transfers](../exchange/transfer.md) for `mkTransferTable` and "
+"`transferEntries`."
+msgstr ""
+"期末に, `UnrealizedGainOrLossOnDebtSecurities` と "
+"`ReclassificationOfRealizedGainOrLoss` の残高を "
+"`AccumulatedOtherComprehensiveIncome` に振り替えてください. "
+"`Closing.closingEntries` は, 収益, 費用, 実現損益を `RetainedEarnings` に振り"
+"替えます. その他の包括利益の 2 科目は変更しません. `mkTransferTable` と "
+"`transferEntries` については[振替](../exchange/transfer.md)を参照してくださ"
+"い."
+
+#: src/accounts/custom.md:442
+msgid ""
+"Add the transfers and the closing entries to the ledger. Then pass the "
+"result to `closingResiduals`, which reports any balances left in accounts "
+"that must have no balance after closing. The last line of `main` checks a "
+"ledger without the transfers."
+msgstr ""
+"振替の項と決算振替の項を元帳に加えてください. 次に, その結果を "
+"`closingResiduals` に渡してください. `closingResiduals` は, 決算振替の後に残"
+"高があってはならない科目に残った残高を報告します. `main` の最後の行は, 振替を"
+"加えていない元帳を検査します."
+
+#: src/accounts/custom.md:463
+msgid ""
+"**Caution:** `closingResiduals` cannot detect a transfer to the wrong "
+"account. Check the destination accounts in your transfer table."
+msgstr ""
+"**注意:** `closingResiduals` は, 誤った科目への振替を検出できません. 振替表の"
+"振替先の科目を確かめてください."
+
+#: src/accounts/custom.md:502
+msgid "-- ANCHOR: transfer\n"
+msgstr "-- ANCHOR: transfer\n"
+
+#: src/accounts/custom.md:512
+msgid "-- ANCHOR_END: transfer\n"
+msgstr "-- ANCHOR_END: transfer\n"
+
+#: src/accounts/custom.md:542
+msgid ""
+"Retained earnings shows 170, which is the operating income of 150 plus the "
+"realized gain of 20. Accumulated other comprehensive income shows 20, the "
+"unrealized gain on the part of the bond that the company still holds. "
+"`NoProblem` confirms that every account that must have no balance after "
+"closing has none. The final line reports the two balances left when the "
+"transfers are omitted."
+msgstr ""
+"利益剰余金の 170 は, 営業利益 150 と実現利益 20 の合計です. その他の包括利益"
+"累計額の 20 は, 会社がまだ保有している債券の未実現利益です. `NoProblem` は, "
+"決算振替の後に残高があってはならない科目のすべてに残高がないことを示します. "
+"最後の行は, 振替を省いたときに残る 2 つの残高を報告します."
 
 #: src/bookkeeping/admission.md:3
 msgid ""
@@ -6175,11 +6374,11 @@ msgstr ""
 #: src/bookkeeping/admission.md:5 src/bookkeeping/trial-balance.md:5
 #: src/bookkeeping/adjustment.md:5 src/bookkeeping/closing.md:5
 msgid ""
-"Use exchangealgebra-0.8.0.0 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.1.0 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "Save the code blocks in their displayed order as `Main.hs`."
 msgstr ""
-"exchangealgebra-0.8.0.0 を, [Stack プロジェクトにパッケージを追加する](../"
+"exchangealgebra-0.8.1.0 を, [Stack プロジェクトにパッケージを追加する](../"
 "usage/installation.md#add-the-package-to-a-stack-project)で用意したプロジェク"
 "トで使ってください. コードブロックを表示順に並べ, `Main.hs` として保存してく"
 "ださい."
@@ -7172,12 +7371,12 @@ msgstr ""
 #: src/bookkeeping/statements.md:5 src/bookkeeping/consolidation.md:5
 #: src/io/input.md:5 src/io/output.md:5
 msgid ""
-"Use exchangealgebra-0.8.0.0 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.1.0 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "Save the Haskell blocks in their displayed order as `Main.hs`."
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.0.0 "
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.0 "
 "を使います. Haskell のコードブロックを表示順に `Main.hs` に保存してください."
 
 #: src/bookkeeping/statements.md:7

@@ -43,7 +43,7 @@ For `Cash` and `AccumulatedDepreciation`, the program prints the closing rule an
 {{#include ../../code/account-attributes.expected}}
 ```
 
-Tested with exchangealgebra-0.8.0.0 on 2026-12-23.
+Tested with exchangealgebra-0.8.1.0 on 2026-12-24.
 
 ## English names in the built-in chart
 

@@ -2,7 +2,7 @@
 
 Define your own account title type when your chart needs an account outside `AccountTitles` or when you close to a different equity account. A sole proprietor's chart, for example, can close revenue and expenses to owner's capital (`OwnersCapital`) in place of the built-in closing target, `RetainedEarnings`.
 
-Use exchangealgebra-0.8.0.0 in the project prepared in [Add the package to a Stack project](../usage/installation.md#add-the-package-to-a-stack-project). The example starts with an adjusted ledger for a shop and ends with a credit balance of 600 in owner's capital.
+Use exchangealgebra-0.8.1.0 in the project prepared in [Add the package to a Stack project](../usage/installation.md#add-the-package-to-a-stack-project). The example starts with an adjusted ledger for a shop and ends with a credit balance of 600 in owner's capital.
 
 ## Define the account title type
 
@@ -76,7 +76,7 @@ The first two lines report the target checks. The sales and cost of goods sold a
 {{#include ../../code/custom-titles.expected}}
 ```
 
-Tested with exchangealgebra-0.8.0.0 on 2026-12-23.
+Tested with exchangealgebra-0.8.1.0 on 2026-12-24.
 
 ## Use the JCCI chart
 
@@ -103,4 +103,90 @@ stack exec -- ghc -Wall -Werror Main.hs -o jcci-titles
 {{#include ../../code/jcci-titles.expected}}
 ```
 
-Tested with exchangealgebra-0.8.0.0 on 2026-12-23.
+Tested with exchangealgebra-0.8.1.0 on 2026-12-24.
+
+## Use the JCCI grade 1 chart
+
+Import `ExchangeAlgebra.Accounting.Account.JcciGrade1` for bookkeeping that needs selected JCCI grade 1 topics, such as industrial bookkeeping, cost accounting, and leases. `JcciGrade1Titles` contains every `JcciTitles` account and 47 additional accounts. `JcciGrade1Titles` covers part of the grade 1 topics and does not define how the additional accounts appear in financial statements.
+
+The import form depends on the account. The 47 additional accounts, such as `FinishedGoods` and `ManufacturingOverhead`, are constructors of `JcciGrade1Titles`. The accounts shared with `JcciTitles`, such as `Cash` and `WorkInProcess`, are pattern synonyms. When you name them in an explicit import list, prefix them with `pattern` and enable `PatternSynonyms` in your module. The import `JcciGrade1Titles(..)` brings only the additional accounts into scope.
+
+The example follows a manufacturer's costs. The company sells goods for 900 in cash and pays 300 for manufacturing overhead. It then transfers the 300 through work in process to finished goods and records 200 of the finished goods as cost of goods sold.
+
+```haskell
+{{#include ../../code/jcci-grade1-titles.hs:ledger}}
+```
+
+Use `fromJcci` to convert a `JcciTitles` account to `JcciGrade1Titles`. Use `toJcci` to convert a `JcciGrade1Titles` account to `Maybe JcciTitles`. `toJcci` returns `Nothing` for the 47 additional accounts.
+
+```haskell
+{{#include ../../code/jcci-grade1-titles.hs:convert}}
+```
+
+Save this program as `Main.hs`.
+
+```haskell
+{{#include ../../code/jcci-grade1-titles.hs}}
+```
+
+From your Stack project directory, compile and run the program.
+
+```bash
+stack exec -- ghc -Wall -Werror Main.hs -o jcci-grade1-titles
+./jcci-grade1-titles
+```
+
+After closing, cash has a debit balance of 600 and finished goods has a debit balance of 100. Manufacturing overhead has no balance because the ledger transfers all of it to work in process. Retained earnings shows the profit of 700. The last two lines show the conversion results.
+
+```text
+{{#include ../../code/jcci-grade1-titles.expected}}
+```
+
+Tested with exchangealgebra-0.8.1.0 on 2026-12-24.
+
+## Use the US GAAP chart
+
+Import `ExchangeAlgebra.Accounting.Account.UsGaap` for basic bookkeeping under US GAAP, through closing and the post-closing trial balance. `UsGaapTitles` has 24 accounts for trading, borrowing, common stock, treasury stock, and available-for-sale debt securities. It does not cover financial statement presentation, credit losses on debt securities, or the tax effects of other comprehensive income. Record other comprehensive income net of tax. The account names are bookkeeping terms and do not represent elements of the FASB US GAAP taxonomy.
+
+Several names, such as `Cash` and `RetainedEarnings`, also exist in `ExchangeAlgebra.Accounting.Account`. Import one of the two modules qualified when you use both.
+
+In the example, a company receives 1,000 for common stock, earns sales revenue of 400, and pays operating expenses of 250. It buys a bond for 300 and classifies it as available for sale. The fair value rises to 340, and the company records the gain of 40 in other comprehensive income. It then sells part of the bond for 170. That part cost 150, so the company reclassifies the realized gain of 20 from other comprehensive income to net income.
+
+```haskell
+{{#include ../../code/us-gaap-titles.hs:ledger}}
+```
+
+At the end of the period, transfer the balances of `UnrealizedGainOrLossOnDebtSecurities` and `ReclassificationOfRealizedGainOrLoss` to `AccumulatedOtherComprehensiveIncome`. `Closing.closingEntries` closes revenues, expenses, and realized gains and losses to `RetainedEarnings`. It leaves the two accounts for other comprehensive income unchanged. See [Transfers](../exchange/transfer.md) for `mkTransferTable` and `transferEntries`.
+
+```haskell
+{{#include ../../code/us-gaap-titles.hs:transfer}}
+```
+
+Add the transfers and the closing entries to the ledger. Then pass the result to `closingResiduals`, which reports any balances left in accounts that must have no balance after closing. The last line of `main` checks a ledger without the transfers.
+
+```haskell
+{{#include ../../code/us-gaap-titles.hs:closing}}
+```
+
+> **Caution:** `closingResiduals` cannot detect a transfer to the wrong account. Check the destination accounts in your transfer table.
+
+Save this program as `Main.hs`.
+
+```haskell
+{{#include ../../code/us-gaap-titles.hs}}
+```
+
+From your Stack project directory, compile and run the program.
+
+```bash
+stack exec -- ghc -Wall -Werror Main.hs -o us-gaap-titles
+./us-gaap-titles
+```
+
+Retained earnings shows 170, which is the operating income of 150 plus the realized gain of 20. Accumulated other comprehensive income shows 20, the unrealized gain on the part of the bond that the company still holds. `NoProblem` confirms that every account that must have no balance after closing has none. The final line reports the two balances left when the transfers are omitted.
+
+```text
+{{#include ../../code/us-gaap-titles.expected}}
+```
+
+Tested with exchangealgebra-0.8.1.0 on 2026-12-24.

@@ -1,0 +1,6 @@
+Cash: DebitBalance 600
+FinishedGoods: DebitBalance 100
+ManufacturingOverhead: NoBalance
+RetainedEarnings: CreditBalance 700
+Cash
+[Just Cash,Nothing]

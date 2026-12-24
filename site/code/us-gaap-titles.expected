@@ -1,0 +1,6 @@
+Cash: DebitBalance 1020
+AvailableForSaleDebtSecurities: DebitBalance 170
+RetainedEarnings: CreditBalance 170
+AccumulatedOtherComprehensiveIncome: CreditBalance 20
+NoProblem
+Error (AccountingFinding (ClosingResidual {_residualAccount = UnrealizedGainOrLossOnDebtSecurities, _residualBalance = CreditBalance 40}) :| [AccountingFinding (ClosingResidual {_residualAccount = ReclassificationOfRealizedGainOrLoss, _residualBalance = DebitBalance 20})])

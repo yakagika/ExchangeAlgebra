@@ -46,4 +46,4 @@ Table generation code (excerpt)
 
 </details>
 
-Tested with exchangealgebra-0.8.0.0 on 2026-12-23.
+Tested with exchangealgebra-0.8.1.0 on 2026-12-24.
