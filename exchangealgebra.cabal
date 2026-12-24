@@ -36,6 +36,7 @@ extra-source-files:
     test/fixtures/export-surface-p2/counts.tsv
     test/fixtures/export-surface-p2/ExchangeAlgebra.Accounting.Account.Jcci.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Accounting.Account.JcciGrade1.txt
+    test/fixtures/export-surface-p2/ExchangeAlgebra.Accounting.Account.UsGaap.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Accounting.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Algebra.Base.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Algebra.Element.txt
@@ -406,6 +407,7 @@ test-suite ExchangeAlgebra-test
       Accounting.JcciSpec
       Accounting.RegistrySpec
       Accounting.ProcedureLawSpec
+      Accounting.UsGaapSpec
       IO.InputOutputSpec
       IO.AccountNamesSpec
       Algebra.ExactSumSpec

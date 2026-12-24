@@ -7,7 +7,7 @@ trap 'rm -rf "$sample_tmp"' EXIT
 read -r -a sample_stack_args <<< "${STACK_ARGS:-}"
 
 cd "$sample_tmp"
-for sample in Bookkeeping MultiPeriod Readout Admission Network CustomBase CustomAccount CustomValue ExactReadout Conversion Adjustment JournalSubmission NamedAdjustment GradeTwoClosing AuditCatalog Consolidation InvoiceJournal AccountNames ClosingTarget ConsolidationVocabulary JcciBookkeeping JcciMixedBookkeeping JcciQualifiedBookkeeping JcciGrade1Bookkeeping; do
+for sample in Bookkeeping MultiPeriod Readout Admission Network CustomBase CustomAccount CustomValue ExactReadout Conversion Adjustment JournalSubmission NamedAdjustment GradeTwoClosing AuditCatalog Consolidation InvoiceJournal AccountNames ClosingTarget ConsolidationVocabulary JcciBookkeeping JcciMixedBookkeeping JcciQualifiedBookkeeping JcciGrade1Bookkeeping UsGaapBookkeeping; do
     packages=(-package base -package exchangealgebra)
     if [[ $sample == Network ]]; then
         packages+=(-package exchangealgebra-simulation -package array)

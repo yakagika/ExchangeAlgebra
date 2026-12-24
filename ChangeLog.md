@@ -11,6 +11,13 @@
   Coverage is limited to selected syllabus topics and excludes financial
   statement presentation for the additional accounts.
 
+- Added `ExchangeAlgebra.Accounting.Account.UsGaap` for basic US GAAP
+  bookkeeping through closing and the trial balance. The chart includes 24
+  accounts. Supply the period-end transfers from other comprehensive income to
+  accumulated other comprehensive income. Coverage excludes financial
+  statement presentation, credit losses on debt securities, and the tax
+  effects of other comprehensive income.
+
 ## 0.8.0.0 - 2026-12-22
 
 ### Added

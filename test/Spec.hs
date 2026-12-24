@@ -32,6 +32,7 @@ import qualified Accounting.ClosingOracleSpec as ClosingOracleSpec
 import qualified Accounting.ExBaseDefaultSpec as ExBaseDefaultSpec
 import qualified Accounting.JcciGrade1Spec as JcciGrade1Spec
 import qualified Accounting.JcciSpec as JcciSpec
+import qualified Accounting.UsGaapSpec as UsGaapSpec
 import qualified Accounting.ConsolidationVocabularySpec as ConsolidationVocabularySpec
 import qualified Accounting.RegistrySpec as RegistrySpec
 import qualified Accounting.ProcedureLawSpec as ProcedureLawSpec
@@ -71,6 +72,7 @@ main = do
     ExBaseDefaultSpec.runTests
     JcciSpec.runTests
     JcciGrade1Spec.runTests
+    UsGaapSpec.runTests
     ConsolidationVocabularySpec.runTests
     RegistrySpec.runTests
     ProcedureLawSpec.runTests
