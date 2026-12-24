@@ -1,5 +1,16 @@
 # Changelog for ExchangeAlgebra
 
+## Unreleased
+
+### Added
+
+- Added `ExchangeAlgebra.Accounting.Account.JcciGrade1` for bookkeeping with
+  selected JCCI grade 1 topics, including leases, consolidation adjustments,
+  and industrial cost accounting. The chart includes all `JcciTitles` and 47
+  additional accounts. Use `fromJcci` to embed an existing JCCI title.
+  Coverage is limited to selected syllabus topics and excludes financial
+  statement presentation for the additional accounts.
+
 ## 0.8.0.0 - 2026-12-22
 
 ### Added

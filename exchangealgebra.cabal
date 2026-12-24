@@ -35,6 +35,7 @@ extra-source-files:
     test/fixtures/consolidation-worksheet-050/README.md
     test/fixtures/export-surface-p2/counts.tsv
     test/fixtures/export-surface-p2/ExchangeAlgebra.Accounting.Account.Jcci.txt
+    test/fixtures/export-surface-p2/ExchangeAlgebra.Accounting.Account.JcciGrade1.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Accounting.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Algebra.Base.txt
     test/fixtures/export-surface-p2/ExchangeAlgebra.Algebra.Element.txt
@@ -96,6 +97,7 @@ extra-source-files:
     test/fixtures/jcci-2022/queries.tsv
     test/fixtures/jcci-2022/README.md
     test/fixtures/jcci-2022/source.tsv
+    test/fixtures/jcci-grade1-titles.tsv
     test/fixtures/post-vocab/account-info.tsv
     test/fixtures/post-vocab/README.md
     test/fixtures/post-vocab/semantics.tsv
@@ -177,6 +179,7 @@ library
       ExchangeAlgebra.Accounting
       ExchangeAlgebra.Accounting.Account
       ExchangeAlgebra.Accounting.Account.Jcci
+      ExchangeAlgebra.Accounting.Account.JcciGrade1
       ExchangeAlgebra.Accounting.Closing
       ExchangeAlgebra.Accounting.Consolidation
       ExchangeAlgebra.Accounting.Entries
@@ -397,6 +400,7 @@ test-suite ExchangeAlgebra-test
       Accounting.ClosingTargetSpec
       Accounting.ClosingOracleSpec
       Accounting.ExBaseDefaultSpec
+      Accounting.JcciGrade1Spec
       Accounting.JcciSpec
       Accounting.RegistrySpec
       Accounting.ProcedureLawSpec

@@ -1,5 +1,6 @@
 {-# LANGUAGE DerivingStrategies #-}
 {-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE PatternSynonyms #-}
 {-# LANGUAGE TypeFamilies #-}
 
@@ -300,12 +301,28 @@ module ExchangeAlgebra.Accounting.Account.JcciGrade1
 
 import Control.DeepSeq (NFData(..))
 import qualified Data.Binary as Binary
+import qualified Data.Binary.Get as Get
+import qualified Data.Binary.Put as Put
 import Data.Hashable (Hashable(..))
+import qualified Data.Map.Strict as Map
+import Data.Text (Text)
+import qualified Data.Text as Text
+import Data.Word (Word16)
 
-import qualified ExchangeAlgebra.Accounting.Account.Jcci as J
-import ExchangeAlgebra.Accounting.Account.Classification (Side(..))
+import ExchangeAlgebra.Accounting.Account.Classification
+    ( AccountDivision(..)
+    , AccountRole(..)
+    , ClosingRule(..)
+    , DivisionSemantics(..)
+    , FixedCurrent(..)
+    , HomeSideSemantics(..)
+    , PostingCapability(..)
+    , ReportingEligibility(..)
+    , Side(..)
+    )
 import ExchangeAlgebra.Accounting.Account.Jcci (JcciTitles)
-import ExchangeAlgebra.Accounting.Account.Spec (AccountSemantics, AccountSpec)
+import qualified ExchangeAlgebra.Accounting.Account.Jcci as J
+import ExchangeAlgebra.Accounting.Account.Spec (AccountSemantics(..), AccountSpec(..))
 import ExchangeAlgebra.Accounting.Account.Vocabulary (AccountVocabulary(..))
 import ExchangeAlgebra.Accounting.Exchange (ExBaseClass(..))
 import ExchangeAlgebra.Algebra.Base (BaseClass, Element(..), HatBase)
@@ -366,19 +383,35 @@ instance NFData JcciGrade1Titles where
     rnf title = title `seq` ()
 
 -- | A shared title has the same hash as in t'JcciTitles'.
+-- For a further title, hash its fixed wire code as an 'Int'.
 instance Hashable JcciGrade1Titles where
-    hashWithSalt = undefined
+    hashWithSalt salt (Shared title) = hashWithSalt salt title
+    hashWithSalt salt title          = hashWithSalt salt (fromIntegral code :: Int)
+      where
+        (code, _, _) = grade1Entry title
 
--- | Each title has a fixed two-byte code, so adding a title never changes the
--- code of another. A shared title has the same bytes as in t'JcciTitles'.
--- Decoding fails for a code that belongs to neither group.
+-- | Each title has a fixed two-byte big-endian code. Further titles occupy
+-- @0xC001@ through @0xC02F@. A shared title has the same bytes as in
+-- t'JcciTitles'. Decoding an encoded title returns that title exactly.
+-- Decoding fails for truncated input and for codes outside both charts.
 instance Binary.Binary JcciGrade1Titles where
-    put = undefined
-    get = undefined
+    put (Shared title) = Binary.put title
+    put title          = Put.putWord16be code
+      where
+        (code, _, _) = grade1Entry title
+
+    get = do
+        code <- Get.lookAhead Get.getWord16be
+        case Map.lookup code grade1TitlesByCode of
+            Just title -> title <$ Get.skip 2
+            Nothing    -> fromJcci <$> Binary.get
 
 -- | A shared title is shown as in t'JcciTitles'.
 instance Show JcciGrade1Titles where
-    show = undefined
+    show (Shared title) = show title
+    show title          = Text.unpack name
+      where
+        (_, name, _) = grade1Entry title
 
 instance Element JcciGrade1Titles where
     wildcard = AnyJcciGrade1
@@ -408,10 +441,235 @@ instance AccountVocabulary JcciGrade1Titles where
         [(Shared left, Shared right) | (left, right) <- vocabReciprocalPairs]
     closingTarget = Shared closingTarget
 
--- | Metadata of the further titles.
--- Precondition: the title is not 'Shared'.
+-- | Retrieve the metadata of a further grade 1 title.
+-- Invariant: callers handle 'Shared' through the JCCI vocabulary before
+-- calling this partial function. Passing a shared or unregistered title
+-- raises an error.
 grade1Row :: JcciGrade1Titles -> (AccountSpec, AccountSemantics)
-grade1Row = undefined
+grade1Row title = metadata
+  where
+    (_, _, metadata) = grade1Entry title
+
+-- | Look up a further title's wire code, constructor name, and metadata.
+-- Invariant: only further grade 1 titles reach this function, and each has an entry.
+grade1Entry :: JcciGrade1Titles -> (Word16, Text, (AccountSpec, AccountSemantics))
+grade1Entry title = case Map.lookup title grade1Entries of
+    Just entry -> entry
+    Nothing    -> error "JcciGrade1: grade 1 metadata requires a registered non-shared title"
+
+-- | The inverse wire-code lookup for further grade 1 titles.
+grade1TitlesByCode :: Map.Map Word16 JcciGrade1Titles
+grade1TitlesByCode = Map.fromList
+    [(code, title) | (title, (code, _, _)) <- Map.toList grade1Entries]
+
+-- | The further titles and their permanent wire codes in declaration order.
+grade1Entries :: Map.Map JcciGrade1Titles (Word16, Text, (AccountSpec, AccountSemantics))
+grade1Entries = Map.fromList
+    [ (RepurchaseRights, (0xC001, "RepurchaseRights",
+        statementRow Assets Current Debit "Repurchase Rights" "買戻権"))
+    , (ProductWarrantyExpenses, (0xC002, "ProductWarrantyExpenses",
+        ( warrantySpec { asAliases = ["商品保証費", "製品保証費", "商品(製品)保証費"] }
+        , warrantySemantics
+        )))
+    , (PurchaseDiscounts, (0xC003, "PurchaseDiscounts",
+        statementRow Revenue Other Credit "Purchase Discounts" "仕入割引"))
+    , (SalesDiscounts, (0xC004, "SalesDiscounts",
+        describe " Sales discounts are deducted from sales."
+        $ contraRow Revenue Other Debit "Sales Discounts" "売上割引"))
+    , (DerivativeAssets, (0xC005, "DerivativeAssets",
+        statementRow Assets Current Debit "Derivative Assets" "デリバティブ資産"))
+    , (DerivativeLiabilities, (0xC006, "DerivativeLiabilities",
+        statementRow Liability Current Credit "Derivative Liabilities" "デリバティブ負債"))
+    , (GainOnValuationOfDerivatives, (0xC007, "GainOnValuationOfDerivatives",
+        statementRow Revenue Other Credit "Gain On Valuation Of Derivatives" "デリバティブ評価益"))
+    , (LossOnValuationOfDerivatives, (0xC008, "LossOnValuationOfDerivatives",
+        statementRow Cost Other Debit "Loss On Valuation Of Derivatives" "デリバティブ評価損"))
+    , (DeferredHedgeGainsAndLosses, (0xC009, "DeferredHedgeGainsAndLosses",
+        withVariableHomeSide
+        $ statementRow Equity Other Credit "Deferred Hedge Gains And Losses" "繰延ヘッジ損益"))
+    , (ReserveForTaxDeferredCompression, (0xC00A, "ReserveForTaxDeferredCompression",
+        statementRow Equity Other Credit "Reserve For Tax Deferred Compression" "圧縮積立金"))
+    , (DesignRights, (0xC00B, "DesignRights",
+        statementRow Assets Fixed Debit "Design Rights" "意匠権"))
+    , (AmortizationOfTrademarks, (0xC00C, "AmortizationOfTrademarks",
+        statementRow Cost Other Debit "Amortization Of Trademarks" "商標権償却"))
+    , (AmortizationOfDesignRights, (0xC00D, "AmortizationOfDesignRights",
+        statementRow Cost Other Debit "Amortization Of Design Rights" "意匠権償却"))
+    , (ImpairmentLoss, (0xC00E, "ImpairmentLoss",
+        statementRow Cost Other Debit "Impairment Loss" "減損損失"))
+    , (AccumulatedImpairmentLoss, (0xC00F, "AccumulatedImpairmentLoss",
+        contraRow Assets Fixed Credit "Accumulated Impairment Loss" "減損損失累計額"))
+    , (DeferredIncorporationCosts, (0xC010, "DeferredIncorporationCosts",
+        statementRow Assets Other Debit "Deferred Incorporation Costs" "創立費(繰延資産)"))
+    , (DeferredBusinessCommencementCosts, (0xC011, "DeferredBusinessCommencementCosts",
+        statementRow Assets Other Debit "Deferred Business Commencement Costs" "開業費(繰延資産)"))
+    , (DeferredDevelopmentCosts, (0xC012, "DeferredDevelopmentCosts",
+        statementRow Assets Other Debit "Deferred Development Costs" "開発費(繰延資産)"))
+    , (DeferredStockIssuanceCosts, (0xC013, "DeferredStockIssuanceCosts",
+        statementRow Assets Other Debit "Deferred Stock Issuance Costs" "株式交付費(繰延資産)"))
+    , (DeferredBondIssuanceCosts, (0xC014, "DeferredBondIssuanceCosts",
+        statementRow Assets Other Debit "Deferred Bond Issuance Costs" "社債発行費(繰延資産)"))
+    , (AmortizationOfDeferredAssets, (0xC015, "AmortizationOfDeferredAssets",
+        statementRow Cost Other Debit "Amortization Of Deferred Assets" "繰延資産償却費"))
+    , (LeaseReceivables, (0xC016, "LeaseReceivables",
+        describe fixedClassification
+        $ statementRow Assets Fixed Debit "Lease Receivables" "リース債権"))
+    , (NetInvestmentInLeases, (0xC017, "NetInvestmentInLeases",
+        describe fixedClassification
+        $ statementRow Assets Fixed Debit "Net Investment In Leases" "リース投資資産"))
+    , (AssetRetirementObligations, (0xC018, "AssetRetirementObligations",
+        describe fixedClassification
+        $ statementRow Liability Fixed Credit "Asset Retirement Obligations" "資産除去債務"))
+    , (AccretionOfAssetRetirementObligations, (0xC019, "AccretionOfAssetRetirementObligations",
+        statementRow Cost Other Debit
+            "Accretion Of Asset Retirement Obligations" "資産除去債務の時の経過による調整額"))
+    , (TreasuryStock, (0xC01A, "TreasuryStock",
+        contraRow Equity Other Debit "Treasury Stock" "自己株式"))
+    , (TreasuryShareSubscriptionRights, (0xC01B, "TreasuryShareSubscriptionRights",
+        contraRow Equity Other Debit "Treasury Share Subscription Rights" "自己新株予約権"))
+    , (BondsPayable, (0xC01C, "BondsPayable",
+        describe fixedClassification
+        $ statementRow Liability Fixed Credit "Bonds Payable" "社債"))
+    , (BondIssuanceCosts, (0xC01D, "BondIssuanceCosts",
+        statementRow Cost Other Debit "Bond Issuance Costs" "社債発行費"))
+    , (GainOnRedemptionOfBonds, (0xC01E, "GainOnRedemptionOfBonds",
+        statementRow Revenue Other Credit "Gain On Redemption Of Bonds" "社債償還益"))
+    , (LossOnRedemptionOfBonds, (0xC01F, "LossOnRedemptionOfBonds",
+        statementRow Cost Other Debit "Loss On Redemption Of Bonds" "社債償還損"))
+    , (RightsToShares, (0xC020, "RightsToShares",
+        statementRow Equity Other Credit "Rights To Shares" "株式引受権"))
+    , (ShareSubscriptionRights, (0xC021, "ShareSubscriptionRights",
+        statementRow Equity Other Credit "Share Subscription Rights" "新株予約権"))
+    , (ShareBasedCompensationExpenses, (0xC022, "ShareBasedCompensationExpenses",
+        statementRow Cost Other Debit "Share Based Compensation Expenses" "株式報酬費用"))
+    , (GainOnStepAcquisition, (0xC023, "GainOnStepAcquisition",
+        consolidationRow
+        $ statementRow Revenue Other Credit "Gain On Step Acquisition" "段階取得に係る差益"))
+    , (LossOnStepAcquisition, (0xC024, "LossOnStepAcquisition",
+        consolidationRow
+        $ statementRow Cost Other Debit "Loss On Step Acquisition" "段階取得に係る差損"))
+    , (EquityInLossesOfInvestee, (0xC025, "EquityInLossesOfInvestee",
+        consolidationRow
+        $ statementRow Cost Other Debit "Equity In Losses Of Investee" "持分法による投資損失"))
+    , (AccumulatedRemeasurementsOfDefinedBenefitPlans,
+        (0xC026, "AccumulatedRemeasurementsOfDefinedBenefitPlans",
+        consolidationRow
+        $ withVariableHomeSide
+        $ statementRow Equity Other Credit
+            "Accumulated Remeasurements Of Defined Benefit Plans" "退職給付に係る調整累計額"))
+    , (FinishedGoods, (0xC027, "FinishedGoods",
+        statementRow Assets Current Debit "Finished Goods" "製品"))
+    , (ManufacturingOverhead, (0xC028, "ManufacturingOverhead",
+        controlRow (FixedHomeSide Debit) "Manufacturing Overhead" "製造間接費"))
+    , (MaterialsAcquisitionOverhead, (0xC029, "MaterialsAcquisitionOverhead",
+        controlRow (FixedHomeSide Debit) "Materials Acquisition Overhead" "材料副費"))
+    , (CostVariance, (0xC02A, "CostVariance",
+        controlRow ContextDependentHomeSide "Cost Variance" "原価差異"))
+    , (AllowanceForInventoryShrinkage, (0xC02B, "AllowanceForInventoryShrinkage",
+        contraRow Assets Current Credit "Allowance For Inventory Shrinkage" "棚卸減耗引当金"))
+    , (DeferredCostVariance, (0xC02C, "DeferredCostVariance",
+        describe " A debit balance is an asset and a credit balance is a liability."
+        ( varianceSpec
+        , varianceSemantics { asemDivisionSemantics    = DirectionEncoding Assets
+                            , asemHomeSideSemantics    = ContextDependentHomeSide
+                            , asemReportingEligibility = ContextualPresentation
+                            }
+        )))
+    , (RightOfUseAssets, (0xC02D, "RightOfUseAssets",
+        statementRow Assets Fixed Debit "Right Of Use Assets" "使用権資産"))
+    , (LeaseLiabilities, (0xC02E, "LeaseLiabilities",
+        describe fixedClassification
+        $ statementRow Liability Fixed Credit "Lease liabilities (ASBJ Statement No. 34)"
+            "リース負債"))
+    , (AccumulatedDepreciationOfRightOfUseAssets,
+        (0xC02F, "AccumulatedDepreciationOfRightOfUseAssets",
+        contraRow Assets Fixed Credit "Accumulated Depreciation Of Right Of Use Assets"
+            "使用権資産減価償却累計額"))
+    ]
+  where
+    (warrantySpec, warrantySemantics) =
+        statementRow Cost Other Debit "Product Warranty Expenses" "商品保証費"
+    (varianceSpec, varianceSemantics) =
+        statementRow Assets Current Debit "Deferred Cost Variance" "繰延原価差額"
+    fixedClassification =
+        " The default classification is fixed. Portions due within one year or in the operating"
+        <> " cycle are not separated automatically."
+
+-- | Define an ordinary statement account with its default Japanese alias.
+statementRow :: AccountDivision
+             -> FixedCurrent
+             -> Side
+             -> Text
+             -> Text
+             -> (AccountSpec, AccountSemantics)
+statementRow division maturity side name label =
+    ( AccountSpec
+        { asDivision     = division
+        , asClosing      = CloseByDivision
+        , asIsContra     = False
+        , asFixedCurrent = maturity
+        , asNameEn       = name
+        , asNameJa       = label
+        , asLabelJa      = label
+        , asDescription  = name <> " (" <> label <> ")."
+        , asAliases      = [label]
+        }
+    , AccountSemantics
+        { asemRoles                = [OrdinaryAccount]
+        , asemPostingCapability    = OrdinaryPosting
+        , asemDivisionSemantics    = StatementDivision division
+        , asemHomeSideSemantics    = FixedHomeSide side
+        , asemReportingEligibility = StatementEligible
+        }
+    )
+
+-- | Define a statement account that offsets other accounts in its division.
+contraRow :: AccountDivision
+          -> FixedCurrent
+          -> Side
+          -> Text
+          -> Text
+          -> (AccountSpec, AccountSemantics)
+contraRow division maturity side name label =
+    ( spec { asIsContra = True }
+    , semantics { asemRoles = [OrdinaryAccount, ContraAccount] }
+    )
+  where
+    (spec, semantics) = statementRow division maturity side name label
+
+-- | Define an industrial control account that requires a separate settlement.
+controlRow :: HomeSideSemantics -> Text -> Text -> (AccountSpec, AccountSemantics)
+controlRow homeSide name label =
+    ( spec { asClosing = NoClose }
+    , AccountSemantics
+        { asemRoles                = [SuspenseOrClearingAccount]
+        , asemPostingCapability    = OrdinaryPosting
+        , asemDivisionSemantics    = BookkeepingControlClass Cost
+        , asemHomeSideSemantics    = homeSide
+        , asemReportingEligibility = NotPresented
+        }
+    )
+  where
+    (spec, _) = statementRow Cost Other Debit name label
+
+-- | Allow a title only in a consolidation worksheet.
+consolidationRow :: (AccountSpec, AccountSemantics) -> (AccountSpec, AccountSemantics)
+consolidationRow (spec, semantics) =
+    ( spec
+    , semantics { asemPostingCapability    = ConsolidationOnly
+                , asemReportingEligibility = ContextualPresentation
+                }
+    )
+
+-- | Record that the account can have a normal balance on either side.
+withVariableHomeSide :: (AccountSpec, AccountSemantics) -> (AccountSpec, AccountSemantics)
+withVariableHomeSide (spec, semantics) =
+    (spec, semantics { asemHomeSideSemantics = ContextDependentHomeSide })
+
+-- | Append account-specific guidance to the standard bilingual description.
+describe :: Text -> (AccountSpec, AccountSemantics) -> (AccountSpec, AccountSemantics)
+describe suffix (spec, semantics) =
+    (spec { asDescription = asDescription spec <> suffix }, semantics)
 
 -- | Embed a title of the JCCI chart. 'J.AnyJcci' becomes 'AnyJcciGrade1'.
 fromJcci :: JcciTitles -> JcciGrade1Titles

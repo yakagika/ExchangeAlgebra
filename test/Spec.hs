@@ -30,6 +30,7 @@ import qualified Accounting.VocabularyLawSpec as VocabularyLawSpec
 import qualified Accounting.ClosingTargetSpec as ClosingTargetSpec
 import qualified Accounting.ClosingOracleSpec as ClosingOracleSpec
 import qualified Accounting.ExBaseDefaultSpec as ExBaseDefaultSpec
+import qualified Accounting.JcciGrade1Spec as JcciGrade1Spec
 import qualified Accounting.JcciSpec as JcciSpec
 import qualified Accounting.ConsolidationVocabularySpec as ConsolidationVocabularySpec
 import qualified Accounting.RegistrySpec as RegistrySpec
@@ -69,6 +70,7 @@ main = do
     ClosingOracleSpec.runTests
     ExBaseDefaultSpec.runTests
     JcciSpec.runTests
+    JcciGrade1Spec.runTests
     ConsolidationVocabularySpec.runTests
     RegistrySpec.runTests
     ProcedureLawSpec.runTests

@@ -79,35 +79,45 @@ reject JcciMacroTitle 'not in scope:.*GovernmentService'
 reject JcciHiddenConstructor 'not in scope:.*JcciTitles|Illegal term-level use of the type constructor.*JcciTitles'
 
 # Build a case from the multiline pragma and remove one branch for the negative client.
-jcci_source="$admission_root/src/ExchangeAlgebra/Accounting/Account/Jcci.hs"
-awk '
-    BEGIN {
-        print "{-# OPTIONS_GHC -Werror=incomplete-patterns #-}"
-        print "module JcciComplete where"
-        print "import ExchangeAlgebra.Accounting.Account.Jcci"
-        print "match :: JcciTitles -> ()"
-        print "match title = case title of"
-    }
-    /^\{-# COMPLETE([[:space:]]|$)/ {
-        in_pragma = 1
-        sub(/^\{-# COMPLETE[[:space:]]*/, "")
-    }
-    in_pragma {
-        last = sub(/::.*/, "")
-        gsub(/,/, " ")
-        for (i = 1; i <= NF; i++) {
-            if ($i == "Cash") cash++
-            print "    " $i " -> ()"
+check_complete() {
+    local chart=$1
+    local title_type=$2
+    local complete="${chart}Complete"
+    local incomplete="${chart}Incomplete"
+    local module_name="ExchangeAlgebra.Accounting.Account.$chart"
+    local source="$admission_root/src/ExchangeAlgebra/Accounting/Account/$chart.hs"
+    awk -v client="$complete" -v chart_module="$module_name" -v title_type="$title_type" '
+        BEGIN {
+            print "{-# OPTIONS_GHC -Werror=incomplete-patterns #-}"
+            print "module " client " where"
+            print "import " chart_module
+            print "match :: " title_type " -> ()"
+            print "match title = case title of"
         }
-        if (last) in_pragma = 0
-    }
-    END { if (cash != 1 || in_pragma) exit 1 }
-' "$jcci_source" > "$admission_tmp/JcciComplete.hs"
-if ! compile JcciComplete "$admission_tmp/JcciComplete.hs"; then
-    cat "$admission_tmp/JcciComplete.log"
-    exit 1
-fi
-printf '[PASS] JcciComplete compiled as an exhaustive case\n'
-sed -e 's/^module JcciComplete /module JcciIncomplete /' -e '/^    Cash -> ()$/d' \
-    "$admission_tmp/JcciComplete.hs" > "$admission_tmp/JcciIncomplete.hs"
-reject JcciIncomplete 'incomplete-patterns' "$admission_tmp/JcciIncomplete.hs"
+        /^\{-# COMPLETE([[:space:]]|$)/ {
+            in_pragma = 1
+            sub(/^\{-# COMPLETE[[:space:]]*/, "")
+        }
+        in_pragma {
+            last = sub(/::.*/, "")
+            gsub(/,/, " ")
+            for (i = 1; i <= NF; i++) {
+                if ($i == "Cash") cash++
+                print "    " $i " -> ()"
+            }
+            if (last) in_pragma = 0
+        }
+        END { if (cash != 1 || in_pragma) exit 1 }
+    ' "$source" > "$admission_tmp/$complete.hs"
+    if ! compile "$complete" "$admission_tmp/$complete.hs"; then
+        cat "$admission_tmp/$complete.log"
+        exit 1
+    fi
+    printf '[PASS] %s compiled as an exhaustive case\n' "$complete"
+    sed -e "s/^module $complete /module $incomplete /" -e '/^    Cash -> ()$/d' \
+        "$admission_tmp/$complete.hs" > "$admission_tmp/$incomplete.hs"
+    reject "$incomplete" 'incomplete-patterns' "$admission_tmp/$incomplete.hs"
+}
+
+check_complete Jcci JcciTitles
+check_complete JcciGrade1 JcciGrade1Titles
