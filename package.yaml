@@ -54,6 +54,7 @@ library:
   - ExchangeAlgebra.Accounting
   - ExchangeAlgebra.Accounting.Account
   - ExchangeAlgebra.Accounting.Account.Jcci
+  - ExchangeAlgebra.Accounting.Account.JcciGrade1
   - ExchangeAlgebra.Accounting.Closing
   - ExchangeAlgebra.Accounting.Consolidation
   - ExchangeAlgebra.Accounting.Entries
