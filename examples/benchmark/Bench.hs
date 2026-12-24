@@ -62,6 +62,7 @@ import           Data.Time                (Day, addDays, fromGregorian)
 
 import           ExchangeAlgebra.Journal  -- journal constructors and operators
 import qualified ExchangeAlgebra.Algebra  as EA
+import           ExchangeAlgebra.Algebra.Value (MoneyDecimal, MoneyDouble)
 import           ExchangeAlgebra.Accounting.Account
 import qualified ExchangeAlgebra.Accounting.Account as Account
 import qualified ExchangeAlgebra.Accounting.Exchange as Accounting
@@ -403,6 +404,14 @@ gateAlg decimal baseCount entriesPerBase = EA.fromList
     | (magnitude, postingBase) <- gateEntries decimal baseCount entriesPerBase
     ]
 
+-- | Build a short row of equal and opposite pairs before timing bar.
+shortBarInput :: Int -> IO GateAlg
+shortBarInput n = evaluate (forceAlgebra row `seq` row)
+  where
+    row = foldl' (.+) mempty
+        [ fromIntegral i .@ h :< (gateTitle i, T.pack (show i))
+        | i <- [1 .. n `div` 2], h <- [Not, Hat] ]
+
 -- | Build the same postings with deterministic note identifiers.
 gateJournal :: Int -> Int -> GateJournal
 gateJournal baseCount entriesPerBase = EJ.fromList
@@ -511,9 +520,67 @@ gateShared family decimal =
             [ bench "normal" $ nf (EA.netPairMapBy gateOwner) a ])
         ]
 
+-- | Use the readout gate's terms, distributed round-robin over the notes.
+shapeBook :: Int -> Int -> (Int -> Bool) -> GateJournal
+shapeBook count bases packed = EJ.fromMap (HM.mapWithKey assemble notes)
+  where
+    notes = HM.fromListWith (++)
+        [(i `mod` count, [v .@ b]) | (i,(v,b)) <- zip [0..] (gateEntries False bases 10)]
+    assemble i xs
+        | packed i = EA.sigma (reverse xs) id
+        | otherwise = EA.fromList (reverse xs)
+
+-- | Keep the number of terms fixed while changing the number of distinct bases.
+smallNotes :: Int -> ([GateAlg] -> GateAlg) -> GateJournal
+smallNotes count assemble = EJ.fromList
+    [ assemble [term (1 + (4*n+i) `mod` count) (gateSide i) | i <- [0..3]] .| n
+    | n <- [0..999] ]
+  where
+    term k h = fromIntegral k .@ h :< (gateTitle k, T.pack (show k))
+
+-- | Each small map has two terms on a single base in the large map.
+unevenNotes :: GateJournal
+unevenNotes = EJ.fromList $
+    (EA.fromList [1 .@ key i | i <- [1..10000]] .| 0) :
+    [EA.fromList [1 .@ key i, 2 .@ key i] .| i | i <- [1..1000]]
+  where
+    key i = Not :< (gateTitle i, T.pack (show i))
+
+-- | Change only the value type of the integer gate.
+moneyNotes :: (HatVal v, Num v) => EJ.Journal Int v GateBase
+moneyNotes = EJ.fromList
+    [(fromInteger (round v) .@ b) .| (i `mod` 32)
+    | (i,(v,b)) <- zip [0..] (gateEntries False 200 10)]
+
+-- | Force every input term before measuring settlement and traversal.
+journalShapes :: Benchmark
+journalShapes = bgroup "Journal.bar/shape"
+    [ measure "large" (shapeBook 32 10000 (const False))
+    , measure "short" (smallNotes 200 (foldl' (.+) mempty))
+    , measure "tiny-maps-K200" (smallNotes 200 EA.fromList)
+    , measure "tiny-maps-K4000" (smallNotes 4000 EA.fromList)
+    , measure "columns" (shapeBook 32 1000 (const True))
+    , measure "mixed" (shapeBook 32 1000 even)
+    , measure "one-note" (shapeBook 1 1000 (const False))
+    , measure "two-notes" (shapeBook 2 1000 (const False))
+    , measure "big-and-tiny" unevenNotes
+    , measure "money-double" (moneyNotes :: EJ.Journal Int MoneyDouble GateBase)
+    , measure "money-decimal" (moneyNotes :: EJ.Journal Int MoneyDecimal GateBase)
+    , env (prepare (bar (gateJournal 1000 10))) $ \book ->
+        bench "query" $ nf (\j -> [EJ.projWithBaseNetNorm [q] j | q <- queries]) book
+    ]
+  where
+    prepare :: (HatVal v, NFData v) => EJ.Journal Int v GateBase -> IO (EJ.Journal Int v GateBase)
+    prepare j = evaluate (forceAlgebra (EJ.toAlg j) `seq` j)
+    measure :: (HatVal v, NFData v) => String -> EJ.Journal Int v GateBase -> Benchmark
+    measure name input = env (prepare input) $ \book ->
+        bench name $ nf (forceAlgebra . EJ.toAlg . bar) book
+    queries = [HatNot :< (AccountTitle, T.pack (show i)) | i <- [1..20 :: Int]]
+
 -- | Run integer-only algebra and journal readouts at the same four sizes.
 gateInteger :: [Benchmark]
 gateInteger =
+    [journalShapes] ++
     [ env (preparedAlg False baseCount entriesPerBase) $ \algebra ->
         bgroup ("exact/gate/I/" ++ function ++ "/K=" ++ show baseCount
               ++ "/n=" ++ show entriesPerBase) (measure algebra)
@@ -866,6 +933,10 @@ main = defaultMain $ gateShared "I" False ++ gateShared "D2" True ++ gateInteger
         [ env (pure (mkAlgs n)) $ \xs ->
             bench (show n) $ whnf (norm . bar . EA.fromList) xs
         | n <- sizes ]
+    , bgroup "Alg/bar/short"
+        [ env (shortBarInput n) $ \a ->
+            bench (show n) $ nf (forceAlgebra . EA.bar) a
+        | n <- [2, 8] ]
     , bgroup "Alg/proj"
         [ env (pure (mkAlgs n)) $ \xs ->
             bench (show n) $ whnf (norm . EA.proj projKey . EA.fromList) xs

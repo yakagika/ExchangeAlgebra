@@ -41,6 +41,7 @@ stack bench exchangealgebra-examples:bench-core --benchmark-arguments 'Journal'
   where `whnf` forces the scalar computation. The readout gate uses `nf` and
   explicitly traverses algebra and journal posting values. Inputs for those
   groups are built inside `env`, outside the timed region.
+- `Alg/bar/short/2` and `Alg/bar/short/8` time `bar` and full result evaluation on prebuilt rows of 2 and 8 terms in canceling `Not` and `Hat` pairs.
 - For representative numbers, build the library with optimization enabled;
   `stack bench` uses the project's build settings.
 - Results in `examples/benchmark/result/` are gitignored.
@@ -81,6 +82,26 @@ performance acceptance. The series are `exponent-gap`, `cancellation`,
 `subnormal`, and `many-bases-K=10000`. `norm` and `bar` are included there; all
 their inputs are finite. The separate
 `checked-acceptance` series has only the ordinary checked loader.
+
+### Journal settlement by input shape
+
+Each `Journal.bar/shape/<name>` benchmark builds and evaluates the input before
+measurement. Except for `query`, one iteration applies `bar`, calls `toAlg`,
+and evaluates every term of the result. The inputs use `Double` unless the
+name specifies another value type.
+
+| Name | Input |
+|---|---|
+| `large` | 32 maps, 10,000 bases with 10 terms each |
+| `short` | 1,000 short rows of four terms across 200 bases |
+| `tiny-maps-K200` | The same terms as `short` in 1,000 four-base maps |
+| `tiny-maps-K4000` | 1,000 four-base maps with no overlap |
+| `columns` | 32 notes built with `sigma`, 1,000 bases with 10 terms each |
+| `mixed` | The same terms as `columns`, with 16 notes stored as maps |
+| `one-note`, `two-notes` | 1,000 bases with 10 terms each in one map or two maps |
+| `big-and-tiny` | One map of 10,000 bases and 1,000 single-base maps of two terms each |
+| `money-double`, `money-decimal` | The 32-note integer gate with 200 bases and 10 terms each, using `MoneyDouble` or `MoneyDecimal` |
+| `query` | 20 owner queries with a wildcard account on the settled 32-note integer gate with 1,000 bases and 10 terms each. Settlement precedes measurement. |
 
 ## Record readout measurements
 

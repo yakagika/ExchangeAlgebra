@@ -22,6 +22,7 @@ import Data.IORef (IORef, modifyIORef', newIORef, readIORef)
 import Data.List (isInfixOf, sort)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
+import qualified Data.Sequence as Seq
 import Data.STRef (modifySTRef', newSTRef, readSTRef)
 import qualified Data.Text as Text
 import qualified Data.Vector.Strict as Vector
@@ -1082,6 +1083,7 @@ checkDirectJournalReads = do
 -- first representative for each equality key.
 checkBarRepresentative :: IO ()
 checkBarRepresentative = do
+    checkMapNotes
     let batch label = EA.sigma [1,2] $ \i ->
             (fromIntegral i :: Double) .@ Not :< (Cash, Tagged i label, 1 :: Int, Yen)
         loose = directMapReference [[(2, Not :< (Cash, Tagged 1 "loose", 1, Yen))]]
@@ -1092,6 +1094,107 @@ checkBarRepresentative = do
         actual = List.sort [show (EA.base b) | (_,b) <- foldPostings (EA.bar joined)]
     check "streaming bar uses the map reference's label for each colliding key" expected actual
     check "streaming bar has two packed operands in the label fixture" 2 (length (Core.columnarBatches joined))
+    -- Each term has a distinct label. The last term on each base supplies its label.
+    forM_ [1,2] $ \bases -> do
+        let input = row
+                [ (fromIntegral i, Not :< (Cash, Tagged (i `mod` bases) (show i), 1, Yen))
+                | i <- [1..6] ]
+            name = "short row bar, base count " ++ show bases
+            totals =
+                [ (sum [fromIntegral i | i <- [k, k - bases .. 1]], k `mod` bases, show k)
+                | k <- [7 - bases .. 6] ]
+        check (name ++ ", representation") True $ case input of
+            Core.Small _ _ -> True
+            _ -> False
+        check (name ++ ", amounts and labels") totals $
+            List.sortOn (\(_,_,label) -> label)
+                [ (v, key, label)
+                | (v, _ :< (_, Tagged key label, _, _)) <- foldPostings (EA.bar input) ]
+
+-- | Assign note numbers in the traversal order of toAlg, newest first here.
+noteBook :: (HatVal v, HatBaseClass b) => [Alg v b] -> EJ.Journal Int v b
+noteBook xs
+    | length (List.nub (map hash ids)) == length ids &&
+      reverse (HashMap.keys (EJ.toMap book)) == order = book
+    | otherwise = error "ambiguous note order"
+  where
+    ids = [1..length xs]
+    order = reverse (HashMap.keys (HashMap.fromList [(i,()) | i <- ids]))
+    book = EJ.fromMap (HashMap.fromList (zip order xs))
+
+-- | The first occurrence supplies the label. Sum the original terms exactly
+-- and preserve each nonfinite base in forward note order on both sides.
+checkMapNotes :: IO ()
+checkMapNotes = forM_ cases $ \(name, collision, chunks) -> do
+    let notes = map construct chunks
+        book = noteBook notes
+        rows = concatMap snd chunks
+        keys = List.nub (map (EA.base . snd) rows)
+        terms k = [(v,h) | (v,h :< b) <- reverse rows, b == k]
+        expected = Core.linerFromMap (HashMap.fromList
+            [(k,p) | k <- keys, Just p <- [settle (terms k)]]) :: Ledger
+        shape (kind, xs) a =
+            let bases = map (EA.base . snd) xs
+                count = length bases
+            in count == length (List.nub bases) && case (kind,a) of
+                ("column", Core.Blocks _) -> count >= 9 && columnarCounts a == (count,count)
+                ("row", Core.Small _ _) -> count <= 8
+                ("map", I.Liner m _) -> count >= 9 && HashMap.size m == count
+                _ -> False
+        observe x = ( [(castDoubleToWord64 v,show b) | (v,b) <- listPostings x]
+                    , show x, Binary.encode x, castDoubleToWord64 (EA.norm x) )
+    check (name ++ " note representations") True (and (zipWith shape chunks notes))
+    check (name ++ " colliding keys") collision
+        (length (List.nub (map hash keys)) < length keys)
+    check (name ++ " overlapping bases with different labels") True $
+        case (chunks, reverse chunks) of
+            ((_, newest):_, (_, oldest):_) -> or
+                [k == l && x /= y | (_, _ :< k@(_, Tagged _ x, _, _)) <- newest
+                                   , (_, _ :< l@(_, Tagged _ y, _, _)) <- oldest]
+            _ -> False
+    forM_ [EA.bar (EJ.toAlg book), EJ.toAlg (EA.bar book)] $ \actual ->
+        check (name ++ " representatives, order, show, bytes and norm")
+            (observe expected) (observe actual)
+  where
+    construct ("column",xs) = EA.sigma xs (uncurry (.@))
+    construct ("row",xs) = foldl (.+) mempty (map (uncurry (.@)) xs)
+    construct (_,xs) = EA.fromList (map buildOne xs)
+    buildOne (v,b) | isNaN v || isInfinite v = I.Single v b
+                   | otherwise = v .@ b
+    settle xs
+        | any (\(v,_) -> isNaN v || isInfinite v) xs =
+            Just (Core.mkPair (Seq.fromList (side Hat)) (Seq.fromList (side Not)))
+        | net > 0 = Just (Core.NotOne (fromRational net))
+        | net < 0 = Just (Core.HatOne (fromRational (abs net)))
+        | otherwise = Nothing
+      where
+        side h = [v | (v,s) <- xs, h == s]
+        net = sum (map toRational (side Not)) - sum (map toRational (side Hat))
+    entry :: String -> Int -> Int -> Hat -> Double -> Posting
+    entry tag k i h v = (v, h :< (Cash, Tagged k tag, i, Yen))
+    filler tag = [entry tag k k Not 1 | k <- [3..11]]
+    chunk tag special = ("map", special ++ filler tag)
+    one tag = chunk tag [entry tag 1 1 Not 1]
+    two tag = chunk tag [entry tag 1 1 Not 1, entry tag 2 1 Not 1]
+    other h = chunk "third" [entry "third" 2 1 h 1]
+    column = ("column", filler "column")
+    short = ("row", take 4 (filler "short"))
+    nan = castWord64ToDouble
+    cases =
+        [ ("distinct", False, [one "new", one "older", one "oldest"])
+        , ("merged then row", False, [one "new", one "older", short])
+        , ("merged then column", False, [one "new", one "older", column])
+        , ("intermediate", True, [one "new", other Not, one "old"])
+        , ("reverse collision", True, [one "new", two "old", one "last"])
+        , ("exceptional", False,
+            [ chunk "a" [entry "a" 1 1 Not (nan 0x7ff8000000000005), entry "a" 2 2 Not 1e308]
+            , chunk "b" [entry "b" 1 1 Not (nan 0x7ff8000000000007), entry "b" 2 2 Not 1e308]
+            , chunk "c" [entry "c" 1 1 Hat 3, entry "c" 12 12 Hat (1/0)]
+            ])
+        ] ++
+        [(name ++ show h, True, prefix ++ [two "new", one "old", other h] ++ suffix)
+        | h <- [Hat,Not]
+        , (name,prefix,suffix) <- [("collision ",[],[]), ("mixed collision ",[column],[short])]]
 
 checkDirectToAlgShape :: IO ()
 checkDirectToAlgShape = do
@@ -1611,6 +1714,39 @@ closingBits = postingBits . foldPostings
 -- | Check packed residuals and the two map fallbacks on inputs above the packing threshold.
 checkBarResult :: IO ()
 checkBarResult = do
+    -- Each half has 128 rows in the mixed case. The last field makes every
+    -- base distinct even when the first two fields use identical dictionaries.
+    forM_ [(1,1), (8,8), (23,24), (24,24), (25,32), (80,80), (160,160)] $ \(a,b) ->
+        forM_ [False,True] $ \both -> do
+            let field n i | i `mod` n == 0 = wildcard
+                          | otherwise = i `mod` n
+                key i = (field a i, field b i, Tagged (i `mod` 3) (show i), i)
+                side i | both && i >= 128 = Hat
+                       | otherwise = Not
+                terms = [(fromIntegral (i+1), side i :< key i) | i <- [0..255]]
+                source = EA.sigma terms (uncurry (.@)) ::
+                    Alg Double (HatBase (Int,Int,Tagged,Int))
+                result' = EA.bar source
+                expected' = Core.linerFromMap (HashMap.fromList
+                    [(k, if h == Hat then Core.HatOne v else Core.NotOne v)
+                    | (v,h :< k) <- terms]) `asTypeOf` source
+                matchesField p x = p == wildcard || p == x
+                matchesKey (x,y,z,t) (_, _ :< (u,v,w,r)) =
+                    matchesField x u && matchesField y v && matchesField z w && matchesField t r
+                anyKey = (wildcard,wildcard,wildcard,wildcard)
+                queries = [ anyKey, (1,wildcard,wildcard,wildcard)
+                          , (wildcard,1,wildcard,wildcard)
+                          , (wildcard,wildcard,Tagged 1 "",wildcard)
+                          , (wildcard,wildcard,wildcard,1)
+                          , (1,1,wildcard,wildcard) ]
+                name = "residual fields " ++ show (a,b,both)
+            check (name ++ " packed and distinct")
+                ((256,256),256)
+                    (columnarCounts result', length (List.nub (map (hash . key) [0..255])))
+            forM_ queries $ \q ->
+                check (name ++ " query " ++ show q)
+                    (show (filter (matchesKey q) (listPostings expected')))
+                    (show (listPostings (EA.proj [HatNot :< q] result')))
     let input = EA.sigma [1..96] (\i -> fromIntegral i .@ basis i) :: Ledger
         result = EA.bar input
         expected = EA.bar (Core.materialize input)
@@ -2257,6 +2393,30 @@ streamReference columns
 
 checkBarRoutes :: IO ()
 checkBarRoutes = do
+    let fromKeys ks = EA.fromList [1 .@ basis k | k <- ks] :: Ledger
+        basis i = Not :< (Sales, Tagged 0 "", i, Yen)
+        mapped n = fromKeys [1..n]
+        direct = (Core.MapBar, 0)
+        table n = (Core.OrdinaryBar, n)
+        column = EA.sigma [1..20] (\i -> 1 .@ basis i)
+        collision tag ks = EA.fromList
+            [1 .@ Not :< (Cash,Tagged i tag,k,Yen) | (i,k) <- ks]
+        common = [(i,i) | i <- [3..11]]
+        newer = collision "new" ((1,1):(2,1):common)
+        older = collision "old" ((1,1):common)
+    forM_ [ ("ratio equal", direct, [mapped 320, mapped 10])
+          , ("ratio below", table 320, [mapped 320, mapped 9])
+          , ("ratio reversed", direct, [mapped 10, mapped 320])
+          , ("capacity equal", direct, [mapped 16384, mapped 16384])
+          , ("capacity above", table 16385, [mapped 16384, mapped 16385])
+          , ("recount", direct, replicate 40 (mapped 1000))
+          , ("disjoint", table 48000,
+             [fromKeys [n+1..n+12000] | n <- [0,12000,24000,36000]])
+          , ("mixed", table 20, [mapped 10, mapped 10, column])
+          , ("collision", table 11, [newer,older])
+          ] $ \(name,expected,notes) ->
+        check ("bar notes route " ++ name) expected
+            (fst (Core.barWithRoute (EJ.toAlg (noteBook notes))))
     forM_ [(15, Core.OrdinaryBar), (16, cancelled)] $ \(n, route) ->
         run ("candidate boundary " ++ show n) route n 0
             [(Not, take n single), (Hat, take n single)]

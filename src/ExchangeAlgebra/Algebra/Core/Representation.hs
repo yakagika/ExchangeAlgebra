@@ -1594,7 +1594,7 @@ barColumns :: (HatVal v, HatBaseClass b) => Alg v b -> Alg v b
 barColumns algebra = barColumnsWith (\_ _ result -> result) algebra
 
 -- | The flag records whether the remaining groups grew the table before verification.
-data BarRoute = OrdinaryBar | CancelledStreams Bool | ReplayedStreams Bool
+data BarRoute = OrdinaryBar | MapBar | CancelledStreams Bool | ReplayedStreams Bool
     deriving (Eq, Show)
 
 -- | Report the route and the final number of keys in the residual table.
@@ -1607,13 +1607,26 @@ barWithRoute a = ((OrdinaryBar, 0), bar a)
 barColumnsWith :: (HatVal v, HatBaseClass b)
                => (BarRoute -> Int -> Alg v b -> r) -> Alg v b -> r
 barColumnsWith report algebra = case algebra of
-    Blocks parts -> runST (foldBarGroups keep [] (\() -> finish) (StoredParts parts ()))
-    _ -> finish OrdinaryBar 0 $ foldResiduals keep [] $
-        foldColumnGroups Nothing (\_ _ -> True) (flip addAccum) emptyAccum residualGroup [] algebra
+    Blocks parts -> case barOperands parts of
+        [BarMap _ m] -> direct False (Map.mapMaybeWithKey (\k -> settle k . barPairState) m)
+        [BarMerged _ m] -> direct True (Map.mapMaybeWithKey settle m)
+        ops -> runST (foldBarGroups keep [] (\() -> finish) (StoredParts ops ()))
+    -- Keep the residual list consumer local to the non-block branch.
+    _ -> finish OrdinaryBar 0 $ foldResiduals keep [] $ case algebra of
+        Small _ terms -> rowGroups terms
+        _ -> foldColumnGroups Nothing (\_ _ -> True) (flip addAccum) emptyAccum
+                residualGroup [] algebra
   where
-    finish ~route ~used pairs = report route used $
-        if Map.null reduced then Zero else packResiduals reduced
-      where reduced = Map.fromList pairs
+    -- V.foldl' would let SpecConstr copy the loop for every prefix of the list.
+    rowGroups terms = collect 0 []
+      where
+        -- Invariant: i advances by one from zero and stops at the vector length.
+        collect i groups
+            | i == V.length terms = groups
+            | C.Term v b <- V.unsafeIndex terms i =
+                collect (i + 1) (residualGroup groups (hat b) (base b) (addAccum v emptyAccum))
+    direct distinct = report MapBar 0 . packResiduals distinct
+    finish ~route ~used = report route used . packResiduals False . Map.fromList
     keep pairs bp amount = maybe pairs (\p -> (bp,p) : pairs) (settle bp amount)
     settle bp amount = case signAccum amount of
         Just EQ -> Nothing
@@ -1639,9 +1652,10 @@ barColumnsWith report algebra = case algebra of
 -- Keep small maps and collision buckets intact. A pair with multiple terms
 -- or an unrepresentable residual keeps the result in the map.
 packResiduals :: forall v b. (HatVal v, HatBaseClass b)
-              => Map.HashMap (BasePart b) (Pair v) -> Alg v b
-packResiduals pairs
-    | count >= 64, not (hasHashCollision pairs), V.length terms == count =
+              => Bool -> Map.HashMap (BasePart b) (Pair v) -> Alg v b
+packResiduals distinct pairs
+    | Map.null pairs = Zero
+    | count >= 64, distinct || not (hasHashCollision pairs), V.length terms == count =
         Blocks (Packed (C.buildResidualBatch terms))
     | otherwise = linerFromMap pairs
   where
@@ -1683,12 +1697,74 @@ writeBarAmount (BoxedAmounts amounts) fresh i amount = do
     MV.write amounts i amount
 writeBarAmount (FloatingAmounts Coercion slots) _ i amount = F.writeFloatingSlot slots i (coerce amount)
 
+-- | Stored operands in newest-first order. Keep each map's size for table sizing.
+data BarOperand v b
+    = BarBatch !(C.Batch v (BasePart b))
+    | BarRow !(V.Vector (C.Term v b))
+    | BarMap !Int !(Map.HashMap (BasePart b) (Pair v))
+    | BarMerged ~Int !(Map.HashMap (BasePart b) (Accum v))
+
+-- Copying upper nodes for a small addition can cost more than hashing its keys.
+barMapRatio :: Int
+barMapRatio = 32
+
+-- Limit repeated GC copies of large intermediate maps.
+barMapLimit :: Int
+barMapLimit = 32768
+
+{-# INLINE barPairState #-}
+barPairState :: HatVal v => Pair v -> Accum v
+barPairState (HatOne v) = negateAccum (addAccum v emptyAccum)
+barPairState (NotOne v) = addAccum v emptyAccum
+barPairState p = netPairState p
+
+-- | Combine adjacent maps of comparable size without rounding any residual.
+{-# INLINABLE barOperands #-}
+barOperands :: forall v b. (HatVal v, HatBaseClass b) => Part v b -> [BarOperand v b]
+barOperands = begin 0 . foldParts packed short mapped []
+  where
+    packed rest batch = BarBatch batch : rest
+    short rest xs = BarRow xs : rest
+    mapped rest (IndexedPairs m _)
+        | Map.null m = rest
+        | otherwise = BarMap (Map.size m) m : rest
+
+    fits k n = k + n <= barMapLimit && barMapRatio * n >= k
+    begin _ [] = []
+    begin seen inputs@(first@(BarMap n m) : ~rest)
+        | fits seen n = extend seen n n 1 inputs first (Map.map barPairState m) rest
+        | otherwise = first : begin (seen + n) rest
+    begin seen (op : ~rest) = op : begin seen rest
+
+    -- The bound grows by the size of each added map. Recount only after
+    -- substantial growth so overlapping maps do not cause repeated scans.
+    extend :: Int -> Int -> Int -> Int -> [BarOperand v b] -> BarOperand v b
+           -> Map.HashMap (BasePart b) (Accum v) -> [BarOperand v b] -> [BarOperand v b]
+    extend outside counted bound len ~inputs first ~states remaining =
+        case remaining of
+            next@(BarMap n m) : ~rest
+                | fits (outside + bound) n -> join counted bound
+                | 2 * bound >= 3 * counted, fits (outside + actual) n -> join actual actual
+                | otherwise -> close (next : begin (outside + bound + n) rest)
+              where
+                join lastCount current =
+                    let !merged = Map.unionWith mergeAccum states (Map.map barPairState m)
+                    in extend outside lastCount (current + n) (len + 1) inputs first merged rest
+            _ -> close (begin (outside + bound) remaining)
+      where
+        ~actual = Map.size states
+        -- Only collision-free unions reliably keep the newest representative.
+        close ~rest
+            | len == 1 = first : rest
+            | hasHashCollision states = take len inputs ++ rest
+            | otherwise = BarMerged actual states : rest
+
 -- | Net local groups in the residual table for bar. The result callback
 -- drops zero residuals, so an exact zero may also be skipped in storage.
 -- Only stored operands can use opposite-stream cancellation and replay.
 -- Generated terms are consumed once, without constructing a batch.
 data BarInput s v b t
-    = StoredParts !(Part v b) !t
+    = StoredParts ![BarOperand v b] !t
     | GeneratedTerms !((v -> b -> ST s ()) -> ST s t)
 
 {-# INLINE foldBarGroups #-}
@@ -1697,9 +1773,12 @@ foldBarGroups :: (HatBaseClass b, HatVal v)
 foldBarGroups emit start report source = do
     let (known, largest) = case source of
             GeneratedTerms _ -> (0, 0)
-            StoredParts parts _ ->
-                ( foldParts const const (\n (IndexedPairs pairs _) -> max n (Map.size pairs)) 0 parts
-                , foldParts (\n batch -> max n (C.largestPosition batch)) const const 0 parts )
+            StoredParts ops _ -> L.foldl' measure (0, 0) ops
+        measure (!size, !width) op = case op of
+            BarMap n _ -> (max size n, width)
+            BarMerged n _ -> (max size n, width)
+            BarBatch batch -> (size, max width (C.largestPosition batch))
+            BarRow _ -> (size, width)
         seed = max 32 (known + known `quot` 2 + 1)
         -- Allow for overlap between positions and cap a sparse dictionary's
         -- contribution by the largest observed map. Aim for 60% occupancy
@@ -1809,22 +1888,17 @@ foldBarGroups emit start report source = do
                 let signed = if h == Hat then from (negate (to v)) else v
                 in change k (addAccum signed emptyAccum) (addAccum signed)
         group h k s = insert k (if h == Hat then negateAccum s else s)
-        -- Prepending operands gives the newest representative priority.
-        -- Keep the positions within each operand in their original order.
+        -- Preserve the position order within each newest-first operand.
         steps = case source of
-            StoredParts parts _ -> foldParts packed short mapped [] parts
+            StoredParts ops _ -> concatMap planned ops
             GeneratedTerms _ -> []
-        packed rest batch = C.barSteps addAccum emptyAccum group row batch ++ rest
-        short rest xs = (Nothing, V.mapM_ writeTerm xs) : rest
+        planned (BarBatch batch) = C.barSteps addAccum emptyAccum group row batch
+        planned (BarRow xs) = [(Nothing, V.mapM_ writeTerm xs)]
+        planned (BarMap _ m) = [(Nothing, Map.foldrWithKey writePair (pure ()) m)]
+        planned (BarMerged _ m) = [(Nothing, Map.foldrWithKey writeState (pure ()) m)]
         writeTerm (C.Term v b) = group (hat b) (base b) (addAccum v emptyAccum)
-        mapped rest pairs = (Nothing, loose pairs) : rest
-        loose (IndexedPairs pairs _) = Map.foldrWithKey write (pure ()) pairs
-          where
-            write k p ~rest | pairNull p = rest
-                            | otherwise = insert k (residual p) >> rest
-            residual (HatOne v) = negateAccum (addAccum v emptyAccum)
-            residual (NotOne v) = addAccum v emptyAccum
-            residual p = netPairState p
+        writePair k p ~rest = insert k (barPairState p) >> rest
+        writeState k amount ~rest = insert k amount >> rest
         complete = mapM_ snd steps
     let flush !gross ~route = do
             BarTable _ _ pages <- readSTRef tableRef

@@ -10,6 +10,25 @@
   journal of 10,000 terms over 250 days took 22 ms, down from 3.3 s. The rows
   and their order are unchanged.
 
+- `bar` on a journal takes less time. On 15 benchmark journals, it took 34% to
+  72% of the time that 0.8.1.0 took. Journals of 32 notes built with `fromList`
+  from `Double` values over 200 or 1,000 bases took 34% to 44%. Journals with
+  notes built by `sigma`, with `MoneyDecimal` values, or with 1,000 small notes
+  took 58% to 72%. The result, the order of its terms, and the public API are
+  unchanged. Some journals still take longer than in 0.7.0.1: 1.1 to 2.1 times
+  as long in six of 13 benchmarks. The slowest were journals with 1,000 small
+  notes and 4,000 or more bases in total. `bar` on an algebra of two to eight
+  terms took up to 10% longer than in 0.8.1.0, and the maximum residency of the
+  journal benchmarks grew by up to 21%.
+
+- A module that applies `bar` to a journal at a concrete base type now compiles
+  its own copy of the function. In three test modules, the copy added about
+  3 seconds of compile time and 0.45 MB of object code at `-O1`, and 6 to
+  9 seconds and 1.4 to 1.9 MB at `-O2`. To avoid the copy, add
+  `{-# OPTIONS_GHC -fno-cross-module-specialise #-}` to the module. This option
+  keeps part of the speedup for journals of two or more large notes built with
+  `fromList`, and little or none for other journals.
+
 ## 0.8.1.0 - 2026-12-24
 
 ### Added

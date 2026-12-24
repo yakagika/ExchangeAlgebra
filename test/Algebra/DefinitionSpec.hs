@@ -18,6 +18,7 @@ import qualified Data.Map.Strict as Map
 import Data.Maybe (isNothing)
 import Data.Ratio ((%), denominator)
 import qualified Data.Set as Set
+import Data.Typeable (Typeable)
 import Data.Word (Word64)
 import GHC.Float (castDoubleToWord64, castWord64ToDouble)
 import System.Exit (exitFailure)
@@ -57,6 +58,7 @@ import ExchangeAlgebra.Algebra
     , wildcard
     )
 import qualified ExchangeAlgebra.Algebra as Alg
+import qualified ExchangeAlgebra.Algebra.Internal as Internal
 import ExchangeAlgebra.Algebra.Transfer (TransferApplyError(..))
 import ExchangeAlgebra.Algebra.Value (MoneyDecimal, MoneyDouble(..))
 #ifdef EA_CHECK_COLUMNS
@@ -842,6 +844,87 @@ shapedChecks =
     check want   = compareLedger doubleValues want . readAlg Journal.plank
     journal want = compareLedger doubleValues want . readJournal
 
+-- | List the newest note first. Check the size of each map and the number
+-- of distinct bases across notes before comparing both public readouts.
+bookChecks :: Checks
+bookChecks = large ++ small doubleValues "Double" ++ small decimalValues "MoneyDecimal"
+          ++ small money "MoneyDouble"
+  where
+    money = Values (rounded doubleValues) castAmount (\(MoneyDouble v) -> castDoubleToWord64 v)
+                   splitDouble finiteDouble (\(MoneyDouble v) -> finiteInput doubleValues v) Nothing
+    castAmount = expectedObservation doubleValues
+    regular offset n = (FromList, [(i, Not, 1) | i <- [offset + 1 .. offset + n]])
+    large =
+        [ bookCheck doubleValues Exactly "capacity" [16384, n] (8000 + n)
+            [regular 0 16384, regular 8000 n]
+        | n <- [16384, 16385] ] ++
+        [ bookCheck doubleValues Exactly "recount" (replicate 40 1000) 1000
+            (replicate 40 (regular 0 1000))
+        , bookCheck doubleValues Exactly "disjoint" (replicate 4 12000) 48000
+            [regular i 12000 | i <- [0,12000,24000,36000]]
+        ]
+    small :: (HatVal v, Real v, Fractional v, Eq bits, Show bits)
+          => Values v bits -> String -> Checks
+    small values name =
+        [ bookCheck values Exactly (name ++ " ratio") [a,b] 320 [regular 0 a, regular 0 b]
+        | (a,b) <- [(320,10), (320,9), (10,320)] ] ++
+        [ bookCheck values Exactly (name ++ " partial") (replicate 6 40) 90 partial
+        , bookCheck values Exactly (name ++ " rounding") (replicate 4 12) 12 rounding
+        , bookCheck values (Exactly . Owner) (name ++ " collision") [12,12,12] 12
+            (replicate 3 (regular (-1) 12))
+        ] ++
+        [ bookCheck values Exactly (name ++ " mixed") (map (length . snd) xs) 20 xs
+        | xs <- [mixed, reverse mixed] ]
+    partial = [(FromList, [(k, side i k, amount i k) | k <- [10*i+1 .. 10*i+40]])
+              | i <- [0..5]]
+    side i k | i == 1 && k <= 20 = Hat
+             | otherwise = Not
+    amount i k | i == 0 && k == 12 = 2
+               | otherwise = 1
+    rounding =
+        [ (FromList, (1,h,x) : [(k, Not, toRational k / 10) | k <- [2..12]])
+        | (h,x) <- [(Not,big), (Not,1), (Not,1), (Hat,big)] ]
+    big = 2 ^ (53 :: Int)
+    mixed = [(method, [(k, Not, toRational k / 10) | k <- [1..n]])
+            | (method,n) <- [(FromList,20), (Sigma,15), (LeftAssociated,4),
+                             (FromList,15), (FromList,12), (Sigma,20)]]
+
+bookCheck :: (HatVal v, Real v, Fractional v, Eq bits, Show bits, Typeable k,
+              Ord k, Show k, Hashable k)
+          => Values v bits -> (Int -> Wild k) -> String -> [Int] -> Int
+          -> [(Build, [(Int, Hat, Rational)])] -> (String, Property)
+bookCheck values key name sizesByNote distinct chunks =
+    ("bar notes " ++ name ++ show (take 2 sizesByNote), conjoin
+        [ counterexample "note order or sizes" $
+            length (List.nub (map hash ids)) == length ids &&
+            reverse (HashMap.keys (Journal.toMap book)) == order &&
+            map (Set.size . Set.fromList) keys == sizesByNote &&
+            Set.size (Set.fromList (concat keys)) == distinct &&
+            and (zipWith valid chunks built)
+        , counterexample "wildcard and hash collision" $
+            all (> 0) [i | (_,xs) <- chunks, (i,_,_) <- xs] ||
+            (any (elem (Wild,Cash)) keys && key 1 /= key 2 &&
+             hash (key 1,Cash) == hash (key 2,Cash))
+        , counterexample "Journal" $ compareLedger values expected (readJournal (bar book))
+        , counterexample "Alg" $ compareLedger values expected
+            (readAlg Journal.plank (bar (Journal.toAlg book)))
+        ])
+  where
+    ids = [1..length chunks]
+    order = reverse (HashMap.keys (HashMap.fromList [(i,()) | i <- ids]))
+    input = [[(note, (owner i,Cash), h, fromRational v) | (i,h,v) <- xs]
+            | (note,(_,xs)) <- zip order chunks]
+    owner 0 = Wild
+    owner i = key i
+    keys = map (map (\(_,k,_,_) -> k)) input
+    built = zipWith (makeAlg . fst) chunks input
+    valid (FromList,xs) (Internal.Liner m _) = length xs >= 9 && HashMap.size m == length xs
+    valid (FromList,_) _ = False
+    valid (Sigma,xs) _ = length xs >= 9
+    valid (_,xs) _ = length xs <= 8
+    book = Journal.fromMap (HashMap.fromList (zip order built))
+    expected = barLedger values (exact (withoutNotes (concat input)))
+
 -- The two notes cancel differently when grouped before the transfer.
 journalTransferChecks :: Checks
 journalTransferChecks =
@@ -954,5 +1037,5 @@ runTests = do
         ]
     special <- runChecks "fixed boundary cases"
         (journalTransferChecks ++ transferFailureChecks ++ shapedChecks ++
-         wholeBaseChecks ++ comparatorChecks ++ overflowChecks)
+         bookChecks ++ wholeBaseChecks ++ comparatorChecks ++ overflowChecks)
     unless (special && and (concat algebra)) exitFailure

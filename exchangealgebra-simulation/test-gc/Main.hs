@@ -354,7 +354,12 @@ main = do
     simulation <- simulationCases
     split <- splitCases
     transfers <- transferCases
-    let results = indexedCases <> transfers <> split <> doubles <> decimals <> opaque <> simulation
+    let note n = fromList [fromIntegral (n + i) .@ Not :< (Cash, Owner i, Yen)
+                          | i <- [1..128]] Journal..| n
+        settled = Journal.toAlg (bar (Journal.fromList (map note [1..4]))) :: Ledger Double
+    unless (length (toList settled) == 128) (die "expected 128 distinct residuals")
+    let results = [("map-notes-bar", encode (toList settled))]
+               <> indexedCases <> transfers <> split <> doubles <> decimals <> opaque <> simulation
     case args of
         [] -> mapM_ (\(name, bytes) -> putStrLn (name <> " " <> show (Bytes.length bytes))) results
         [path] -> withBinaryFile path WriteMode $ \handle ->

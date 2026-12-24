@@ -605,6 +605,7 @@ instance (HatVal v, HatBaseClass b, Note n) => Redundant (Journal n) v b where
             let !amount = EA.foldPair (flip addAccum) (flip addAccum)
                                       (maybe emptyAccum id previous) pair
             in Just amount
+    {-# INLINABLE (.-) #-} -- Let callers specialize bar to their base type.
     (.-) x = map (.-) (gather plank x)
     compress = map compress
 

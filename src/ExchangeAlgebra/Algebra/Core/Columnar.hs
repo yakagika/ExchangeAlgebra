@@ -1167,16 +1167,10 @@ data Previous s where
 -- | Choose a constant, an existing column, dictionary codes, or boxed elements.
 elementColumn :: forall s a. Element a
               => STRef s [Pool s] -> STRef s [Previous s] -> V.Vector a -> ST s (Freeze s a)
-elementColumn pools previous values = readSTRef previous >>= choose
+elementColumn pools = sharedColumn encode
   where
-    equal = sameElement
-    choose (Previous (old :: V.Vector b) reader : rest) =
-        case eqTypeRep (typeRep @a) (typeRep @b) of
-            Just HRefl | V.length old == V.length values, V.and (V.zipWith equal old values) -> pure reader
-            _ -> choose rest
-    choose [] = do
-        let !first = V.head values
-            limit = V.length values `div` 2
+    encode values = do
+        let limit = V.length values `div` 2
             many i !distinct seen
                 | distinct > limit = True
                 | i == V.length values = False
@@ -1186,13 +1180,27 @@ elementColumn pools previous values = readSTRef previous >>= choose
                         Just old | sameElement x old -> many (i + 1) distinct seen
                                  | otherwise -> True
                         Nothing -> many (i + 1) (distinct + 1) (H.insert x x seen)
-        reader <- if V.all (equal first) values
+        dense <- highCardinality values
+        if dense || many 0 0 H.empty
+            then pure (pure (boxedColumn values))
+            else dictionary pools values
+
+-- | Share identical fields within a template and freeze each distinct column once.
+sharedColumn :: forall s a. Element a
+             => (V.Vector a -> ST s (Freeze s a))
+             -> STRef s [Previous s] -> V.Vector a -> ST s (Freeze s a)
+sharedColumn encode previous values = readSTRef previous >>= choose
+  where
+    choose (Previous (old :: V.Vector b) reader : rest) =
+        case eqTypeRep (typeRep @a) (typeRep @b) of
+            Just HRefl | V.length old == V.length values
+                       , V.and (V.zipWith sameElement old values) -> pure reader
+            _ -> choose rest
+    choose [] = do
+        let !first = V.head values
+        reader <- if V.all (sameElement first) values
             then pure (pure (Fixed first))
-            else do
-                dense <- highCardinality values
-                if dense || many 0 0 H.empty
-                    then pure (pure (boxedColumn values))
-                    else dictionary pools values
+            else encode values
         cache <- newSTRef Nothing
         let shared = readSTRef cache >>= maybe freeze pure
             freeze = do
@@ -1940,7 +1948,6 @@ genericWriter pools = do
 buildResidualBatch :: forall v bp. (HatVal v, HasElementKeys bp)
                    => V.Vector (Hat, bp, v) -> Batch v bp
 buildResidualBatch rows = runST $ do
-    pools <- newSTRef []
     let (firstSide, firstBase, _) = V.head rows
         layout = basisLayout firstBase
         sameSide (side, _, _) = side == firstSide
@@ -1951,7 +1958,7 @@ buildResidualBatch rows = runST $ do
                 first = V.head values
                 amount | V.all (sameAmount first) values = const first
                        | otherwise = valueReader values
-            finish <- fields pools previous bases layout
+            finish <- fields previous bases layout
             pure $ do
                 (reader, axes) <- finish
                 let pos = Position side (rowReader reader) (columnsOf axes) amount
@@ -1971,17 +1978,17 @@ buildResidualBatch rows = runST $ do
         tables <- V.fromList <$> sequence [left, right]
         pure (Batch n (Mixed slots) tables)
   where
-    fields :: STRef s [Pool s] -> STRef s [Previous s] -> V.Vector bp -> Layout bp r
+    fields :: STRef s [Previous s] -> V.Vector bp -> Layout bp r
            -> ST s (ST s (RowReader r, [Axis bp]))
-    fields pools previous bases Opaque = do
-        finish <- elementColumn pools previous bases
+    fields previous bases Opaque = do
+        finish <- sharedColumn localColumn previous bases
         pure $ do
             col <- finish
             pure (Plain (readColumn col), [wholeAxis col])
-    fields _ _ _ (Constant result) = pure (pure (Plain (const result), []))
-    fields pools previous bases (fn :$ field) = do
-        left <- fields pools previous bases fn
-        right <- elementColumn pools previous (V.map field bases)
+    fields _ _ (Constant result) = pure (pure (Plain (const result), []))
+    fields previous bases (fn :$ field) = do
+        left <- fields previous bases fn
+        right <- sharedColumn localColumn previous (V.map field bases)
         pure $ do
             (reader, axes) <- left
             col <- right
