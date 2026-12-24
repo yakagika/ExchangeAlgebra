@@ -1,5 +1,14 @@
 # Changelog for exchangealgebra-simulation
 
+## Unreleased
+
+### Changed
+
+- `Ledger.Indexed.post` now hashes each base once instead of three times when it
+  updates the balances, side totals, and flows. Posting takes about 16% to 20%
+  less time in the contract-economy benchmark. Balances, entry order, and the
+  public API are unchanged.
+
 ## 0.1.0.0 - 2026-12-22
 
 ### Added

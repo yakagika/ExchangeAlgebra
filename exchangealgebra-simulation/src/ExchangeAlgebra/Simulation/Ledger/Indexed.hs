@@ -99,6 +99,7 @@ import Data.List (sort, sortOn)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe)
 import Data.Proxy (Proxy(..))
+import GHC.Exts (inline)
 import GHC.Generics (Generic)
 
 import ExchangeAlgebra.Algebra (Alg, foldEntries)
@@ -536,16 +537,20 @@ postAlgebra note algebra ledger
                , HashMap PostSide (HashMap (BasePart b) Double) )
         add side delta = (updatedNets, updatedSides, updatedFlows)
           where
-            !updatedNets = HashMap.insertWith (flip (+))
+            -- Inlining lets GHC hash the base once for all three updates.
+            -- The results are the same if GHC computes each hash separately.
+            !updatedNets = inline HashMap.insertWith (flip (+))
                                               coordinates
                                               delta
                                               nets
 
-            !updatedSides = HashMap.alter
+            !updatedSides = inline HashMap.alter
                 (Just . addSide side value . fromMaybe (0, 0)) coordinates sides
 
-            !updatedFlows = updateNested side
-                (HashMap.insertWith (flip (+)) coordinates value) bySide
+            !updatedFlows = inline HashMap.alter
+                (Just . inline HashMap.insertWith (flip (+)) coordinates value
+                      . fromMaybe HashMap.empty)
+                side bySide
 
 -- | Preserve concrete-side invariant failures while retaining ExchangeAlgebra carry diagnostics.
 -- Invariant: checked postings never contain a wildcard side.

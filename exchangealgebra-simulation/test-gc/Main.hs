@@ -4,6 +4,7 @@
 {-# LANGUAGE DerivingStrategies #-}
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE TypeApplications #-}
+{-# LANGUAGE TypeFamilies #-}
 
 -- | Write exact ledger and simulation results for comparison across RTS settings.
 module Main (main) where
@@ -16,7 +17,7 @@ import qualified Data.HashMap.Strict as HashMap
 #if !MIN_VERSION_base(4,20,0)
 import Data.Foldable (foldl')
 #endif
-import Data.Hashable (Hashable)
+import Data.Hashable (Hashable(hashWithSalt))
 import Data.List (sortOn)
 import qualified Data.Map.Strict as Map
 import GHC.Float (castDoubleToWord64)
@@ -38,10 +39,16 @@ import ExchangeAlgebra.Algebra.Base
 import ExchangeAlgebra.Algebra.Core
     ( Alg((:@)), Redundant((.+), (.*), (.^), bar, norm), (.@)
     , balanceMapBy, fromList, mapBasePart, sigma, toList )
+import ExchangeAlgebra.Algebra.Posting ( PostSide(..)
+                                       , Posting
+                                       , entry
+                                       , posted )
 import ExchangeAlgebra.Algebra.Value (HatVal, MoneyDecimal)
 import qualified ExchangeAlgebra.Journal as Journal
 import qualified ExchangeAlgebra.Simulation.Eval.Internal as Eval
 import ExchangeAlgebra.Simulation.Ledger (LedgerPolicy(KeepAll, CarryoverEvery))
+import ExchangeAlgebra.Simulation.Ledger.Indexed (Partition(..))
+import qualified ExchangeAlgebra.Simulation.Ledger.Indexed as Indexed
 import qualified ExchangeAlgebra.Simulation.Model as Model
 import ExchangeAlgebra.Simulation.Types (mkWindowLength, singleTermWindow, toTerm)
 
@@ -212,6 +219,54 @@ ledgerCases valueName value bits = fmap concat $ sequence
     , (construction, build) <- constructions size
     ]
 
+-- | Ignore the tag for identity but include it in the wire format.
+data Mark = Mark Int Int
+    deriving stock (Show, Generic)
+    deriving anyclass Binary
+
+instance Eq Mark where
+    Mark a _ == Mark b _ = a == b
+
+instance Ord Mark where
+    compare (Mark a _) (Mark b _) = compare a b
+
+instance Hashable Mark where
+    hashWithSalt salt (Mark a _) = hashWithSalt salt (a == 0)
+
+instance Element Mark where
+    wildcard = Mark 0 0
+
+type MarkedBase = HatBase (Mark, Mark)
+
+instance Partition MarkedBase where
+    type PartKey MarkedBase = Mark
+    partKey _ = fst
+    type Group MarkedBase = Mark
+    groupOf _ = id
+
+-- | Encode the journal and all four indexes, including zero balances and stored tags.
+-- Use the same collision and rounding cases as the tagged posting prefix test.
+indexedCases :: [Result]
+indexedCases =
+    [ ("indexed-prefix-" <> show i, encode book)
+    | (i, book) <- zip [0 :: Int ..] (scanl apply Indexed.emptyLedger rows) ]
+  where
+    a = (Mark 1 10, Mark 1 11)
+    b = (Mark 1 10, Mark 2 12)
+    c = (Mark 2 20, Mark 1 21)
+    term :: PostSide -> Double -> (Mark, Mark) -> Posting Double MarkedBase
+    term side value = entry side (checked "entry" (posted value))
+    rows :: [(Int, Posting Double MarkedBase)]
+    rows =
+        [ (1, foldMap (\v -> term NotSide v a) [2 ^ (53 :: Int), 1, 1])
+        , (1, term HatSide 3 (Mark 1 90, Mark 1 91) <> term NotSide 5 b <>
+              term NotSide 4 c <> term HatSide 2 (fst c, wildcard))
+        , (2, term HatSide 5 b <> term HatSide 0.1 c)
+        , (2, term HatSide 0.2 c)
+        , (1, mempty)
+        , (2, term NotSide 0 (fst a, wildcard)) ]
+    apply book (n, items) = Indexed.post n items book
+
 simulationResults :: Input -> LedgerPolicy -> Eval.Par -> [Result]
 simulationResults input retention parallel =
     [ ("observations", encode (map observationBits (reverse snapshots)))
@@ -299,7 +354,7 @@ main = do
     simulation <- simulationCases
     split <- splitCases
     transfers <- transferCases
-    let results = transfers <> split <> doubles <> decimals <> opaque <> simulation
+    let results = indexedCases <> transfers <> split <> doubles <> decimals <> opaque <> simulation
     case args of
         [] -> mapM_ (\(name, bytes) -> putStrLn (name <> " " <> show (Bytes.length bytes))) results
         [path] -> withBinaryFile path WriteMode $ \handle ->

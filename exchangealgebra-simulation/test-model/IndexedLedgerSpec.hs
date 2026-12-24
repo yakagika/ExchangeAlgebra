@@ -10,7 +10,7 @@ module IndexedLedgerSpec (indexedLedgerSpec) where
 
 import Control.DeepSeq (NFData, force)
 import Control.Exception (ErrorCall, evaluate)
-import Control.Monad (replicateM, unless)
+import Control.Monad (forM_, replicateM, unless)
 import Control.Parallel.Strategies (parListChunk, rdeepseq, using)
 import GHC.Conc (getNumCapabilities)
 import Data.Binary ( Binary(get, put)
@@ -22,7 +22,10 @@ import Data.Binary.Put (runPut)
 import qualified Data.ByteString.Lazy as Bytes
 import qualified Data.HashMap.Strict as HashMap
 import qualified Data.HashSet as HashSet
-import Data.List (isInfixOf, sort, sortOn)
+import Data.List ( inits
+                 , isInfixOf
+                 , sort
+                 , sortOn )
 import Data.Maybe (fromMaybe)
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
@@ -1577,10 +1580,114 @@ checkSelection = do
         observe id (flowIn book 1 () HatSide (Not :< q))
             `shouldBe` observe (abs . getSigned) (expected hatBook)
 
+-- | The first element identifies both the component and its group.
+type CollisionBase = HatBase (Tagged, Tagged)
+
+instance Partition CollisionBase where
+    type PartKey CollisionBase = Tagged
+    partKey _ = fst
+    type Group CollisionBase = Tagged
+    groupOf _ = id
+
+-- | Keep the source rows independent of the implementation's entry traversal.
+-- Each posting uses just one side per base, so cross-side order is unambiguous.
+checkTaggedPosts :: Spec
+checkTaggedPosts = it "preserves tagged posting prefixes and all four indexes" $ do
+    let raw = concatMap snd rows
+        keys = [k | (_, _, k) <- raw]
+        widths = [Set.size (Set.fromList [fst k | (_, v, k) <- es, v /= 0]) | (_, es) <- rows]
+        sensitive = [v | (NotSide, v, k) <- raw, k == a]
+    assertTest "collisions and equal keys with distinct tags" $
+        a `elem` keys && b `elem` keys && a /= b && hash a == hash b &&
+        hash (fst a) == hash (fst c) &&
+        any (\k -> k == a && tags k /= tags a) keys
+    assertTest "one and multiple components, two notes, wildcard, empty and zero" $
+        1 `elem` widths && 2 `elem` widths && Set.fromList (map fst rows) == Set.fromList [1, 2] &&
+        any ((== wildcard) . snd) keys && any (null . snd) rows && any (\(_, v, _) -> v == 0) raw
+    assertTest "both sides and order-sensitive repeats" $
+        any (\(s, _, k) -> s == HatSide && k == a) raw &&
+        length sensitive == 3 && bits (add sensitive) /= bits (add (reverse sensitive))
+    forM_ rows $ \row@(n, es) -> do
+        let inputs = reverse (foldEntries (\xs v (h :< k) -> (n, k, h, v) : xs)
+                                          [] (postingAlg (make es)))
+        columns inputs `shouldBe` columns (terms [row])
+    mapM_ checkPrefix (inits rows)
+    let cleared = clearFlows (record rows)
+    flows cleared []
+    flows (foldl applyRow cleared (take 1 rows)) (terms (take 1 rows))
+    -- Carry a cancellation and revisit the dropped base with a new posting.
+    let cancel = [(n, filter (\(_, _, k) -> k == b) es) | (n, es) <- rows]
+    case carryBefore (const True) 3 (record cancel) of
+        Left err -> expectationFailure (show err)
+        Right carried -> do
+            component carried (fst b) `shouldBe` HashMap.empty
+            componentsOf carried (fst b) `shouldBe` [fst b]
+            let reposted = applyRow carried (1, [(NotSide, 5, b)])
+            netAt reposted b `shouldBe` Signed 5
+            sidesIn reposted (fst b) `shouldBe` HashMap.singleton b (5, 0)
+            flows reposted (terms (cancel ++ [(1, [(NotSide, 5, b)])]))
+  where
+    a = (Tagged First 10, Tagged First 11)
+    b = (Tagged First 10, Tagged Second 12)
+    c = (Tagged Second 20, Tagged First 21)
+    tags (Tagged _ x, Tagged _ y) = (x, y)
+    rows :: [(Int, [(PostSide, Double, (Tagged, Tagged))])]
+    rows =
+        [ (1, [(NotSide, v, a) | v <- [2 ^ (53 :: Int), 1, 1]])
+        , (1, [(HatSide, 3, (Tagged First 90, Tagged First 91)), (NotSide, 5, b),
+               (NotSide, 4, c), (HatSide, 2, (fst c, wildcard))])
+        , (2, [(HatSide, 5, b), (HatSide, 0.1, c)])
+        , (2, [(HatSide, 0.2, c)])
+        , (1, [])
+        , (2, [(NotSide, 0, (fst a, wildcard))]) ]
+    applyRow :: Ledger Int CollisionBase -> (Int, [(PostSide, Double, (Tagged, Tagged))])
+             -> Ledger Int CollisionBase
+    applyRow book (n, es) = post n (make es) book
+    make :: [(PostSide, Double, (Tagged, Tagged))] -> Posting Double CollisionBase
+    make = foldMap (\(s, v, k) -> entry s (checked v) k)
+    record = foldl applyRow (emptyLedger :: Ledger Int CollisionBase)
+    terms rs = [(n, k, sideHat s, v) | (n, es) <- rs, (s, v, k) <- es, v /= 0]
+    bits = castDoubleToWord64
+    add = foldl (+) 0
+    columns xs = Map.fromListWith (flip (++)) [((n, k, h), [bits v]) | (n, k, h, v) <- xs]
+    parts = [fst a, fst c]
+    flows :: Ledger Int CollisionBase -> [(Int, (Tagged, Tagged), Hat, Double)] -> IO ()
+    flows book xs = sequence_
+        [ [(k, bits v) | (k, v) <- flowIn book n p s (Not :< wildcard)] `shouldBe`
+          [(k, bits (add vs)) | ((m, k, h), vs) <- Map.toAscList grouped,
+                               m == n, fst k == p, h == sideHat s]
+        | n <- [1, 2], p <- parts, s <- [NotSide, HatSide] ]
+      where
+        grouped = Map.fromListWith (flip (++)) [((n, k, h), [v]) | (n, k, h, v) <- xs]
+    checkPrefix rs = do
+        let book = record rs
+            xs = terms rs
+            keys = Set.toAscList (Set.fromList [k | (_, k, _, _) <- xs])
+            net k = add [if h == Not then v else negate v | (_, j, h, v) <- xs, j == k]
+            gross k h = add [v | (_, j, g, v) <- xs, j == k, h == g]
+            actual = [(n, k, h, v) | (n, alg) <- HashMap.toList (Journal.toMap (journal book)),
+                                     v :@ (h :< k) <- toList alg]
+        columns actual `shouldBe` columns xs
+        flows book xs
+        forM_ parts $ \p -> do
+            let ks = filter ((== p) . fst) keys
+                balances = [(k, bits (net k)) | k <- ks]
+                stored = sortOn fst (HashMap.toList (component book p))
+                amounts = map (\(k, v) -> (k, bits (getSigned v)))
+                found = queryIn book p (Not :< wildcard)
+            componentsOf book p `shouldBe` [p | not (null ks)]
+            amounts stored `shouldBe` balances
+            amounts found `shouldBe` balances
+            map (tags . fst) found `shouldBe` map (tags . fst) stored
+            [(k, bits (getSigned (netAt book k))) | k <- ks] `shouldBe` balances
+            [(k, bits l, bits r) | (k, (l, r)) <- sortOn fst (HashMap.toList (sidesIn book p))]
+                `shouldBe` [(k, bits (gross k Not), bits (gross k Hat)) | k <- ks]
+
 -- | Register indexed-ledger laws and fixed regressions with Hspec.
 indexedLedgerSpec :: Spec
 indexedLedgerSpec = describe "indexed ledger" $ do
     checkSelection
+    checkTaggedPosts
     it "IX-1 integer net" $ quickProperty "IX-1 integer net" propIntegerNet
     it "IX-2 exact net E1" $ quickProperty "IX-2 exact net E1" propExactNet
     it "IX-3 component partition agrees with wildcard query before and after carry" $

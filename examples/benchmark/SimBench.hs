@@ -27,14 +27,22 @@ import System.Exit (die, exitFailure)
 import System.FilePath (takeExtension, (</>))
 
 import ContractEconomy ( ContractEconomy
+                       , Event(Order, Sell)
                        , Input(..)
                        , closedInput
                        , firmSeries
                        , openInput )
-import ExchangeAlgebra.Accounting.Account (AccountTitles(Products))
-import ExchangeAlgebra.Algebra.Base (CountUnit(Amount), Element(wildcard), Hat(Not), HatBase((:<)))
+import ExchangeAlgebra.Accounting.Account
+  (AccountTitles(Cash, Products, RawMaterials, Sales, SalesCost))
+import ExchangeAlgebra.Algebra (foldEntries)
+import ExchangeAlgebra.Algebra.Base ( CountUnit(Amount, Dollar)
+                                   , Element(wildcard)
+                                   , Hat(Not)
+                                   , HatBase((:<))
+                                   , HatBaseClass )
 import qualified ExchangeAlgebra.Algebra.Posting as Posting
 import qualified ExchangeAlgebra.Journal as Journal
+import ExchangeAlgebra.Simulation.Context (entriesPosting)
 import ExchangeAlgebra.Simulation.Eval (Run(..))
 import ExchangeAlgebra.Simulation.Ledger (LedgerPolicy(..), entries)
 import qualified ExchangeAlgebra.Simulation.Ledger.Indexed as Indexed
@@ -46,7 +54,14 @@ import ExchangeAlgebra.Simulation.Model ( Journals(..)
                                         , finalJournals
                                         , runModelWith
                                         , withRetention )
-import ExchangeAlgebra.Simulation.Template.FixedPriceIO (FinalDemand(..), ForeignSupply(..))
+import ExchangeAlgebra.Simulation.Template.FixedPriceIO
+  ( FinalDemand(..)
+  , ForeignSupply(..)
+  , Trade(..)
+  , mkRoles
+  , sale )
+import ExchangeAlgebra.Simulation.Template.Vocabulary.Keys (located)
+import ExchangeAlgebra.Simulation.Template.Vocabulary.Product (identityProducts)
 import ExchangeAlgebra.Simulation.Template.Trade.Contract
   (ContractBase, ContractKey, Purpose(Material), ckDue, fulfil, issue, mkContractKey)
 import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes
@@ -86,6 +101,7 @@ simBenchmarks =
         , percent <- [0, 50, 90]
         , amounts <- [("integer", [1]), ("decimal", [0.1, 0.9])]
         ]
+    , Criterion.bgroup "post" (map postBenchmark [8, 32, 128])
     , Criterion.bgroup "model"
         [modelBenchmarks count terms | count <- [8, 32, 128], terms <- [10, 30]]
     ]]
@@ -170,6 +186,109 @@ carryBenchmark count percent (values, quantities) = Criterion.env fixture $ \led
     carry ledger = case Indexed.carryBeforeClosing ((< cutoff) . snd) (Carryover, cutoff) ledger of
       Left reason -> error (name ++ " carry failed: " ++ show reason)
       Right carried -> rnf carried `seq` rnf (entries (Indexed.journal carried))
+
+-- | Orders by buyer and paired sales and deliveries by supplier, in period order.
+type PostInput = [( (KitEvent Event, Term)
+                  , [Posting.Posting Double ContractBase]
+                  , (KitEvent Event, Term)
+                  , [(Posting.Posting Double AccountBase, Posting.Posting Double ContractBase)] )]
+
+-- | Post all 30 periods to two empty ledgers and force all four indexes of each.
+postBenchmark :: Int -> Benchmark
+postBenchmark count = Criterion.env (preparePosts count) $ \input ->
+  Criterion.bench ("N=" ++ show count ++ "/T=30") $ Criterion.nf forcePosts input
+
+-- | Leave the pending journals unmerged, as in a stage without journal readouts.
+forcePosts :: PostInput -> ()
+forcePosts input = Indexed.forceIndexes accounts `seq` Indexed.forceIndexes contracts
+  where
+    (accounts, contracts) = recordPosts input
+
+-- | Keep every note, including flows from earlier periods, until the final readout.
+recordPosts :: PostInput
+            -> ( Indexed.Ledger (KitEvent Event, Term) AccountBase
+               , Indexed.Ledger (KitEvent Event, Term) ContractBase )
+recordPosts = Foldable.foldl' period (Indexed.emptyLedger, Indexed.emptyLedger)
+  where
+    period (accounts, contracts) (order, orders, sell, deliveries) =
+      let issued = Foldable.foldl' (flip (Indexed.post order)) contracts orders
+      in issued `seq` Foldable.foldl' deliver (accounts, issued) deliveries
+      where
+        deliver (book, open) (sold, fulfilled) =
+          let booked = Indexed.post sell sold book
+              closed = Indexed.post sell fulfilled open
+          in booked `seq` closed `seq` (booked, closed)
+
+-- | Build four domestic routes per producer using the coefficients in 'scaledInput'.
+-- Check every scalar count and final balance before Criterion starts timing.
+preparePosts :: Int -> IO PostInput
+preparePosts count = do
+  products <- requireRight (identityProducts (Set.fromList (map SectorId firms)))
+  roles <- requireRight (mkRoles products Set.empty Nothing)
+  input <- forM [1 .. periods] $ \period -> do
+    let due = toTerm (fromIntegral period)
+        order = (Model Order, toTerm (fromIntegral (period - 1)))
+        sell = (Model Sell, due)
+    orders <- forM firms $ \buyer -> fmap mconcat $ forM distances $ \distance -> do
+      key <- contract (shift buyer (-distance)) buyer due
+      requireRight (issue key (quantity distance))
+    deliveries <- forM firms $ \seller -> do
+      pairs <- forM distances $ \distance -> do
+        let buyer = shift seller distance
+            trade = Trade roles
+                          (located (SectorId seller) ())
+                          (located (SectorId buyer) ())
+                          (Good seller)
+                          Material
+                          1
+        key <- contract seller buyer due
+        fulfilled <- requireRight (fulfil key (quantity distance))
+        sold <- requireRight (entriesPosting (sale trade cost (quantity distance)))
+        pure (sold, fulfilled)
+      pure (mconcat (map fst pairs), mconcat (map snd pairs))
+    pure (order, orders, sell, deliveries)
+  prepared <- evaluate (force input)
+  let (accounts, contracts) = recordPosts prepared
+      valid (_, orders, _, deliveries) =
+        all ((== 4) . scalars) orders
+        && all (\(sold, done) -> scalars sold == 24 && scalars done == 4) deliveries
+  unless (all valid prepared) $ die "Sim/post expected 4 issues, 24 sale terms and 4 deliveries"
+  forM_ firms $ \seller -> do
+    let owner = Owner seller
+        good = Good seller
+        volume = fromIntegral periods * sum (map quantity distances)
+        expected = HashMap.fromList $
+          [ ((Products, good, owner, Amount), Indexed.Signed (negate volume))
+          , ((Cash, wildcard, owner, Dollar), 0)
+          , ((Sales, good, owner, Dollar), Indexed.Signed volume)
+          , ((SalesCost, good, owner, Dollar), Indexed.Signed (volume * cost))
+          ] ++ [ ((RawMaterials, Good (shift seller (-d)), owner, Amount)
+                 , Indexed.Signed (fromIntegral periods * quantity d))
+               | d <- distances ]
+    unless (Indexed.component accounts owner == expected) $
+      die ("Sim/post incorrect balances for " ++ show owner)
+    forM_ distances $ \distance -> do
+      let buyer = shift seller distance
+      keys <- traverse (contract seller buyer . toTerm . fromIntegral) [1 .. periods]
+      unless (Indexed.component contracts (SectorId seller, SectorId buyer)
+              == HashMap.fromList [(key, 0) | key <- keys]) $
+        die ("Sim/post expected 30 closed contracts for " ++ show (seller, buyer))
+  pure prepared
+  where
+    periods = 30 :: Int
+    firms = [1 .. count]
+    distances = [1 .. 4]
+    shift firm distance = 1 + (firm - 1 + distance) `mod` count
+    quantity distance = fromIntegral distance / 8
+    cost = 10 / 32
+
+    contract :: Int -> Int -> Term -> IO ContractKey
+    contract seller buyer due =
+      requireRight $ mkContractKey (SectorId seller) (SectorId buyer) (Good seller) Material due ()
+
+    -- The Posting instance alone only forces some nested keys to weak head normal form.
+    scalars :: (HatBaseClass b, NFData b) => Posting.Posting Double b -> Int
+    scalars = foldEntries (\n value key -> rnf (value, key) `seq` n + 1) 0 . Posting.postingAlg
 
 -- | Use distinct sector IDs for producers, the final user, and the foreign supplier.
 scaledInput :: Int -> Input -> Input
