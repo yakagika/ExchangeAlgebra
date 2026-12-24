@@ -67,7 +67,7 @@ cd my-examples
 ### Standalone builds
 
 A companion `examples/stack.yaml` is checked in. It pins
-`exchangealgebra-0.8.0.0` and `exchangealgebra-simulation-0.1.0.0` from Hackage
+`exchangealgebra-0.8.1.0` and `exchangealgebra-simulation-0.1.0.0` from Hackage
 and enables the `split-network` flag. After a sparse checkout or `degit`, the
 following commands build every example:
 
@@ -132,10 +132,10 @@ commit of this repository instead. The table distinguishes the current simulatio
 
 | Example | Kind | Builds with | How to reproduce | Notes |
 |---|---|---|---|---|
-| `basic/elementaryBookkeepingEx*` | teaching | Hackage `exchangealgebra-0.8.0.0`; tag `v0.8.0.0` | `git checkout v0.8.0.0 && cd examples && stack build` | Uses the 0.8 API. Use tag `v0.7.0.1` for the 0.7 API and tag `v0.6.1.1` for the 0.6 API. |
-| `fixed-price-io`, `contract-economy`, `contract-economy-spill` | simulation | Hackage `exchangealgebra-0.8.0.0` and `exchangealgebra-simulation-0.1.0.0`; tag `v0.8.0.0` | `git checkout v0.8.0.0 && cd examples && stack build` | `fixed-price-io` uses `Double` and a new random sequence. Its results differ from those in 0.7. |
+| `basic/elementaryBookkeepingEx*` | teaching | Hackage `exchangealgebra-0.8.1.0`; tag `v0.8.1.0` | `git checkout v0.8.1.0 && cd examples && stack build` | Uses the 0.8 API. Use tag `v0.7.0.1` for the 0.7 API and tag `v0.6.1.1` for the 0.6 API. |
+| `fixed-price-io`, `contract-economy`, `contract-economy-spill` | simulation | Hackage `exchangealgebra-0.8.1.0` and `exchangealgebra-simulation-0.1.0.0`; tag `v0.8.1.0` | `git checkout v0.8.1.0 && cd examples && stack build` | `fixed-price-io` uses `Double` and a new random sequence. Its results differ from those in 0.7. |
 | Earlier `basic/fixedPriceIO`, `fixedPriceIOSpill` (named `simulateEx1`, `simulateEx2Fast` before 0.6.0.0) | simulation | Hackage `exchangealgebra-0.7.0.1`; tag `v0.7.0.1`. SICE reproduction: commit `543e268` (`0.5.0.0` release). | `git checkout v0.7.0.1 && cd examples && stack build`<br>`git checkout 543e268 && cd examples && stack build` | General simulation examples using the 0.7 API (executables `sim1` → `fixed-price-io`, `sim2fast` → `fixed-price-io-spill`). `simulateEx2` (`sim2`), the `MoneyDecimal` version of `simulateEx2Fast`, is removed in 0.6.0.0; use tag `v0.5.3.0` or commit `543e268` to build it. |
-| `benchmark/` | benchmark | Hackage `exchangealgebra-0.8.0.0` and `exchangealgebra-simulation-0.1.0.0`; tag `v0.8.0.0` | `git checkout v0.8.0.0 && cd examples && stack build` | Remains in this repository. |
+| `benchmark/` | benchmark | Hackage `exchangealgebra-0.8.1.0` and `exchangealgebra-simulation-0.1.0.0`; tag `v0.8.1.0` | `git checkout v0.8.1.0 && cd examples && stack build` | Remains in this repository. |
 
 ## Research using exchangealgebra
 
