@@ -1,9 +1,12 @@
+{-# LANGUAGE ScopedTypeVariables #-}
+
 -- | Acceptance properties for exact pre-cancellation journal side totals.
 module Journal.SideTotalsSpec (runTests) where
 
 import ExchangeAlgebra.Accounting.Account (AccountTitles(..))
 import qualified ExchangeAlgebra.Algebra.Internal as Internal
-import Control.Monad (unless)
+import Control.Monad (forM_, unless)
+import Journal.CarrySpec (groupedInput, invalidPairs, pairNote)
 import qualified Data.HashMap.Strict as HashMap
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
@@ -63,7 +66,7 @@ sameBits left right = bits (notTotal left) == bits (notTotal right)
     && bits (hatTotal left) == bits (hatTotal right)
 
 -- | A Rational oracle rounds each independent key and side once.
-oracle :: [Row] -> Either CarryError (Map.Map Part SideTotals)
+oracle :: forall k. Ord k => [(Int, k, Hat, Double)] -> Either CarryError (Map.Map k SideTotals)
 oracle original = traverse finish grouped
   where
     grouped = Map.fromListWith (++)
@@ -217,6 +220,38 @@ quickProperty count label proposition = do
 -- | Run the side-total properties in the package test suite.
 runTests :: IO ()
 runTests = do
+    forM_ [False, True] $ \collide ->
+        case groupedInput collide fromInteger of
+            (book, entries :: [(base, Hat, Double)]) ->
+                unless (check id && check fst) $
+                    failTest "grouped keys or sides differ from Rational sums"
+              where
+                check :: forall k. Ord k => (base -> k) -> Bool
+                check project = case (sideTotalsBy project book, oracle projected) of
+                    (Right actual, Right expected) -> Map.keys actual == Map.keys expected
+                        && and (Map.intersectionWith sameBits actual expected)
+                    _                              -> False
+                  where
+                    projected :: [(Int, k, Hat, Double)]
+                    projected = [(0, project key, side, value) | (key, side, value) <- entries]
+    forM_ invalidPairs $ \(failure, hatValues, notValues) ->
+        unless (sideTotalsBy id (pairNote hatValues notValues) == Left failure) $
+            failTest "invalid value in a note with several bases"
+
+    let equals :: [SideTotals] -> [Double] -> [Double] -> Bool
+        equals expected hatValues notValues =
+            case sideTotalsBy id (pairNote hatValues notValues) of
+                Right actual -> Map.size actual == length expected
+                             && and (zipWith sameBits values expected)
+                  where
+                    values :: [SideTotals]
+                    values = Map.elems actual
+                Left _       -> False
+
+    unless (equals [SideTotals 3 0] [0, 0] [0]) $
+        failTest "a base with only zero values created a key"
+    unless (equals [SideTotals 0 1, SideTotals 3 0] [1] [0]) $
+        failTest "a zero value hid another value of its base"
     quickProperty 500 "Rational oracle" propOracle
     quickProperty 500 "reordering and renoting" propRearrangement
     quickProperty 500 "accumulator parity" propExactParity

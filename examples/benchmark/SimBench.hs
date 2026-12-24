@@ -39,7 +39,7 @@ import ExchangeAlgebra.Algebra.Base ( CountUnit(Amount, Dollar)
                                    , Element(wildcard)
                                    , Hat(Not)
                                    , HatBase((:<))
-                                   , HatBaseClass )
+                                   , HatBaseClass(BasePart, base) )
 import qualified ExchangeAlgebra.Algebra.Posting as Posting
 import qualified ExchangeAlgebra.Journal as Journal
 import ExchangeAlgebra.Simulation.Context (entriesPosting)
@@ -101,6 +101,7 @@ simBenchmarks =
         , percent <- [0, 50, 90]
         , amounts <- [("integer", [1]), ("decimal", [0.1, 0.9])]
         ]
+    , Criterion.bgroup "carry-term" (map carryTermBenchmark [8, 32, 128])
     , Criterion.bgroup "post" (map postBenchmark [8, 32, 128])
     , Criterion.bgroup "model"
         [modelBenchmarks count terms | count <- [8, 32, 128], terms <- [10, 30]]
@@ -187,6 +188,202 @@ carryBenchmark count percent (values, quantities) = Criterion.env fixture $ \led
       Left reason -> error (name ++ " carry failed: " ++ show reason)
       Right carried -> rnf carried `seq` rnf (entries (Indexed.journal carried))
 
+-- | A sale, order, or opening balance and its period.
+type CarryNote = (KitEvent Event, Term)
+
+-- | The account and contract ledgers at the same period boundary.
+type CarryBooks = (Indexed.Ledger CarryNote AccountBase, Indexed.Ledger CarryNote ContractBase)
+
+-- | Time both carries at the end of period 29, including evaluation of the two ledgers.
+carryTermBenchmark :: Int -> Benchmark
+carryTermBenchmark count = Criterion.env fixture $ \books ->
+  Criterion.bench ("N=" ++ show count ++ "/T=30")
+    $ Criterion.nf timed books
+  where
+    timed :: CarryBooks -> Either String CarryBooks
+    timed = carryTerm (toTerm 29)
+
+    fixture :: IO CarryBooks
+    fixture = do
+      input <- preparePosts count
+      books <- either die (evaluate . force)
+             $ prepareCarry input
+      checkCarry count False books
+      carried <- either die pure
+               $ carryTerm (toTerm 29) books
+      checkCarry count True carried
+      pure books
+
+-- | Keep the current period and carry earlier notes to its opening balance.
+carryTerm :: Term -> CarryBooks -> Either String CarryBooks
+carryTerm cutoff (accounts, contracts) = do
+  booked <- either (Left . show) Right (Indexed.carryBefore expired target accounts)
+  open   <- either (Left . show) Right (Indexed.carryBeforeClosing expired target contracts)
+  pure (booked, open)
+  where
+    expired :: CarryNote -> Bool
+    expired = (< cutoff) . snd
+
+    target :: CarryNote
+    target = (Carryover, cutoff)
+
+-- | Each input row pairs orders with the next period's deliveries. Post those deliveries
+-- before the next orders. Leave the last period open and its pending postings unmerged.
+prepareCarry :: PostInput -> Either String CarryBooks
+prepareCarry = go (Indexed.emptyLedger, Indexed.emptyLedger) []
+  where
+    go :: CarryBooks
+       -> [(Posting.Posting Double AccountBase, Posting.Posting Double ContractBase)]
+       -> PostInput
+       -> Either String CarryBooks
+    go books _ [] = Right books
+    go (accounts, contracts) due ((order, orders, _, deliveries) : rest) =
+      let current :: Term
+          current = snd order
+
+          note :: CarryNote
+          note = (Model Sell, current)
+
+          booked :: Indexed.Ledger CarryNote AccountBase
+          booked = Foldable.foldl' (\ledger pair -> Indexed.post note (fst pair) ledger)
+                                   (Indexed.clearFlows accounts)
+                                   due
+
+          closed :: Indexed.Ledger CarryNote ContractBase
+          closed = Foldable.foldl' (\ledger pair -> Indexed.post note (snd pair) ledger)
+                                   (Indexed.clearFlows contracts)
+                                   due
+
+          postOrder :: Posting.Posting Double ContractBase
+                    -> Indexed.Ledger CarryNote ContractBase
+                    -> Indexed.Ledger CarryNote ContractBase
+          postOrder = Indexed.post order
+
+          issued :: Indexed.Ledger CarryNote ContractBase
+          issued = Foldable.foldl' (flip postOrder) closed orders
+
+          books :: CarryBooks
+          books = (booked, issued)
+      in case rest of
+           [] -> Right books
+           _  -> do
+             carried <- carryTerm current books
+             go carried deliveries rest
+
+-- | Check both sides of the timed boundary. Each firm makes 29 rounds of sales.
+-- Cash nets to zero. Each route has one open order and one newly fulfilled order.
+checkCarry :: Int -> Bool -> CarryBooks -> IO ()
+checkCarry count carried (accounts, contracts) = do
+  let current :: Term
+      current = toTerm 29
+
+      prior :: Term
+      prior = toTerm 28
+
+      saleCounts :: [(CarryNote, Int)]
+      saleCounts = [((Model Sell, current), 24 * count)]
+
+      orderCounts :: [(CarryNote, Int)]
+      orderCounts = [((Model event, current), 4 * count) | event <- [Sell, Order]]
+
+      previous :: Event -> Int -> [(CarryNote, Int)]
+      previous event size = [((Model event, prior), size * count) | not carried]
+
+      cutoff :: Term
+      cutoff
+        | carried   = current
+        | otherwise = prior
+
+      opening :: Int -> [(CarryNote, Int)]
+      opening size = [((Carryover, cutoff), size * count)]
+
+      expectedSales :: [(CarryNote, Int)]
+      expectedSales = opening 7 ++ previous Sell 24 ++ saleCounts
+
+      expectedOrders :: [(CarryNote, Int)]
+      expectedOrders = opening 4 ++ previous Sell 4 ++ previous Order 4 ++ orderCounts
+
+      counts :: Indexed.Partition b => Indexed.Ledger CarryNote b -> HashMap.HashMap CarryNote Int
+      counts ledger = HashMap.map (foldEntries (\n _ _ -> n + 1) 0)
+                    $ Journal.toMap
+                    $ Indexed.journal ledger
+
+      baseCount :: Indexed.Partition b => Indexed.Ledger CarryNote b -> Int
+      baseCount ledger = Set.size
+                       $ HashMap.foldl' (foldEntries collect) Set.empty
+                       $ Journal.toMap
+                       $ Indexed.journal ledger
+
+      collect :: HatBaseClass b => Set.Set (BasePart b) -> Double -> b -> Set.Set (BasePart b)
+      collect seen _ term = Set.insert (base term) seen
+
+      contractCount :: Int
+      contractCount
+        | carried   = 8 * count
+        | otherwise = 12 * count
+
+      phase :: String
+      phase
+        | carried   = " after"
+        | otherwise = " before"
+
+      label :: String
+      label = "Sim/carry-term N=" ++ show count ++ phase
+  unless (baseCount accounts == 8 * count && baseCount contracts == contractCount) $
+    die (label ++ " unexpected number of distinct journal bases")
+  unless (counts accounts == HashMap.fromList expectedSales
+          && counts contracts == HashMap.fromList expectedOrders) $
+    die (label ++ " unexpected term counts by note")
+  forM_ [1 .. count] $ \seller -> do
+    let owner :: Owner
+        owner = Owner seller
+
+        balances :: HashMap.HashMap AccountKey Indexed.Signed
+        balances = saleBalances count 29 seller
+
+        expected :: HashMap.HashMap AccountKey Indexed.Signed
+        expected
+          | carried   = HashMap.filter (/= 0) balances
+          | otherwise = balances
+    unless (Indexed.component accounts owner == expected) $
+      die (label ++ " incorrect balances for " ++ show owner)
+    forM_ [1 .. 4] $ \distance -> do
+      let route :: (SectorId, SectorId)
+          route = (SectorId seller, SectorId (1 + (seller - 1 + distance) `mod` count))
+
+          key :: Term -> IO ContractKey
+          key due = requireRight
+                  $ mkContractKey (fst route) (snd route) (Good seller) Material due ()
+
+      done <- key (toTerm 29)
+      open <- key (toTerm 30)
+
+      let remaining :: [(ContractKey, Indexed.Signed)]
+          remaining = (open, fromIntegral distance / 8) : [(done, 0) | not carried]
+      unless (Indexed.component contracts route == HashMap.fromList remaining) $
+        die (label ++ " incorrect contract balances for " ++ show route)
+
+-- | Compute one firm's balances after a given number of deliveries on each route.
+saleBalances :: Int -> Int -> Int -> HashMap.HashMap AccountKey Indexed.Signed
+saleBalances count periods seller =
+  HashMap.fromList
+  $ [ ((Products, good, owner, Amount), negate volume)
+    , ((Cash, wildcard, owner, Dollar), 0)
+    , ((Sales, good, owner, Dollar), volume)
+    , ((SalesCost, good, owner, Dollar), volume * (10 / 32))
+    ] ++ [ ((RawMaterials, Good (1 + (seller - 1 - d) `mod` count), owner, Amount)
+           , fromIntegral periods * fromIntegral d / 8)
+         | d <- [1 .. 4] ]
+  where
+    owner :: Owner
+    owner = Owner seller
+
+    good :: Good
+    good = Good seller
+
+    volume :: Indexed.Signed
+    volume = fromIntegral periods * (10 / 8)
+
 -- | Orders by buyer and paired sales and deliveries by supplier, in period order.
 type PostInput = [( (KitEvent Event, Term)
                   , [Posting.Posting Double ContractBase]
@@ -255,16 +452,8 @@ preparePosts count = do
   unless (all valid prepared) $ die "Sim/post expected 4 issues, 24 sale terms and 4 deliveries"
   forM_ firms $ \seller -> do
     let owner = Owner seller
-        good = Good seller
-        volume = fromIntegral periods * sum (map quantity distances)
-        expected = HashMap.fromList $
-          [ ((Products, good, owner, Amount), Indexed.Signed (negate volume))
-          , ((Cash, wildcard, owner, Dollar), 0)
-          , ((Sales, good, owner, Dollar), Indexed.Signed volume)
-          , ((SalesCost, good, owner, Dollar), Indexed.Signed (volume * cost))
-          ] ++ [ ((RawMaterials, Good (shift seller (-d)), owner, Amount)
-                 , Indexed.Signed (fromIntegral periods * quantity d))
-               | d <- distances ]
+        expected :: HashMap.HashMap AccountKey Indexed.Signed
+        expected = saleBalances count periods seller
     unless (Indexed.component accounts owner == expected) $
       die ("Sim/post incorrect balances for " ++ show owner)
     forM_ distances $ \distance -> do

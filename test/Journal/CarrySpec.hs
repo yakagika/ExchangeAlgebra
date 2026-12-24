@@ -1,24 +1,32 @@
 {-# LANGUAGE ScopedTypeVariables #-}
 
 -- | Acceptance properties for explicit journal carryover.
-module Journal.CarrySpec (runTests) where
+module Journal.CarrySpec ( runTests
+                         , groupedInput
+                         , invalidPairs
+                         , pairNote
+                         ) where
 
 import ExchangeAlgebra.Accounting.Account (AccountTitles(..))
 import qualified ExchangeAlgebra.Algebra.Internal as Internal
-import Control.Monad (unless)
+import Control.Monad (forM_, unless, void)
+import Data.Decimal (DecimalRaw(Decimal))
+import Data.Hashable (Hashable(..))
+import qualified Data.Sequence as Seq
+import qualified ExchangeAlgebra.Algebra as Algebra
 import qualified Data.HashMap.Strict as HashMap
 import qualified Data.Map.Strict as Map
 import System.Exit (exitFailure)
 import Test.QuickCheck
 
-import ExchangeAlgebra.Algebra (Alg, (.@), foldEntries)
-import ExchangeAlgebra.Algebra.Value (HatVal, MoneyDecimal)
+import ExchangeAlgebra.Algebra (Alg((:@)), (.@), foldEntries)
+import ExchangeAlgebra.Algebra.Value (HatVal, MoneyDecimal(..), MoneyDouble)
 import GHC.Float (castDoubleToWord64)
-import ExchangeAlgebra.Algebra.Base
-    ( CountUnit(..)
-    , Hat(..)
-    , HatBase(..)
-    )
+import ExchangeAlgebra.Algebra.Base ( Element(wildcard)
+                                    , CountUnit(..)
+                                    , Hat(..)
+                                    , HatBase(..)
+                                    )
 import ExchangeAlgebra.Journal (Journal, (.|))
 import qualified ExchangeAlgebra.Journal as Journal
 import ExchangeAlgebra.Journal.Transfer.Rule (CarryError(..), carryBefore, carryEntries)
@@ -353,6 +361,230 @@ testZeroWildcard = do
                 [(1, (Yen, Cash), Hat, 3), (9, (Yen, Cash), Not, 3)]) $
             failTest "zero wildcard reversal"
 
+-- | Distinct concrete elements can share a hash. The wildcard is a stored value.
+newtype Key = Key Int deriving (Eq, Ord, Show)
+
+instance Element Key where
+    wildcard = Key 0
+
+instance Hashable Key where
+    hashWithSalt salt (Key key) = hashWithSalt salt (key `mod` 3)
+
+-- | Supply the source terms separately from the journal for both Rational oracles.
+groupedInput :: forall v. HatVal v
+             => Bool
+             -> (Integer -> v)
+             -> (Journal Int v (HatBase (Key, Key)), [((Key, Key), Hat, v)])
+groupedInput collide value = (book, concat batches)
+  where
+    first :: (Key, Key)
+    first = (wildcard, Key 1)
+
+    second :: (Key, Key)
+    second = (wildcard, Key number)
+      where
+        number :: Int
+        number
+            | collide   = 4
+            | otherwise = 2
+
+    third :: (Key, Key)
+    third = (Key 1, Key 1)
+
+    batches :: [[((Key, Key), Hat, v)]]
+    batches =
+        [ [(first, Not, value 3)]
+        , [(third, Hat, value 7), (second, Not, value 2)]
+        , [ (first, Not, value (2 ^ (53 :: Int)))
+          , (first, Not, value 1)
+          , (first, Not, value 1)
+          , (first, Hat, value 3)
+          , (third, Not, value 7)
+          ] ++ replicate 5 (second, Hat, value 1)
+        , [(second, Hat, value 1)]
+        ]
+
+    term :: ((Key, Key), Hat, v) -> Alg v (HatBase (Key, Key))
+    term (key, side, amount) = amount .@ (side :< key)
+
+    note :: [((Key, Key), Hat, v)] -> Alg v (HatBase (Key, Key))
+    note [entry] = term entry
+    note entries = Algebra.sigma entries term
+
+    book :: Journal Int v (HatBase (Key, Key))
+    book = Journal.fromMap
+         $ HashMap.fromList
+         $ zip [1..]
+         $ map note batches
+
+-- | Check both construction paths, including the scale retained by decimal sums.
+testGrouped :: IO ()
+testGrouped = forM_ [False, True] $ \collide -> do
+    let (book, entries) = groupedInput collide (fromInteger :: Integer -> Double)
+        first :: (Key, Key)
+        first = (wildcard, Key 1)
+
+        keys :: [(Key, Key)]
+        keys = Map.keys (Map.fromList [(key, ()) | (key, _, _) <- entries])
+
+        hashes :: Map.Map Int ()
+        hashes = Map.fromList [(hash key, ()) | key <- keys]
+
+        repeated :: [Double]
+        repeated = [amount | (key, Not, amount) <- entries, key == first]
+
+        sizes :: [Int]
+        sizes = map (length . Algebra.toList)
+              $ HashMap.elems
+              $ Journal.toMap book
+
+        rounded :: Double
+        rounded = fromRational
+                $ sum
+                $ map toRational
+                $ drop 1 repeated
+
+    unless ((Map.size hashes < length keys) == collide
+        && first `elem` keys
+        && all (`elem` sizes) [1, 2, 10]
+        && any (\(key, side, _) -> key == first && side == Hat) entries
+        && sum (drop 1 repeated) /= rounded) $
+        failTest "grouped input lost collision, note size, side or rounding coverage"
+    check collide (fromInteger :: Integer -> Double) (const True)
+    check collide (fromInteger :: Integer -> MoneyDouble) (const True)
+    check collide decimal (\(MoneyDecimal (Decimal places _)) -> places == 2)
+  where
+    decimal :: Integer -> MoneyDecimal
+    decimal 1      = MoneyDecimal (Decimal 2 100)
+    decimal number = MoneyDecimal (Decimal 1 (10 * number))
+
+    signed :: Hat -> Rational -> Rational
+    signed Hat = negate
+    signed _   = id
+
+    sideOf :: Rational -> Hat
+    sideOf amount
+        | amount < 0 = Hat
+        | otherwise  = Not
+
+    check :: forall v. (HatVal v, Real v) => Bool -> (Integer -> v) -> (v -> Bool) -> IO ()
+    check collide value validScale = do
+        let (book, entries) = groupedInput collide value
+            totals :: Map.Map (Key, Key) Rational
+            totals = Map.fromListWith (+)
+                [ (key, signed side (toRational amount))
+                | (key, side, amount) <- entries
+                ]
+
+            expected :: [((Key, Key), Hat, v)]
+            expected =
+                [ (key, sideOf net, fromRational (abs net))
+                | (key, net) <- Map.toList totals
+                , net /= 0
+                ]
+
+        unless (0 `elem` totals) $ failTest "missing cancellation"
+        forM_ [carryBefore, carryEntries] $ \carry ->
+            case carry (const True) 9 book of
+                Left err     -> failTest (show err)
+                Right result -> case HashMap.lookup 9 (Journal.toMap result) of
+                    Nothing   -> failTest "grouped net: missing carry note 9"
+                    Just note -> do
+                        let actual :: [((Key, Key), Hat, v)]
+                            actual = [(k, h, v) | v :@ (h :< k) <- Algebra.toList note]
+                        unless (multiset actual == multiset expected
+                            && all (\(_, _, v) -> validScale v) actual) $
+                            failTest "grouped net or scale differs from Rational oracle"
+
+-- | An exact net keeps the most decimal places of its nonzero inputs.
+testDecimalPlaces :: IO ()
+testDecimalPlaces = forM_ books $ \(caseName, book) ->
+    case carryBefore (const True) 9 book of
+        Right result -> case HashMap.lookup 9 (Journal.toMap result) of
+            Nothing      -> failTest ("missing carry note 9: " ++ caseName)
+            Just carried -> case Algebra.toList carried of
+                [MoneyDecimal (Decimal 2 100) :@ _] -> pure ()
+                _                                   -> failTest ("decimal places: " ++ caseName)
+        Left _       -> failTest ("decimal places: " ++ caseName)
+  where
+    books :: [(String, Journal Int MoneyDecimal (HatBase (Key, Key)))]
+    books =
+        [ ("zero beside another value", note [] [one, zero] .| 1)
+        , ("zero alone on the Hat side", (note [] [one] .| 1) <> (note [zero] [] .| 2))
+        , ("zero alone on the Not side", (note [] [one] .| 1) <> (note [] [zero] .| 2))
+        , ("values that cancel in their note", (note [] [tenth] .| 1) <> (note [one] [one] .| 2))
+        ]
+    tenth :: MoneyDecimal
+    tenth = MoneyDecimal (Decimal 1 10)
+    one :: MoneyDecimal
+    one = MoneyDecimal (Decimal 2 100)
+    zero :: MoneyDecimal
+    zero = MoneyDecimal (Decimal 6 0)
+
+    -- Raw construction keeps zero values, which '.@' drops.
+    note :: [MoneyDecimal] -> [MoneyDecimal] -> Alg MoneyDecimal (HatBase (Key, Key))
+    note hatValues notValues = Internal.linerFromMap
+                             $ HashMap.singleton (Key 1, Key 1)
+                             $ Internal.Pair (Seq.fromList hatValues) (Seq.fromList notValues)
+
+-- | Hold the given Hat and Not values on one base of a two-base note.
+-- Raw construction keeps invalid and zero values, which '.@' rejects or drops.
+pairNote :: [Double] -> [Double] -> Journal Int Double (HatBase (Key, Key))
+pairNote hatValues notValues = Internal.linerFromMap pairs .| 1
+  where
+    pairs :: HashMap.HashMap (Key, Key) (Internal.Pair Double)
+    pairs = HashMap.fromList
+        [ ((Key 1, Key 1), first)
+        , ((Key 2, Key 2), second)
+        ]
+
+    first :: Internal.Pair Double
+    first = Internal.Pair (Seq.fromList hatValues) (Seq.fromList notValues)
+
+    second :: Internal.Pair Double
+    second = Internal.Pair Seq.empty (Seq.fromList [1, 2])
+
+-- | Invalid values alone, beside valid ones, and beside one of another priority.
+invalidPairs :: [(CarryError, [Double], [Double])]
+invalidPairs =
+    [ (NonFiniteValue, [-1], [0 / 0])
+    , (NonFiniteValue, [0 / 0], [-1])
+    ] ++
+    [ (failure, hatValues, notValues)
+    | (value, failure) <- [(0 / 0, NonFiniteValue), (1 / 0, NonFiniteValue), (-1, NegativeValue)]
+    , (hatValues, notValues) <-
+        [([value], []), ([], [value]), ([1, value], [1]), ([1], [1, value])]
+    ]
+
+-- | Check both sides of a note that holds several bases, not only single postings.
+testInvalidPairs :: IO ()
+testInvalidPairs =
+    forM_ invalidPairs $ \(failure, hatValues, notValues) ->
+    forM_ [carryBefore, carryEntries] $ \carry -> do
+        let book :: Journal Int Double (HatBase (Key, Key))
+            book = pairNote hatValues notValues
+
+            carried :: Either CarryError (Journal Int Double (HatBase (Key, Key)))
+            carried = carry (const True) 9 book
+        unless (void carried == Left failure) $
+            failTest "invalid value in a note with several bases"
+
+-- | A hash collision takes a separate path, which must report the same overflow.
+testCollisionOverflow :: IO ()
+testCollisionOverflow = forM_ [carryBefore, carryEntries] $ \carry -> do
+    let carried :: Either CarryError (Journal Int Double (HatBase (Key, Key)))
+        carried = carry (const True) 9 book
+    unless (void carried == Left ResultOutOfRange) $
+        failTest "overflow beside a hash collision"
+  where
+    book :: Journal Int Double (HatBase (Key, Key))
+    book = Algebra.sigma [(Key 1, large), (Key 1, large), (Key 4, 1)] posting .| 1
+    large :: Double
+    large = encodeFloat 1 1023
+
+    posting :: (Key, Double) -> Alg Double (HatBase (Key, Key))
+    posting (key, value) = value .@ (Not :< (key, key))
+
 -- | Report a deterministic acceptance failure and stop the suite.
 failTest :: String -> IO ()
 failTest message = do
@@ -362,6 +594,10 @@ failTest message = do
 -- | Run journal carry properties as part of the package test suite.
 runTests :: IO ()
 runTests = do
+    testGrouped
+    testDecimalPlaces
+    testInvalidPairs
+    testCollisionOverflow
     quickProperty 500 "carry" propCarry
     quickProperty 500 "carry decomposition" propCarryEntriesDecomposition
     quickProperty 500 "carry balance" propCarryEntriesBalance

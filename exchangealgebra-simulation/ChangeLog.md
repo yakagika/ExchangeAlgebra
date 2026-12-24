@@ -9,6 +9,13 @@
   less time in the contract-economy benchmark. Balances, entry order, and the
   public API are unchanged.
 
+- `Ledger.Indexed.carryBefore` and `Ledger.Indexed.carryBeforeClosing` take less
+  time when built with an `exchangealgebra` release later than 0.8.1.0. In the
+  contract-economy benchmark with 8 to 128 firms, a period-end carry of the
+  accounting and contract ledgers took 35% to 38% less time, and a run that
+  carries every period took 13% to 16% less. Balances, entry order, and the
+  public API are unchanged.
+
 ## 0.1.0.0 - 2026-12-22
 
 ### Added

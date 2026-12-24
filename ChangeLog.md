@@ -29,6 +29,16 @@
   keeps part of the speedup for journals of two or more large notes built with
   `fromList`, and little or none for other journals.
 
+- `carryBefore`, `carryEntries`, and `sideTotalsBy` take less time. On
+  benchmark journals whose bases have distinct hashes, `carryBefore` took 15%
+  to 75% of the time that 0.8.1.0 took, and `carryEntries` took 21% to 56%.
+  `sideTotalsBy` took 32% to 99%, with the smallest gains on journals of
+  one-term notes. The results, the order of their terms, the reported errors,
+  and the public API are unchanged. `carryBefore` and `carryEntries` now merge
+  the hash maps stored in the notes, so they can take longer when many bases
+  share one hash. In four benchmarks with 512 such bases, `carryBefore` took
+  1.0 to 4.5 times as long as in 0.8.1.0.
+
 ## 0.8.1.0 - 2026-12-24
 
 ### Added

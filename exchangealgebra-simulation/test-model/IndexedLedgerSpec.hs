@@ -1,4 +1,6 @@
 {-# LANGUAGE BangPatterns #-}
+{-# LANGUAGE FlexibleContexts #-}
+{-# LANGUAGE TypeOperators #-}
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE ScopedTypeVariables #-}
@@ -1540,9 +1542,141 @@ instance Partition TaggedBase where
     type Group TaggedBase = ()
     groupOf _ _ = ()
 
+-- | Derive carried columns and exact side sums from posting prefixes.
+checkCarried :: forall k. ( Partition (HatBase k)
+                          , Show (PartKey (HatBase k))
+                          , Group (HatBase k) ~ PartKey (HatBase k)
+                          )
+             => (k -> PartKey (HatBase k))
+             -> [PartKey (HatBase k)]
+             -> Ledger Int (HatBase k)
+             -> [(Int, k, Hat, Double)]
+             -> IO ()
+checkCarried part parts book xs =
+    forM_ [const False, (== 1), const True] $ \expired ->
+    forM_ [1, 2, 3] $ \dest ->
+    forM_ [(False, carryBefore), (True, carryBeforeClosing)] $ \(closing, carry) ->
+    case carry expired dest book of
+        Left _       -> expectationFailure "valid carry failed"
+        Right result -> do
+            let kept :: [(Int, k, Hat, Double)]
+                kept = [row | row@(n, _, _, _) <- xs, not (expired n)]
+
+                window :: Set.Set k
+                window = Set.fromList [key | (_, key, _, _) <- kept]
+
+                nets :: Map.Map k Rational
+                nets = Map.fromListWith (+)
+                    [ (key, sign side (toRational value))
+                    | (n, key, side, value) <- xs
+                    , expired n
+                    ]
+
+                carried :: [(Int, k, Hat, Double)]
+                carried =
+                    [ (dest, key, sideOf net, fromRational (abs net))
+                    | (key, net) <- Map.toList nets
+                    , net /= 0
+                    , not closing || sequential key /= 0 || Set.member key window
+                    ]
+
+                expected :: [(Int, k, Hat, Double)]
+                expected = kept ++ carried
+
+                notes :: [(Int, Alg Double (HatBase k))]
+                notes = HashMap.toList
+                      $ Journal.toMap
+                      $ journal result
+
+                actual :: [(Int, k, Hat, Double)]
+                actual =
+                    [ (n, key, side, value)
+                    | (n, alg) <- notes
+                    , value :@ (side :< key) <- toList alg
+                    ]
+
+                gross :: k -> Hat -> Word64
+                gross key side = bits
+                               $ fromRational
+                               $ sum
+                                   [ toRational value
+                                   | (_, other, direction, value) <- expected
+                                   , other == key
+                                   , direction == side
+                                   ]
+
+            columns actual `shouldBe` columns expected
+            forM_ parts $ \p -> do
+                let keys :: [(Int, k, Hat, Double)] -> [k]
+                    keys rows = Set.toAscList
+                              $ Set.fromList [key | (_, key, _, _) <- rows, part key == p]
+
+                    hasKeys :: Bool
+                    hasKeys = not
+                            $ null
+                            $ keys xs
+
+                    balances :: [(k, Signed)]
+                    balances = sortOn fst
+                             $ HashMap.toList
+                             $ component result p
+
+                    sides :: [(k, (Double, Double))]
+                    sides = sortOn fst
+                          $ HashMap.toList
+                          $ sidesIn result p
+
+                componentsOf result p `shouldBe` [p | hasKeys]
+                [(key, bits (getSigned value)) | (key, value) <- balances]
+                    `shouldBe`
+                        [ (key, bits (sequential key))
+                        | key <- keys xs
+                        , sequential key /= 0
+                        ]
+                [(key, bits left, bits right) | (key, (left, right)) <- sides]
+                    `shouldBe` [(key, gross key Not, gross key Hat) | key <- keys expected]
+                forM_ [1, 2, 3] $ \n -> forM_ [HatSide, NotSide] $ \side ->
+                    [(key, bits value) | (key, value) <- flowIn result n p side (Not :< wildcard)]
+                        `shouldBe`
+                            [ (key, bits (foldl (+) 0 values))
+                            | key <- keys xs
+                            , let values :: [Double]
+                                  values = [ v
+                                           | (m, j, h, v) <- xs
+                                           , m == n, j == key, h == sideHat side
+                                           ]
+                            , not (null values)
+                            ]
+  where
+    bits :: Double -> Word64
+    bits = castDoubleToWord64
+
+    sign :: Num a => Hat -> a -> a
+    sign Hat = negate
+    sign _   = id
+
+    sideOf :: Rational -> Hat
+    sideOf net
+        | net < 0   = Hat
+        | otherwise = Not
+
+    sequential :: k -> Double
+    sequential key = foldl (+) 0 [sign h v | (_, j, h, v) <- xs, j == key]
+
+    columns :: [(Int, k, Hat, Double)] -> Map.Map (Int, k, Hat) [Word64]
+    columns rows = Map.fromListWith (flip (++)) [((n, k, h), [bits v]) | (n, k, h, v) <- rows]
+
 -- | Compare amount bits and base identities with independent component scans.
 checkSelection :: Spec
 checkSelection = do
+    it "carries every prefix of the single-component book" $ do
+        let xs :: [(Int, (Tiny, Tagged), Hat, Double)]
+            xs = [ (1, (First, Tagged Second 20), Not, 3)
+                 , (1, (First, Tagged First 10), Not, 4)
+                 , (1, (First, Tagged Any 30), Not, 5)
+                 ]
+        checkCarried (const ()) [()] notBook xs
+        checkCarried (const ()) [()] book (xs ++ [(1, (First, Tagged Second 20), Hat, 3)])
     it "returns query tags for exact matches and agrees with component scans" $
         mapM_ (\q -> checkQuery (const q) q)
             [ (First, Tagged First 99)
@@ -1667,6 +1801,7 @@ checkTaggedPosts = it "preserves tagged posting prefixes and all four indexes" $
             gross k h = add [v | (_, j, g, v) <- xs, j == k, h == g]
             actual = [(n, k, h, v) | (n, alg) <- HashMap.toList (Journal.toMap (journal book)),
                                      v :@ (h :< k) <- toList alg]
+        checkCarried fst parts book xs
         columns actual `shouldBe` columns xs
         flows book xs
         forM_ parts $ \p -> do

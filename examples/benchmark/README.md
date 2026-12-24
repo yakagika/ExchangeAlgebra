@@ -320,6 +320,17 @@ use `Sim --iters 1` as the benchmark arguments.
   of the contracts have zero outstanding balances. The 90% cases close 58 of 64
   or 461 of 512 contracts. Integer cases fulfill one unit in one entry. Decimal
   cases fulfill one unit in two entries of 0.1 and 0.9.
+- `Sim/carry-term` closes one period for 8, 32, or 128 producers with four customers
+  each. It runs `carryBefore` on the accounting ledger and `carryBeforeClosing` on
+  the contract ledger, then evaluates both results. Each input ledger holds a carried
+  opening balance, the previous period, and the current period. The carry retains
+  only the current period. The fixture checks the number of terms in each note and
+  the balances before and after the carry.
+- `Sim/post` records 30 periods of orders, sales, and deliveries for 8, 32, or 128
+  producers with four customers each in the accounting and contract ledgers. It
+  evaluates the indexes of both ledgers and leaves the pending journals unmerged.
+  The fixture checks the number of terms in each posting, the final account balances,
+  and that every contract is closed.
 - `Sim/model` runs a synthetic closed `ContractEconomy` with 8, 32, or 128 producers
   for 10 or 30 terms. Its input-output table has four domestic customers per good,
   with a coefficient sum of 10/32 in every row. Each run uses `KeepAll` or
@@ -327,7 +338,7 @@ use `Sim --iters 1` as the benchmark arguments.
   observation row. Before timing, each case builds and forces its input, runs
   the model once, and checks for one observation row per producer per term.
 
-Criterion builds and forces the `Sim/ledger` and `Sim/carry` fixtures before timing their operations.
+Criterion builds and forces the `Sim/ledger`, `Sim/carry`, `Sim/carry-term`, and `Sim/post` fixtures before timing their operations.
 
 ### Compare final journals across builds
 

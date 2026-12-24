@@ -12,6 +12,7 @@ notes. Transfer lifts Definition 9 over notes. Read the additional-entry
 section before the complete-result section.
 -}
 {-# LANGUAGE BangPatterns #-}
+{-# LANGUAGE PatternSynonyms #-}
 {-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 
@@ -27,9 +28,19 @@ module ExchangeAlgebra.Journal.Transfer.Rule
     , sideTotalsBy
     ) where
 
+import Data.Foldable (foldl')
 import qualified Data.HashMap.Strict as Map
 import qualified Data.Map.Strict as OrderedMap
-import ExchangeAlgebra.Algebra.Core.Representation (foldMapEntries)
+import qualified Data.Sequence as Seq
+import ExchangeAlgebra.Algebra.Core.Representation ( Alg(Zero)
+                                                   , pattern AsMap
+                                                   , Pair(HatOne, NotOne, PairSeq)
+                                                   , foldMapEntries
+                                                   , foldPair
+                                                   , foldlHashMapByHash
+                                                   , hasHashCollision
+                                                   , mkAlgFromMap
+                                                   )
 import ExchangeAlgebra.Algebra.Core ( Alg( (:@) )
                                     , (.@)
                                     , Redundant((.^))
@@ -48,61 +59,172 @@ import           ExchangeAlgebra.Algebra.Posting (PostSide(..))
 
 -- * Additional entries
 
+-- | Retain the highest-priority input error across notes.
+-- In descending priority, failures are 'WildcardSide', 'NonFiniteValue',
+-- 'NegativeValue', and 'ResultOutOfRange'. The callers check for HatNot
+-- and set 'WildcardSide' before validating the value. 'carryNetEntries'
+-- skips zero terms first. 'sideTotalsBy' checks even zero terms.
+-- Only after input validation succeeds do the callers check the rounded
+-- results for 'ResultOutOfRange'.
+validate :: HatVal v => Maybe CarryError -> v -> Maybe CarryError
+validate failure value = case valueError value of
+    Just Value.NonFiniteValue | failure /= Just WildcardSide -> Just NonFiniteValue
+    Just Value.NegativeValue  | Nothing <- failure           -> Just NegativeValue
+    _                                                        -> failure
+
+-- | Check a note without projecting keys or adding invalid values.
+validatePairs :: HatVal v => Maybe CarryError -> Map.HashMap k (Pair v) -> Maybe CarryError
+validatePairs = Map.foldl' (foldPair validate validate)
+
+-- | Buffer consecutive singleton notes in reverse traversal order.
+data Nets k v = Nets
+    !(Maybe CarryError)        -- ^ Highest-priority input error so far.
+    !(Map.HashMap k (Accum v)) -- ^ Exact nets by base for the processed notes.
+    ![(k, Accum v)]            -- ^ Pending singleton nets, newest first.
+
+-- | Keep canceling pairs until the representative key and bucket order are settled.
+pairNet :: forall v. HatVal v => Pair v -> Maybe (Accum v)
+pairNet (HatOne value)
+    | isZeroValue value = Nothing
+    | otherwise         = Just
+                        $ negateAccum
+                        $ addAccum value emptyAccum
+pairNet (NotOne value)
+    | isZeroValue value = Nothing
+    | otherwise         = Just (addAccum value emptyAccum)
+pairNet (PairSeq hats nots)
+    | all isZeroValue hats && all isZeroValue nots = Nothing
+    | otherwise                                    = Just (foldl' add negativeHats nots)
+  where
+    negativeHats :: Accum v
+    negativeHats = negateAccum (foldl' add emptyAccum hats)
+
+    -- A decimal zero can otherwise increase the scale of the result.
+    add :: Accum v -> v -> Accum v
+    add total value
+        | isZeroValue value = total
+        | otherwise         = addAccum value total
+
 -- | Round selected complete-base nets once and attach the carry note.
 -- Each complete base's Not and Hat values are accumulated exactly with the
--- 'HatVal' accumulator; the net is rounded once. Failures are reported as
+-- 'HatVal' accumulator. The net is rounded once. Failures are reported as
 -- 'CarryError' (see 'carryEntries').
 carryNetEntries :: forall n v b. (Note n, HatVal v, HatBaseClass b)
                 => n
                 -> Journal n v b
                 -> Either CarryError (Journal n v b)
-carryNetEntries carryNote journal = case validationError of
-    Just failure -> Left failure
-    Nothing -> (.| carryNote) . mconcat <$> traverse finish (OrderedMap.toAscList totals)
+carryNetEntries carryNote journal = case Map.foldl' visit initial (toMap journal) of
+    Nets (Just failure) _ _     -> Left failure
+    Nets Nothing totals pending -> (.| carryNote) <$> build (flush totals pending)
   where
-    (validationError, totals) = Map.foldl' (foldMapEntries scanEntry)
-        (Nothing, OrderedMap.empty) (toMap journal)
+    initial :: Nets (BasePart b) v
+    initial = Nets Nothing Map.empty []
 
-    scanEntry :: (Maybe CarryError, OrderedMap.Map (BasePart b) (Accum v))
-              -> v
-              -> b
-              -> (Maybe CarryError, OrderedMap.Map (BasePart b) (Accum v))
-    scanEntry (!failure, !acc) value coordinates
-        | Just current <- classify value coordinates = (Just (prefer failure current), acc)
-        | otherwise = (failure, OrderedMap.insertWith mergeAccum (base coordinates) amount acc)
+    visit :: Nets (BasePart b) v -> Alg v b -> Nets (BasePart b) v
+    visit state Zero = state
+    visit state@(Nets failure totals pending) (value :@ coordinates)
+        | isZeroValue value                  = state
+        | hat coordinates == HatNot          = Nets (Just WildcardSide) totals pending
+        | Just err <- validate failure value = Nets (Just err) totals pending
+        | otherwise                          =
+            let key    :: BasePart b
+                !key    = base coordinates
+                amount :: Accum v
+                !amount = signed value coordinates
+            in Nets Nothing totals ((key, amount) : pending)
+    visit (Nets failure totals pending) (AsMap pairs _) =
+        case validatePairs failure pairs of
+            Just err -> Nets (Just err) totals pending
+            Nothing  -> Nets Nothing (combine newer older) []
       where
-        amount = case hat coordinates of
-            Hat -> negateAccum (addAccum value emptyAccum)
-            _   -> addAccum value emptyAccum
+        newer :: Map.HashMap (BasePart b) (Accum v)
+        newer = Map.mapMaybe pairNet pairs
 
-    classify :: v -> b -> Maybe CarryError
-    classify value coordinates
-        | hat coordinates == HatNot = Just WildcardSide
-        | Just Value.NonFiniteValue <- valueError value = Just NonFiniteValue
-        | Just Value.NegativeValue <- valueError value = Just NegativeValue
-        | otherwise = Nothing
+        older :: Map.HashMap (BasePart b) (Accum v)
+        older = flush totals pending
 
-    prefer :: Maybe CarryError -> CarryError -> CarryError
-    prefer (Just WildcardSide) _ = WildcardSide
-    prefer _ WildcardSide = WildcardSide
-    prefer (Just NonFiniteValue) _ = NonFiniteValue
-    prefer _ NonFiniteValue = NonFiniteValue
-    prefer (Just NegativeValue) _ = NegativeValue
-    prefer _ NegativeValue = NegativeValue
-    prefer _ ResultOutOfRange = ResultOutOfRange
+    signed :: v -> b -> Accum v
+    signed value coordinates = case hat coordinates of
+        Hat -> negateAccum (addAccum value emptyAccum)
+        _   -> addAccum value emptyAccum
+
+    flush :: Map.HashMap (BasePart b) (Accum v)
+          -> [(BasePart b, Accum v)]
+          -> Map.HashMap (BasePart b) (Accum v)
+    flush totals []      = totals
+    flush totals pending = combine singletons totals
+      where
+        singletons :: Map.HashMap (BasePart b) (Accum v)
+        singletons = Map.fromListWith mergeAccum (reverse pending)
+
+    -- The latest nonzero term supplies the key, so the new map goes on the left.
+    combine :: Map.HashMap (BasePart b) (Accum v)
+            -> Map.HashMap (BasePart b) (Accum v)
+            -> Map.HashMap (BasePart b) (Accum v)
+    combine newer older
+        | Map.null older = newer
+        | otherwise      = Map.unionWith mergeAccum newer older
+
+    build :: Map.HashMap (BasePart b) (Accum v) -> Either CarryError (Alg v b)
+    build totals
+        -- Collisions can change both the key kept by union and the order read by sigma.
+        -- Check before dropping zero nets so this covers every intermediate bucket.
+        | hasHashCollision totals = mconcat <$> traverse finish entries
+        | outOfRange              = Left ResultOutOfRange
+        -- Checked singletons preserve the order of later additions to a sigma result.
+        | otherwise               = Right $ case mkAlgFromMap rounded of
+            value :@ key -> value .@ key
+            result       -> result
+      where
+        entries :: [(BasePart b, Accum v)]
+        entries = OrderedMap.toAscList ordered
+
+        rounded :: Map.HashMap (BasePart b) (Pair v)
+        rounded = Map.mapMaybe toPair totals
+
+        toPair :: Accum v -> Maybe (Pair v)
+        toPair = roundNet Nothing (nonzero HatOne) (nonzero NotOne)
+
+        outOfRange :: Bool
+        outOfRange = any (foldPair recordRangeError recordRangeError False) rounded
+
+        recordRangeError :: Bool -> v -> Bool
+        recordRangeError _ value = isErrorValue value
+
+    roundNet :: a
+             -> (v -> a)
+             -> (v -> a)
+             -> Accum v
+             -> a
+    roundNet zero onHat onNot amount = case signAccum amount of
+        Just EQ -> zero
+        Just LT -> onHat
+                $ roundAccum
+                $ negateAccum amount
+        _       -> onNot (roundAccum amount)
+
+    nonzero :: (v -> Pair v) -> v -> Maybe (Pair v)
+    nonzero side value
+        | isZeroValue value = Nothing
+        | otherwise         = Just (side value)
+
+    ordered :: OrderedMap.Map (BasePart b) (Accum v)
+    ordered = Map.foldl' (foldMapEntries insert) OrderedMap.empty (toMap journal)
+
+    insert :: OrderedMap.Map (BasePart b) (Accum v)
+           -> v
+           -> b
+           -> OrderedMap.Map (BasePart b) (Accum v)
+    insert acc value coordinates =
+        OrderedMap.insertWith mergeAccum (base coordinates) (signed value coordinates) acc
 
     finish :: (BasePart b, Accum v) -> Either CarryError (Alg v b)
-    finish (coordinates, amount) = case signAccum amount of
-        Just EQ -> Right mempty
-        Just LT -> roundedPosting Hat coordinates (negateAccum amount)
-        _       -> roundedPosting Not coordinates amount
+    finish (key, amount) = roundNet (Right mempty) (posting Hat key) (posting Not key) amount
 
-    roundedPosting :: Hat -> BasePart b -> Accum v -> Either CarryError (Alg v b)
-    roundedPosting side coordinates amount
+    posting :: Hat -> BasePart b -> v -> Either CarryError (Alg v b)
+    posting side key value
         | isErrorValue value = Left ResultOutOfRange
-        | otherwise = Right (value .@ merge side coordinates)
-      where
-        value = roundAccum amount
+        | otherwise          = Right (value .@ merge side key)
 
 -- | Generate carry entries while retaining every original posting.
 -- Select source notes with the predicate, reverse the Hat or Not side of each
@@ -186,8 +308,10 @@ carryEntries selectedNote carryNote journal = do
 -- with the same 'CarryError' failures as 'carryEntries'. Structurally, 'carryEntries' resembles
 -- 'ExchangeAlgebra.Algebra.Transfer.collapseNetEntries': both generate
 -- reversals and moved nets. The latter uses @bar@ after rewriting and has a
--- different numeric contract. Complexity: O(e log(k + 1)) for e selected
--- scalars and k distinct selected complete bases, plus filtering and merge.
+-- different numeric contract. Expected complexity: O(e + k) for e selected
+-- scalars and k distinct selected bases, plus filtering and merging. The bound
+-- assumes that few bases share a hash: merging two notes that each hold c bases
+-- with the same hash takes O(c^2) comparisons.
 -- Law: subject: 'carryBefore'. Preconditions: the decomposition conditions
 -- above. Relation: the nonzero scalar-entry multiset equals that obtained
 -- from @forgetNotes p (j <> e)@ for @Right e = carryEntries p n j@.
@@ -248,6 +372,11 @@ roundSide (SideAccum total)
   where
     value = roundAccum total
 
+-- | Force each update before visiting the next note.
+data SideScan k = SideScan
+    !(Maybe CarryError)             -- ^ Highest-priority input error so far.
+    !(OrderedMap.Map k SideAccums)  -- ^ Exact Not and Hat sums by projected key.
+
 -- | Sum every posting by a key derived from its 'BasePart', without netting
 -- Hat against Not or combining source postings. Each side is the exact sum of
 -- its finite, non-negative input values rounded once to nearest-even Double.
@@ -262,8 +391,8 @@ roundSide (SideAccum total)
 -- back to maximum finite. No partial map is returned on failure.
 -- A raw zero @(:@)@ posting is inspected, including HatNot; ordinary algebra
 -- construction discards zero postings before they reach this function.
--- Complexity: one traversal of all entries with O(log(k + 1)) map updates
--- per entry for k distinct keys, followed by one rounding per side and key.
+-- Expected complexity: O(e + p log(k + 1)) for e entries, p distinct
+-- note and base pairs, and k keys, with one rounding per side and key.
 --
 -- Law: subject: 'sideTotalsBy'. Preconditions: all postings have concrete
 -- sides and finite, non-negative values, and all rounded side sums are finite.
@@ -275,54 +404,60 @@ sideTotalsBy :: forall n b k. (Note n, HatBaseClass b, Ord k)
              => (BasePart b -> k)
              -> Journal n Double b
              -> Either CarryError (OrderedMap.Map k SideTotals)
-sideTotalsBy keyOf journal = case validationError of
-    Just failure -> Left failure
-    Nothing -> traverse finish totals
+sideTotalsBy keyOf journal = case Map.foldl' scan initial (toMap journal) of
+    SideScan (Just failure) _ -> Left failure
+    SideScan Nothing totals   -> traverse finish totals
   where
-    (validationError, totals) = Map.foldl' (scanAlgebra scanEntry)
-        (Nothing, OrderedMap.empty)
-        (toMap journal)
+    initial :: SideScan k
+    initial = SideScan Nothing OrderedMap.empty
 
-    scanAlgebra :: (state -> Double -> b -> state) -> state -> Alg Double b -> state
-    scanAlgebra step !state algebra = case algebra of
-        value :@ coordinates -> step state value coordinates
-        _ -> foldMapEntries step state algebra
+    scan :: SideScan k -> Alg Double b -> SideScan k
+    scan state Zero = state
+    scan (SideScan failure totals) (value :@ coordinates)
+        | hat coordinates == HatNot          = SideScan (Just WildcardSide) totals
+        | Just err <- validate failure value = SideScan (Just err) totals
+        | otherwise                          = SideScan Nothing (update totals key addSingle)
+      where
+        key :: BasePart b
+        key = base coordinates
 
-    scanEntry :: (Maybe CarryError, OrderedMap.Map k SideAccums)
-              -> Double
-              -> b
-              -> (Maybe CarryError, OrderedMap.Map k SideAccums)
-    scanEntry (!failure, !acc) value coordinates =
-        case classify value coordinates of
-            Just current -> (Just (prefer failure current), acc)
-            Nothing ->
-                let !key = keyOf (base coordinates)
-                    !updated = OrderedMap.alter (Just . addToSide (hat coordinates) value
-                        . maybe (SideAccums emptySide emptySide) id) key acc
-                in (failure, updated)
+        addSingle :: SideAccums -> SideAccums
+        addSingle (SideAccums notSide hatSide) = case hat coordinates of
+            Hat -> SideAccums notSide (addSideValue value hatSide)
+            _   -> SideAccums (addSideValue value notSide) hatSide
+    scan (SideScan failure totals) (AsMap pairs _) =
+        case validatePairs failure pairs of
+            Just err -> SideScan (Just err) totals
+            -- Equal projected keys keep the first representative in this traversal.
+            Nothing  -> SideScan Nothing (foldlHashMapByHash visit totals pairs)
 
-    classify :: Double -> b -> Maybe CarryError
-    classify value coordinates
-        | hat coordinates == HatNot = Just WildcardSide
-        | isNaN value || isInfinite value = Just NonFiniteValue
-        | value < 0 = Just NegativeValue
-        | otherwise = Nothing
+    visit :: OrderedMap.Map k SideAccums -> BasePart b -> Pair Double -> OrderedMap.Map k SideAccums
+    visit totals key pair
+        | foldPair keepIfZero keepIfZero True pair = totals
+        | otherwise                                = update totals key (add pair)
 
-    prefer :: Maybe CarryError -> CarryError -> CarryError
-    prefer (Just WildcardSide) _ = WildcardSide
-    prefer _ WildcardSide = WildcardSide
-    prefer (Just NonFiniteValue) _ = NonFiniteValue
-    prefer _ NonFiniteValue = NonFiniteValue
-    prefer (Just NegativeValue) _ = NegativeValue
-    prefer _ NegativeValue = NegativeValue
-    prefer _ ResultOutOfRange = ResultOutOfRange
+    keepIfZero :: Bool -> Double -> Bool
+    keepIfZero previous value = previous && value == 0
 
-    addToSide :: Hat -> Double -> SideAccums -> SideAccums
-    addToSide Hat value (SideAccums notSide hatSide) =
+    update :: OrderedMap.Map k SideAccums
+           -> BasePart b
+           -> (SideAccums -> SideAccums)
+           -> OrderedMap.Map k SideAccums
+    update totals key adjust = OrderedMap.alter (Just . adjust . start) (keyOf key) totals
+
+    start :: Maybe SideAccums -> SideAccums
+    start = maybe (SideAccums emptySide emptySide) id
+
+    add :: Pair Double -> SideAccums -> SideAccums
+    add (HatOne value) (SideAccums notSide hatSide)      =
         SideAccums notSide (addSideValue value hatSide)
-    addToSide Not value (SideAccums notSide hatSide) =
+    add (NotOne value) (SideAccums notSide hatSide)      =
         SideAccums (addSideValue value notSide) hatSide
-    addToSide HatNot _ sides = sides
+    add (PairSeq hats nots) (SideAccums notSide hatSide) =
+        SideAccums (sumSide notSide nots) (sumSide hatSide hats)
+      where
+        sumSide :: SideAccum -> Seq.Seq Double -> SideAccum
+        sumSide = foldl' (flip addSideValue)
 
     finish :: SideAccums -> Either CarryError SideTotals
     finish (SideAccums notSide hatSide) =

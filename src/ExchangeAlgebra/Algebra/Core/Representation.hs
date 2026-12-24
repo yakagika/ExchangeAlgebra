@@ -60,6 +60,7 @@ module ExchangeAlgebra.Algebra.Core.Representation
     , nullPair
     , pairAppend
     , pairUnion
+    , hasHashCollision
     , foldlHashMapByHash
     , foldrHashMapByHash
     , linerFromMap

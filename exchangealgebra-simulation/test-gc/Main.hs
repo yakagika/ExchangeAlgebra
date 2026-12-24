@@ -3,6 +3,7 @@
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE DerivingStrategies #-}
 {-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeFamilies #-}
 
@@ -36,15 +37,25 @@ import ExchangeAlgebra.Accounting.Transfer
     (TransferShare(Relabel, Portion), (.->), (|%), mkTransferTable, transferEntries, transferEntriesBy)
 import ExchangeAlgebra.Algebra.Base
     (BaseClass, CountUnit(Dollar, Yen), Element(wildcard), Hat(Hat, Not), HatBase((:<)))
-import ExchangeAlgebra.Algebra.Core
-    ( Alg((:@)), Redundant((.+), (.*), (.^), bar, norm), (.@)
-    , balanceMapBy, fromList, mapBasePart, sigma, toList )
+import ExchangeAlgebra.Algebra.Core ( Alg((:@))
+                                    , Redundant((.+), (.*), (.^), bar, norm)
+                                    , (.@)
+                                    , balanceMapBy
+                                    , foldEntries
+                                    , postFromNetBy
+                                    , unionsMerge
+                                    , fromList
+                                    , mapBasePart
+                                    , sigma
+                                    , toList
+                                    )
 import ExchangeAlgebra.Algebra.Posting ( PostSide(..)
                                        , Posting
                                        , entry
                                        , posted )
 import ExchangeAlgebra.Algebra.Value (HatVal, MoneyDecimal)
 import qualified ExchangeAlgebra.Journal as Journal
+import qualified ExchangeAlgebra.Journal.Transfer.Rule as Carry
 import qualified ExchangeAlgebra.Simulation.Eval.Internal as Eval
 import ExchangeAlgebra.Simulation.Ledger (LedgerPolicy(KeepAll, CarryoverEvery))
 import ExchangeAlgebra.Simulation.Ledger.Indexed (Partition(..))
@@ -236,6 +247,7 @@ instance Hashable Mark where
 instance Element Mark where
     wildcard = Mark 0 0
 
+-- | Both elements retain tags that distinguish equal keys in the encoded output.
 type MarkedBase = HatBase (Mark, Mark)
 
 instance Partition MarkedBase where
@@ -244,27 +256,200 @@ instance Partition MarkedBase where
     type Group MarkedBase = Mark
     groupOf _ = id
 
+-- | Observe equal keys through their tags, including operations that read bucket order.
+-- In traversal order, a base's last posting supplies its carried key, and a projected
+-- key's first posting supplies the key of its side totals. The carry note acts like the
+-- sum of its postings in ascending base order. These checks pin the current behavior;
+-- the choice among equal keys and the bucket order are not public guarantees.
+carryCases :: [Result]
+carryCases = concatMap observe inputs
+  where
+    key :: Int -> (Mark, Mark)
+    key number = (Mark 1 number, Mark number 0)
+
+    term :: Double -> (Mark, Mark) -> Alg Double MarkedBase
+    term value coordinates = value .@ (Not :< coordinates)
+
+    tagged :: Int -> Alg Double MarkedBase
+    tagged number = term 1 (Mark 1 number, Mark 1 number)
+
+    table :: [Int] -> Alg Double MarkedBase
+    table numbers = unionsMerge [term (fromIntegral n) (key n) | n <- numbers]
+
+    canceling :: (Mark, Mark) -> Alg Double MarkedBase
+    canceling coordinates = unionsMerge [tagged 86, term 2 coordinates, 2 .@ (Hat :< coordinates)]
+
+    twoNotes :: Alg Double MarkedBase
+             -> Alg Double MarkedBase
+             -> Journal.Journal Int Double MarkedBase
+    twoNotes one two = (one Journal..| 1) <> (two Journal..| 2)
+
+    inputs :: [(String, Journal.Journal Int Double MarkedBase)]
+    inputs =
+        [ ("two", table [1, 4] Journal..| 1)
+        , ("three", table [7, 4, 1] Journal..| 1)
+        , ("one", term 1 (key 4) Journal..| 1)
+        , ("single", twoNotes (tagged 10) (tagged 20))
+        ] ++ concat
+        [ [ (name <> "-last", twoNotes (tagged 88) other)
+          , (name <> "-first", twoNotes other (tagged 88))
+          ]
+        | (name, other) <-
+            [ ("mixed", unionsMerge [tagged 86, term 2 (key 4), term 3 (key 7)])
+            -- The canceled base shares the other base's hash, then has its own.
+            , ("canceled", canceling (key 4))
+            , ("canceled-apart", canceling wildcard)
+            , ("separate", tagged 86 .+ term 2 wildcard)
+            ]
+        ]
+
+    readOrder :: Alg Double MarkedBase -> [(MarkedBase, Double)]
+    readOrder = reverse . foldEntries (\xs v k -> (k, v) : xs) []
+
+    repost :: Alg Double MarkedBase -> Alg Double MarkedBase
+    repost = postFromNetBy (\(_ :< (k, _)) -> Just k) (\k v -> term v (k, Mark 1 0))
+
+    observed :: Alg Double MarkedBase -> Bytes.ByteString
+    observed entries = encode
+        ( entries
+        , readOrder repeated
+        , balanceMapBy (Just . fst) entries
+        , repost entries
+        , readOrder extended
+        )
+      where
+        repeated :: Alg Double MarkedBase
+        repeated = sigma [1, 2 :: Int] (const entries)
+
+        extended :: Alg Double MarkedBase
+        extended = (entries .+ term 1 (key 1)) .+ sigma [1..10] (term 1 . key)
+
+    signed :: Hat -> Double -> Double
+    signed Hat = negate
+    signed _   = id
+
+    splitSides :: Hat -> Double -> (Double, Double)
+    splitSides Hat value = (0, value)
+    splitSides _   value = (value, 0)
+
+    observe :: (String, Journal.Journal Int Double MarkedBase) -> [Result]
+    observe (name, book) =
+        [("sides-" <> name, totals id), ("owners-" <> name, totals fst)] ++
+        [ (prefix <> name, carried result)
+        | (prefix, carry) <- [("before-", Carry.carryBefore), ("entries-", Carry.carryEntries)]
+        , let result :: Journal.Journal Int Double MarkedBase
+              result = checked "carry" (carry (const True) 9 book)
+        ]
+      where
+        -- The encoded key chosen among equal ones, and its Not and Hat sums. The amounts
+        -- are small integers, so these sums are exact.
+        sums :: forall k. (Ord k, Binary k)
+             => (Bytes.ByteString -> Bytes.ByteString -> Bytes.ByteString)
+             -> ((Mark, Mark) -> k)
+             -> Map.Map k (Bytes.ByteString, (Double, Double))
+        sums choose project = Map.fromListWith
+            (\(new, (n, h)) (old, (n', h')) -> (choose new old, (n + n', h + h')))
+            [ (projected, (encode projected, splitSides side v))
+            | ledger <- HashMap.elems (Journal.toMap book)
+            , (side :< coordinates, v) <- readOrder ledger
+            , let projected :: k
+                  projected = project coordinates
+            ]
+
+        -- Invariant: the projected side totals must match the exact sums and key tags.
+        totals :: forall k. (Ord k, Binary k) => ((Mark, Mark) -> k) -> Bytes.ByteString
+        totals project
+            | actual /= expected = error (name <> ": wrong key or amount in the side totals")
+            | otherwise          = encode (Map.map sideBits result)
+          where
+            result :: Map.Map k Carry.SideTotals
+            result = checked "sides" (Carry.sideTotalsBy project book)
+
+            actual :: Map.Map k (Bytes.ByteString, Bytes.ByteString)
+            actual = Map.mapWithKey (\k v -> (encode k, sideBits v)) result
+
+            expected :: Map.Map k (Bytes.ByteString, Bytes.ByteString)
+            expected = Map.map (fmap bits) (sums (\_ old -> old) project)
+
+            sideBits :: Carry.SideTotals -> Bytes.ByteString
+            sideBits v = bits (Carry.notTotal v, Carry.hatTotal v)
+
+            -- Side totals promise a positive zero, which '==' does not check.
+            bits :: (Double, Double) -> Bytes.ByteString
+            bits (n, h) = encode (castDoubleToWord64 n, castDoubleToWord64 h)
+
+        -- Invariant: every input has a nonzero net under carry note 9.
+        carried :: Journal.Journal Int Double MarkedBase -> Bytes.ByteString
+        carried result
+            | actual /= expected                   =
+                error (name <> ": wrong key or amount in the carry note")
+            | observed entries /= observed rebuilt =
+                error (name <> ": the carry note differs from the ascending sum of its postings")
+            | otherwise                            = encode result <> observed entries
+          where
+            entries :: Alg Double MarkedBase
+            entries = case HashMap.lookup 9 (Journal.toMap result) of
+                Nothing   -> error (name <> ": missing carry note 9")
+                Just note -> note
+
+            terms :: [(MarkedBase, Double)]
+            terms = sortOn (\(_ :< k, _) -> k) (readOrder entries)
+
+            actual :: [(Bytes.ByteString, Double)]
+            actual = [(encode k, signed side v) | (side :< k, v) <- terms]
+
+            expected :: [(Bytes.ByteString, Double)]
+            expected = [(k, n - h) | (k, (n, h)) <- Map.elems (sums const id), n /= h]
+
+            rebuilt :: Alg Double MarkedBase
+            rebuilt = mconcat [v .@ k | (k, v) <- terms]
+
 -- | Encode the journal and all four indexes, including zero balances and stored tags.
 -- Use the same collision and rounding cases as the tagged posting prefix test.
 indexedCases :: [Result]
 indexedCases =
-    [ ("indexed-prefix-" <> show i, encode book)
-    | (i, book) <- zip [0 :: Int ..] (scanl apply Indexed.emptyLedger rows) ]
+    concat
+        [ ("indexed-prefix-" <> show i, encode book) :
+          [ ("indexed-carry-" <> show (i, cut, dest, closing), encode result)
+          | cut <- [1, 2, 3]
+          , dest <- [1, 2, 3]
+          , (closing, carry) <- [(False, Indexed.carryBefore), (True, Indexed.carryBeforeClosing)]
+          , let result :: Indexed.Ledger Int MarkedBase
+                result = checked "indexed carry" (carry (< cut) dest book)
+          ]
+        | (i, book) <- zip [0 :: Int ..] (scanl apply Indexed.emptyLedger rows)
+        ]
   where
+    a :: (Mark, Mark)
     a = (Mark 1 10, Mark 1 11)
+
+    b :: (Mark, Mark)
     b = (Mark 1 10, Mark 2 12)
+
+    c :: (Mark, Mark)
     c = (Mark 2 20, Mark 1 21)
+
     term :: PostSide -> Double -> (Mark, Mark) -> Posting Double MarkedBase
-    term side value = entry side (checked "entry" (posted value))
+    term side value = entry side
+                    $ checked "entry"
+                    $ posted value
+
     rows :: [(Int, Posting Double MarkedBase)]
     rows =
         [ (1, foldMap (\v -> term NotSide v a) [2 ^ (53 :: Int), 1, 1])
-        , (1, term HatSide 3 (Mark 1 90, Mark 1 91) <> term NotSide 5 b <>
-              term NotSide 4 c <> term HatSide 2 (fst c, wildcard))
+        , (1, term HatSide 3 (Mark 1 90, Mark 1 91)
+           <> term NotSide 5 b
+           <> term NotSide 4 c
+           <> term HatSide 2 (fst c, wildcard))
         , (2, term HatSide 5 b <> term HatSide 0.1 c)
         , (2, term HatSide 0.2 c)
         , (1, mempty)
-        , (2, term NotSide 0 (fst a, wildcard)) ]
+        , (2, term NotSide 0 (fst a, wildcard))
+        ]
+
+    apply :: Indexed.Ledger Int MarkedBase
+          -> (Int, Posting Double MarkedBase)
+          -> Indexed.Ledger Int MarkedBase
     apply book (n, items) = Indexed.post n items book
 
 simulationResults :: Input -> LedgerPolicy -> Eval.Par -> [Result]
@@ -359,7 +544,8 @@ main = do
         settled = Journal.toAlg (bar (Journal.fromList (map note [1..4]))) :: Ledger Double
     unless (length (toList settled) == 128) (die "expected 128 distinct residuals")
     let results = [("map-notes-bar", encode (toList settled))]
-               <> indexedCases <> transfers <> split <> doubles <> decimals <> opaque <> simulation
+               <> carryCases <> indexedCases <> transfers <> split
+               <> doubles <> decimals <> opaque <> simulation
     case args of
         [] -> mapM_ (\(name, bytes) -> putStrLn (name <> " " <> show (Bytes.length bytes))) results
         [path] -> withBinaryFile path WriteMode $ \handle ->
