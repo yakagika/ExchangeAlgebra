@@ -1,6 +1,6 @@
 # Changelog for ExchangeAlgebra
 
-## Unreleased
+## 0.8.1.0 - 2026-12-24
 
 ### Added
 
