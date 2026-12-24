@@ -1,6 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
 {-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE FlexibleContexts #-}
+{-# LANGUAGE MonoLocalBinds #-}
 {-# OPTIONS_GHC -fno-warn-orphans #-}
 
 -- | Core micro-benchmarks for the exchangealgebra library.
@@ -56,6 +58,7 @@ import           Data.Word                (Word64)
 
 import qualified Data.Set                 as Set
 import qualified Data.Text                as T
+import           Data.Time                (Day, addDays, fromGregorian)
 
 import           ExchangeAlgebra.Journal  -- journal constructors and operators
 import qualified ExchangeAlgebra.Algebra  as EA
@@ -68,9 +71,12 @@ import qualified ExchangeAlgebra.Journal  as EJ
 import qualified ExchangeAlgebra.Accounting.Statements.Metric as Metric
 import qualified ExchangeAlgebra.Accounting.TrialBalance.Balance as TrialBalance
 import qualified ExchangeAlgebra.IO.Output.Statements     as EW
+import qualified ExchangeAlgebra.IO.Output.Csv as Csv
 import qualified ExchangeAlgebra.Algebra.Posting as LP
 import qualified ExchangeAlgebra.Simulation.Network as Network
 import           SimBench                  (defaultMain, simBenchmarks)
+import           System.Directory         (getTemporaryDirectory, removeFile)
+import           System.IO                (hClose, openBinaryTempFile)
 import           System.Random            (mkStdGen)
 
 -- | Complete benchmark coordinates for owner and two synthetic dimensions.
@@ -720,12 +726,92 @@ pairBenchmarks =
             ]
     | (name, perBase) <- [("singleton", 1), ("redundant-20", 20)] ]
 
+-- | Date-bearing bases for the journal and account ledger readouts.
+-- Obtain the base dictionary from EA's ExBaseClass instance. Resolving Hashable Day
+-- directly here would also see the instance from Criterion's time-compat dependency.
+type CsvBase = HatBase (AccountTitles, Wild Day)
+
+-- | Cycle through 20 titles and 97 positive amounts over consecutive dates.
+-- Invariant: The benchmark sizes and day counts are positive.
+csvLedger :: Accounting.ExBaseClass CsvBase => Int -> Int -> EA.Alg Double CsvBase
+csvLedger size dayCount = EA.fromList
+    [ magnitude .@ (direction :< (title, Exactly date))
+    | i <- [0 .. size - 1]
+    , let magnitude = fromIntegral (i `mod` 97 + 1)
+          title     = toEnum (i `mod` 20)
+          direction
+              | i `mod` 7 == 0 = Hat
+              | otherwise      = Not
+          date      = addDays (fromIntegral (i * dayCount `div` size)) (fromGregorian 2026 1 1)
+    ]
+
+-- | The fixture stores a concrete date on every term.
+csvDay :: CsvBase -> Day
+csvDay (_ :< (_, Exactly day)) = day
+csvDay (_ :< (_, Wild))        = error "csvLedger requires concrete dates"
+
+-- | Force every value and base before timing a readout.
+prepareCsvLedger :: Accounting.ExBaseClass CsvBase => Int -> Int -> IO (EA.Alg Double CsvBase)
+prepareCsvLedger size dayCount = do
+    let algebra = csvLedger size dayCount
+    evaluate (forceAlgebra algebra)
+    pure algebra
+
+-- | Allocate a private output file for the writer and remove it after the benchmark.
+csvWriter :: Accounting.ExBaseClass CsvBase
+          => String
+          -> Int
+          -> Int
+          -> (FilePath -> EA.Alg Double CsvBase -> IO ())
+          -> Benchmark
+csvWriter name size dayCount write =
+    env (prepareCsvLedger size dayCount) $ \algebra ->
+        envWithCleanup temporaryFile removeFile $ \path ->
+            bench name $ nfAppIO (write path) algebra
+  where
+    temporaryFile :: IO FilePath
+    temporaryFile = do
+        directory      <- getTemporaryDirectory
+        (path, handle) <- openBinaryTempFile directory "exchangealgebra-bench.csv"
+        hClose handle
+        pure path
+
+-- | Measure row construction separately from the complete CSV writes.
+ioBenchmarks :: Accounting.ExBaseClass CsvBase => Benchmark
+ioBenchmarks = bgroup "IO"
+    [ bgroup "writeJournal"
+        [ csvWriter ("s=" ++ show size ++ "/d=" ++ show dayCount) size dayCount writeJournal
+        | (size, dayCount) <- [(20, 2), (1000, 25), (10000, 250), (10000, 1), (40000, 1000)]
+        ]
+    , env (prepareCsvLedger 10000 250) $ \algebra ->
+        bench "journalRows/s=10000/d=250" $ nf (\a -> EW.journalRows a csvDay) algebra
+    , csvWriter "writeAccountOf/s=10000/d=250" 10000 250 writeAccounts
+    , bgroup "csvTranspose"
+        [ transposeBench "5x10000" (replicate 5 10000)
+        , transposeBench "5000x5"  (replicate 5000 5)
+        , transposeBench "300x300" (replicate 300 300)
+        , transposeBench "300xragged" [0 .. 299]
+        ]
+    ]
+  where
+    writeJournal :: FilePath -> EA.Alg Double CsvBase -> IO ()
+    writeJournal path algebra = EW.writeJournal path algebra csvDay
+
+    writeAccounts :: FilePath -> EA.Alg Double CsvBase -> IO ()
+    writeAccounts path algebra = EW.writeAccountOf Account.concreteAccountTitles path algebra csvDay
+
+    transposeBench :: String -> [Int] -> Benchmark
+    transposeBench name lengths =
+        env (pure [replicate width "cell" | width <- lengths]) $ \matrix ->
+            bench name $ nf Csv.csvTranspose matrix
+
 main :: IO ()
 main = defaultMain $ gateShared "I" False ++ gateShared "D2" True ++ gateInteger
     ++ referenceGate ++ pairBenchmarks ++ simBenchmarks ++
     -- The large operand is a Liner. The small operand hits one existing and
     -- one new base key. All inputs are forced before each timed operation.
-    [ bgroup "Alg/big-plus-small"
+    [ ioBenchmarks
+    , bgroup "Alg/big-plus-small"
         [ env (evaluate (force (largeAlg size, smallAlg size))) $ \inputs ->
             let (big, small) = inputs in
             bgroup ("N=" ++ show size)

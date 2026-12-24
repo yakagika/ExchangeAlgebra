@@ -1,5 +1,15 @@
 # Changelog for ExchangeAlgebra
 
+## Unreleased
+
+### Changed
+
+- `writeJournal`, `journalRows`, and `csvTranspose` run faster on large
+  ledgers. `csvTranspose` now takes time proportional to the size of its
+  output, and `journalRows` groups the terms by date in one pass. Writing a
+  journal of 10,000 terms over 250 days took 22 ms, down from 3.3 s. The rows
+  and their order are unchanged.
+
 ## 0.8.1.0 - 2026-12-24
 
 ### Added

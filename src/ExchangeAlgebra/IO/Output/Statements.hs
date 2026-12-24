@@ -202,21 +202,28 @@ toSameLength xs ys =
 -- ["2024-04-03","Cash","30.0","Sales","40.0"]
 -- ["","AccountsReceivable","10.0","",""]
 --
--- Complexity: O(s * (d + log s)) (s = number of terms, d = number of distinct dates)
+-- Complexity: O(s * log (s + 1)) for s terms, including date grouping and sorting.
 journalRows :: (HatVal n, HatBaseClass b, ExBaseClass b)
             => Alg n b
             -> (b -> Day)
             -> [[T.Text]]
 journalRows alg f = csvTranspose [ds, dt, dv, ct, cv]
   where
-    days = L.sort $ Set.toList . Set.fromList $ L.map (f . _hatBase) $ EA.toList alg
+    days = Set.toAscList . Set.fromList $ L.map (f . _hatBase) $ EA.toList alg
     rows = L.map perDay days
+
+    debits  = byDay f (EA.toList (decL alg))
+    credits = byDay f (EA.toList (decR alg))
+
+    -- Prepend in constant time, then restore the input order before the stable sort.
+    byDay :: (HatVal n, HatBaseClass b) => (b -> Day) -> [Alg n b] -> OMap.Map Day [Alg n b]
+    byDay date = OMap.map L.reverse . OMap.fromListWith (++)
+               . L.map (\term -> (date (_hatBase term), [term]))
 
     perDay :: Day -> ([Text], [Text], [Text], [Text], [Text])
     perDay d =
-        let da = EA.filter (\y -> (f . _hatBase) y == d) alg
-            debitTerms  = L.sortOn termOrder $ EA.toList $ decL da
-            creditTerms = L.sortOn termOrder $ EA.toList $ decR da
+        let debitTerms  = L.sortOn termOrder $ OMap.findWithDefault [] d debits
+            creditTerms = L.sortOn termOrder $ OMap.findWithDefault [] d credits
             dlTexts     = L.map (tshow . getAccountTitle . _hatBase) debitTerms
             drTexts     = L.map (tshow . getAccountTitle . _hatBase) creditTerms
             dlValues    = L.map (tshow . _val) debitTerms

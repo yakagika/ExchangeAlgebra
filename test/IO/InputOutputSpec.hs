@@ -18,10 +18,13 @@ import qualified ExchangeAlgebra.IO.Output.Statements    as EW
 import qualified ExchangeAlgebra.IO.Output.Csv as EW
 import qualified Data.List           as L
 import qualified Data.List.NonEmpty  as NE
+import qualified Data.Map.Strict     as Map
 import qualified Data.Text           as T
+import Control.Exception (ErrorCall, displayException, try)
 import Control.Monad (forM_)
+import System.Directory (getFileSize)
 import System.Exit (exitFailure)
-import Data.Time (Day, fromGregorian)
+import Data.Time (Day, TimeOfDay(..), fromGregorian)
 import Test.QuickCheck hiding (Fixed)
 import Support (assertEqual
                , readFileStrict
@@ -37,6 +40,10 @@ import Support (assertEqual
 
 testCsvTranspose :: IO ()
 testCsvTranspose = do
+    quickProp "csvTranspose: indexed cells and padding" $
+        forAll (listOf (listOf (T.pack <$> arbitrary))) $ \rows ->
+            EW.csvTranspose rows === indexedTranspose rows
+
     -- Square matrix
     let input1 = [ [T.pack "a", T.pack "b"]
                  , [T.pack "c", T.pack "d"] ]
@@ -59,7 +66,138 @@ testCsvTranspose = do
 
     -- Empty
     assertEqual "CSV.transpose empty" ([] :: [[T.Text]]) (EW.csvTranspose [])
+    assertEqual "CSV.transpose empty rows" [] (EW.csvTranspose [[], []])
 
+-- | Read the source cell at (row, column) for each output position.
+indexedTranspose :: [[T.Text]] -> [[T.Text]]
+indexedTranspose rows =
+    [ [Map.findWithDefault T.empty (row, column) cells | row <- [1 .. length rows]]
+    | column <- [1 .. maximum (0 : L.map length rows)] ]
+  where
+    cells :: Map.Map (Int, Int) T.Text
+    cells = Map.fromList
+        [ ((row, column), value)
+        | (row, values)    <- zip [1 ..] rows
+        , (column, value)  <- zip [1 ..] values ]
+
+-- | Use a separate time element so a wildcard can coexist with a concrete date.
+type JournalBase = HatBase (AccountTitles, Name, CountUnit, Subject, Wild Day, Wild TimeOfDay)
+
+-- | Generate a mixed day and reserve two days for single-sided entries.
+genJournalBases :: Gen [JournalBase]
+genJournalBases = do
+    extra <- listOf $ do
+        direction <- elements [Hat, Not]
+        title     <- genAccountTitle
+        time      <- elements [Wild, Exactly (TimeOfDay 9 0 0)]
+        day       <- elements [3, 4, 5]
+        pure (base direction title day time)
+    mixed <- shuffle $
+        [ base Not Cash 3 Wild
+        , base Hat Cash 3 Wild
+        , base Not Cash 3 (Exactly (TimeOfDay 9 0 0))
+        ] ++ extra
+    pure (base Not Cash 3 Wild : base Not Cash 1 Wild : base Not Sales 2 Wild : mixed)
+  where
+    base :: Hat -> AccountTitles -> Int -> Wild TimeOfDay -> JournalBase
+    base direction title day time =
+        direction :< (title, T.empty, Yen, T.empty, Exactly (fromGregorian 2024 4 day), time)
+
+-- | Every generated base has a concrete date.
+journalDay :: JournalBase -> Day
+journalDay (_ :< (_, _, _, _, Exactly day, _)) = day
+journalDay (_ :< (_, _, _, _, Wild, _))        = error "journal fixture requires a date"
+
+-- | Derive the side from the normal balance, contra status, and direction.
+journalSide :: JournalBase -> Side
+journalSide (direction :< (title, _, _, _, _, _))
+    | (direction == Hat) /= classifyAccountContra title = switchSide normal
+    | otherwise                                         = normal
+  where
+    normal :: Side
+    normal = defaultSide (classifyAccountDivision title)
+
+-- | Check the generated input before comparing either value type.
+checkJournalBases :: [JournalBase] -> Property
+checkJournalBases bases = conjoin
+    [ counterexample "multiple days" (length days > 1)
+    , counterexample "out of date order" (dates /= L.sort dates)
+    , counterexample "debit only" (any (only Debit) days)
+    , counterexample "credit only" (any (only Credit) days)
+    , counterexample "repeated base" (length (L.nub bases) < length bases)
+    , counterexample "both directions" (any hasBothDirections bases)
+    , counterexample "wildcard time" (any hasWildTime bases)
+    ]
+  where
+    dates :: [Day]
+    dates = L.map journalDay bases
+
+    days :: [Day]
+    days = L.nub dates
+
+    only :: Side -> Day -> Bool
+    only side day = all (\b -> journalSide b == side) (L.filter ((== day) . journalDay) bases)
+
+    hasBothDirections :: JournalBase -> Bool
+    hasBothDirections (Hat :< b) = (Not :< b) `elem` bases
+    hasBothDirections _          = False
+
+    hasWildTime :: JournalBase -> Bool
+    hasWildTime (_ :< (_, _, _, _, _, time)) = time == Wild
+
+-- | Sort the input list stably and pair the two sides by position within a day.
+expectedJournal :: Show v => [(JournalBase, v)] -> [[T.Text]]
+expectedJournal entries =
+    L.map T.pack ["Day", "Debit", "Amount", "Credit", "Amount"] : concatMap renderDay groups
+  where
+    key :: (JournalBase, a) -> (Day, Side, AccountTitles, JournalBase)
+    key (b@(_ :< (title, _, _, _, _, _)), _) = (journalDay b, journalSide b, title, b)
+
+    groups = L.groupBy (\x y -> journalDay (fst x) == journalDay (fst y)) (L.sortOn key entries)
+
+    renderDay :: Show a => [(JournalBase, a)] -> [[T.Text]]
+    renderDay [] = []
+    renderDay group@((b, _) : _) =
+        let (debits, credits) = L.partition ((== Debit) . journalSide . fst) group
+        in pairRows (T.pack (show (journalDay b))) debits credits
+
+    pairRows :: Show a => T.Text -> [(JournalBase, a)] -> [(JournalBase, a)] -> [[T.Text]]
+    pairRows _ [] [] = []
+    pairRows date debits credits =
+        let (left,  moreDebits)  = cells debits
+            (right, moreCredits) = cells credits
+        in (date : left ++ right) : pairRows T.empty moreDebits moreCredits
+
+    cells :: Show a => [(JournalBase, a)] -> ([T.Text], [(JournalBase, a)])
+    cells [] = ([T.empty, T.empty], [])
+    cells ((_ :< (title, _, _, _, _, _), value) : rest) =
+        ([T.pack (show title), T.pack (show value)], rest)
+
+-- | Distinct positive amounts expose any reversal or aggregation of repeated terms.
+checkJournalRows :: EA.HatVal v => (Int -> v) -> [JournalBase] -> Property
+checkJournalRows amount bases =
+    let entries = zip bases (L.map amount [1 ..])
+        alg     = EA.fromList [value .@ b | (b, value) <- entries]
+    in EW.journalRows alg journalDay === expectedJournal entries
+
+-- | A failed date lookup must precede even the CSV header write.
+testWriteJournalDateError :: IO ()
+testWriteJournalDateError = withTestTemporaryFile $ \path -> do
+    let day = Exactly (fromGregorian 2024 4 1)
+        alg = (1 .@ Not :< (Cash, day))
+           .+ (2 .@ Not :< (Sales, day))
+           :: EA.Alg Double (HatBase (AccountTitles, Wild Day))
+        getDay :: HatBase (AccountTitles, Wild Day) -> Day
+        getDay (_ :< (Sales, _))       = error "invalid journal date"
+        getDay (_ :< (_, Exactly d))   = d
+        getDay (_ :< (_, Wild))        = error "unexpected wildcard date"
+    result <- try (EW.writeJournal path alg getDay) :: IO (Either ErrorCall ())
+    bytes  <- getFileSize path
+    assertEqual "writeJournal: date exception" True $
+        case result of
+            Left ex  -> "invalid journal date" `L.isPrefixOf` displayException ex
+            Right () -> False
+    assertEqual "writeJournal: no bytes before date exception" 0 bytes
 
 testWriteJournalPinned :: IO ()
 testWriteJournalPinned = withTestTemporaryFile $ \path -> do
@@ -767,6 +905,14 @@ runTests = do
     testAccumulatorAcceptance
     testCsvWriteCases
     testCsvTranspose
+    quickProp "journalRows: input coverage and stable order (MoneyDecimal, Double)" $
+        forAll genJournalBases $ \bases -> conjoin
+            [ checkJournalBases bases
+            , counterexample "MoneyDecimal" $
+                checkJournalRows (fromIntegral :: Int -> MoneyDecimal) bases
+            , counterexample "Double" (checkJournalRows (fromIntegral :: Int -> Double) bases)
+            ]
+    testWriteJournalDateError
     testWriteJournalPinned
     testConvertCsvRoundTrip
     checkedConvertProperties
