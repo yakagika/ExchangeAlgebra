@@ -1,5 +1,3 @@
-{-# LANGUAGE PatternSynonyms #-}
-
 -- | Industrial bookkeeping and a deferred asset in the grade 1 chart.
 module Main (main) where
 
@@ -17,7 +15,8 @@ import System.Exit (die)
 ledger :: Alg MoneyDecimal (HatBase JcciGrade1Titles)
 ledger = 900 .@ Not :< Cash                       .+ 900 .@ Not :< Sales
       .+ 300 .@ Not :< ManufacturingOverhead      .+ 300 .@ Hat :< Cash
-      .+ 300 .@ Not :< FinishedGoods              .+ 300 .@ Hat :< ManufacturingOverhead
+      .+ 300 .@ Not :< WorkInProcess              .+ 300 .@ Hat :< ManufacturingOverhead
+      .+ 300 .@ Not :< FinishedGoods              .+ 300 .@ Hat :< WorkInProcess
       .+ 200 .@ Not :< SalesCost                  .+ 200 .@ Hat :< FinishedGoods
       .+  50 .@ Not :< DeferredBondIssuanceCosts  .+  50 .@ Hat :< Cash
       .+  10 .@ Not :< AmortizationOfDeferredAssets
@@ -39,4 +38,4 @@ main = do
     check DeferredBondIssuanceCosts (DebitBalance 40)
     check RetainedEarnings (CreditBalance 690)
     mapM_ (`check` NoBalance)
-        [Sales, SalesCost, ManufacturingOverhead, AmortizationOfDeferredAssets]
+        [Sales, SalesCost, ManufacturingOverhead, WorkInProcess, AmortizationOfDeferredAssets]

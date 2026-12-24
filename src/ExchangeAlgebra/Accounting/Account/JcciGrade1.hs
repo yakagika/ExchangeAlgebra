@@ -1,5 +1,3 @@
-{-# LANGUAGE DeriveAnyClass #-}
-{-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE DerivingStrategies #-}
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE PatternSynonyms #-}
@@ -7,13 +5,18 @@
 
 -- | Account titles for ledgers that use JCCI grade 1 topics.
 --
--- The chart contains every title of t'JcciTitles' and 46 further titles.
--- Both groups are written by name after importing this module.
+-- The chart contains every title of t'JcciTitles' and 47 further titles.
+-- Import the module without an import list, or list the shared titles as
+-- patterns: @JcciGrade1Titles(..)@ brings only the further titles into scope.
 -- It does not cover the whole grade 1 syllabus. Statement presentation of
 -- the further titles is not defined here.
+--
+-- When adding a title to t'JcciTitles', add its pattern here to the export
+-- list, type signature, definitions, and @COMPLETE@ pragma.
 module ExchangeAlgebra.Accounting.Account.JcciGrade1
     ( JcciGrade1Titles
-        ( ProductWarrantyExpenses
+        ( RepurchaseRights
+        , ProductWarrantyExpenses
         , PurchaseDiscounts
         , SalesDiscounts
         , DerivativeAssets
@@ -49,7 +52,7 @@ module ExchangeAlgebra.Accounting.Account.JcciGrade1
         , GainOnStepAcquisition
         , LossOnStepAcquisition
         , EquityInLossesOfInvestee
-        , RemeasurementsOfDefinedBenefitPlans
+        , AccumulatedRemeasurementsOfDefinedBenefitPlans
         , FinishedGoods
         , ManufacturingOverhead
         , MaterialsAcquisitionOverhead
@@ -295,12 +298,12 @@ module ExchangeAlgebra.Accounting.Account.JcciGrade1
     , pattern LossOnAbandonmentOfInventories
     ) where
 
-import Control.DeepSeq (NFData)
+import Control.DeepSeq (NFData(..))
 import qualified Data.Binary as Binary
-import Data.Hashable (Hashable)
-import GHC.Generics (Generic)
+import Data.Hashable (Hashable(..))
 
 import qualified ExchangeAlgebra.Accounting.Account.Jcci as J
+import ExchangeAlgebra.Accounting.Account.Classification (Side(..))
 import ExchangeAlgebra.Accounting.Account.Jcci (JcciTitles)
 import ExchangeAlgebra.Accounting.Account.Spec (AccountSemantics, AccountSpec)
 import ExchangeAlgebra.Accounting.Account.Vocabulary (AccountVocabulary(..))
@@ -310,54 +313,68 @@ import ExchangeAlgebra.Algebra.Base (BaseClass, Element(..), HatBase)
 -- | A title of the JCCI chart, or one of the further grade 1 titles.
 data JcciGrade1Titles
     = Shared JcciTitles
-    | ProductWarrantyExpenses -- ^ "商品保証費"
-    | PurchaseDiscounts -- ^ "仕入割引"
-    | SalesDiscounts -- ^ "売上割引"
-    | DerivativeAssets -- ^ "デリバティブ資産"
-    | DerivativeLiabilities -- ^ "デリバティブ負債"
-    | GainOnValuationOfDerivatives -- ^ "デリバティブ評価益"
-    | LossOnValuationOfDerivatives -- ^ "デリバティブ評価損"
-    | DeferredHedgeGainsAndLosses -- ^ "繰延ヘッジ損益"
-    | ReserveForTaxDeferredCompression -- ^ "圧縮積立金"
-    | DesignRights -- ^ "意匠権"
-    | AmortizationOfTrademarks -- ^ "商標権償却"
-    | AmortizationOfDesignRights -- ^ "意匠権償却"
-    | ImpairmentLoss -- ^ "減損損失"
-    | AccumulatedImpairmentLoss -- ^ "減損損失累計額"
-    | DeferredIncorporationCosts -- ^ "創立費"(繰延資産)
-    | DeferredBusinessCommencementCosts -- ^ "開業費"(繰延資産)
-    | DeferredDevelopmentCosts -- ^ "開発費"(繰延資産)
-    | DeferredStockIssuanceCosts -- ^ "株式交付費"(繰延資産)
-    | DeferredBondIssuanceCosts -- ^ "社債発行費"(繰延資産)
-    | AmortizationOfDeferredAssets -- ^ "繰延資産償却費"
-    | LeaseReceivables -- ^ "リース債権"
-    | NetInvestmentInLeases -- ^ "リース投資資産"
-    | AssetRetirementObligations -- ^ "資産除去債務"
-    | AccretionOfAssetRetirementObligations -- ^ "資産除去債務の時の経過による調整額"
-    | TreasuryStock -- ^ "自己株式"
-    | TreasuryShareSubscriptionRights -- ^ "自己新株予約権"
-    | BondsPayable -- ^ "社債"
-    | BondIssuanceCosts -- ^ "社債発行費"
-    | GainOnRedemptionOfBonds -- ^ "社債償還益"
-    | LossOnRedemptionOfBonds -- ^ "社債償還損"
-    | RightsToShares -- ^ "株式引受権"
-    | ShareSubscriptionRights -- ^ "新株予約権"
-    | ShareBasedCompensationExpenses -- ^ "株式報酬費用"
-    | GainOnStepAcquisition -- ^ "段階取得に係る差益"
-    | LossOnStepAcquisition -- ^ "段階取得に係る差損"
-    | EquityInLossesOfInvestee -- ^ "持分法による投資損失"
-    | RemeasurementsOfDefinedBenefitPlans -- ^ "退職給付に係る調整累計額"
-    | FinishedGoods -- ^ "製品"
-    | ManufacturingOverhead -- ^ "製造間接費"
-    | MaterialsAcquisitionOverhead -- ^ "材料副費"
-    | CostVariance -- ^ "原価差異"
-    | AllowanceForInventoryShrinkage -- ^ "棚卸減耗引当金"
-    | DeferredCostVariance -- ^ "繰延原価差額"
-    | RightOfUseAssets -- ^ "使用権資産"
-    | LeaseLiabilities -- ^ "リース負債"
-    | AccumulatedDepreciationOfRightOfUseAssets -- ^ "使用権資産減価償却累計額"
-    deriving stock (Eq, Ord, Generic)
-    deriving anyclass (Hashable, NFData, Binary.Binary)
+    | RepurchaseRights -- ^ 買戻権
+    | ProductWarrantyExpenses -- ^ 商品保証費
+    | PurchaseDiscounts -- ^ 仕入割引
+    | SalesDiscounts -- ^ 売上割引
+    | DerivativeAssets -- ^ デリバティブ資産
+    | DerivativeLiabilities -- ^ デリバティブ負債
+    | GainOnValuationOfDerivatives -- ^ デリバティブ評価益
+    | LossOnValuationOfDerivatives -- ^ デリバティブ評価損
+    | DeferredHedgeGainsAndLosses -- ^ 繰延ヘッジ損益
+    | ReserveForTaxDeferredCompression -- ^ 圧縮積立金
+    | DesignRights -- ^ 意匠権
+    | AmortizationOfTrademarks -- ^ 商標権償却
+    | AmortizationOfDesignRights -- ^ 意匠権償却
+    | ImpairmentLoss -- ^ 減損損失
+    | AccumulatedImpairmentLoss -- ^ 減損損失累計額
+    | DeferredIncorporationCosts -- ^ 創立費(繰延資産)
+    | DeferredBusinessCommencementCosts -- ^ 開業費(繰延資産)
+    | DeferredDevelopmentCosts -- ^ 開発費(繰延資産)
+    | DeferredStockIssuanceCosts -- ^ 株式交付費(繰延資産)
+    | DeferredBondIssuanceCosts -- ^ 社債発行費(繰延資産)
+    | AmortizationOfDeferredAssets -- ^ 繰延資産償却費
+    | LeaseReceivables -- ^ リース債権
+    | NetInvestmentInLeases -- ^ リース投資資産
+    | AssetRetirementObligations -- ^ 資産除去債務
+    | AccretionOfAssetRetirementObligations -- ^ 資産除去債務の時の経過による調整額
+    | TreasuryStock -- ^ 自己株式
+    | TreasuryShareSubscriptionRights -- ^ 自己新株予約権
+    | BondsPayable -- ^ 社債
+    | BondIssuanceCosts -- ^ 社債発行費
+    | GainOnRedemptionOfBonds -- ^ 社債償還益
+    | LossOnRedemptionOfBonds -- ^ 社債償還損
+    | RightsToShares -- ^ 株式引受権
+    | ShareSubscriptionRights -- ^ 新株予約権
+    | ShareBasedCompensationExpenses -- ^ 株式報酬費用
+    | GainOnStepAcquisition -- ^ 段階取得に係る差益
+    | LossOnStepAcquisition -- ^ 段階取得に係る差損
+    | EquityInLossesOfInvestee -- ^ 持分法による投資損失
+    | AccumulatedRemeasurementsOfDefinedBenefitPlans -- ^ 退職給付に係る調整累計額
+    | FinishedGoods -- ^ 製品
+    | ManufacturingOverhead -- ^ 製造間接費
+    | MaterialsAcquisitionOverhead -- ^ 材料副費
+    | CostVariance -- ^ 原価差異
+    | AllowanceForInventoryShrinkage -- ^ 棚卸減耗引当金
+    | DeferredCostVariance -- ^ 繰延原価差額
+    | RightOfUseAssets -- ^ 使用権資産
+    | LeaseLiabilities -- ^ リース負債
+    | AccumulatedDepreciationOfRightOfUseAssets -- ^ 使用権資産減価償却累計額
+    deriving stock (Eq, Ord)
+
+instance NFData JcciGrade1Titles where
+    rnf title = title `seq` ()
+
+-- | A shared title has the same hash as in t'JcciTitles'.
+instance Hashable JcciGrade1Titles where
+    hashWithSalt = undefined
+
+-- | Each title has a fixed two-byte code, so adding a title never changes the
+-- code of another. A shared title has the same bytes as in t'JcciTitles'.
+-- Decoding fails for a code that belongs to neither group.
+instance Binary.Binary JcciGrade1Titles where
+    put = undefined
+    get = undefined
 
 -- | A shared title is shown as in t'JcciTitles'.
 instance Show JcciGrade1Titles where
@@ -380,9 +397,13 @@ instance AccountVocabulary JcciGrade1Titles where
     vocabSemantics title = Just (snd (grade1Row title))
     vocabImpossibleBalanceSides =
         [(Shared title, side) | (title, side) <- vocabImpossibleBalanceSides]
+        ++ [ (AccumulatedImpairmentLoss, Debit)
+           , (AccumulatedDepreciationOfRightOfUseAssets, Debit)
+           ]
     vocabSuspenseTitles = map Shared vocabSuspenseTitles
     vocabAdditionalClosingResidualTitles =
         map Shared vocabAdditionalClosingResidualTitles
+        ++ [ManufacturingOverhead, MaterialsAcquisitionOverhead, CostVariance]
     vocabReciprocalPairs =
         [(Shared left, Shared right) | (left, right) <- vocabReciprocalPairs]
     closingTarget = Shared closingTarget
@@ -1136,7 +1157,7 @@ pattern LossOnAbandonmentOfInventories = Shared J.LossOnAbandonmentOfInventories
     , GainOnStepAcquisition
     , LossOnStepAcquisition
     , EquityInLossesOfInvestee
-    , RemeasurementsOfDefinedBenefitPlans
+    , AccumulatedRemeasurementsOfDefinedBenefitPlans
     , FinishedGoods
     , ManufacturingOverhead
     , MaterialsAcquisitionOverhead
@@ -1146,4 +1167,5 @@ pattern LossOnAbandonmentOfInventories = Shared J.LossOnAbandonmentOfInventories
     , RightOfUseAssets
     , LeaseLiabilities
     , AccumulatedDepreciationOfRightOfUseAssets
+    , RepurchaseRights :: JcciGrade1Titles
     #-}
