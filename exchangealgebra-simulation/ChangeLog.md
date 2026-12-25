@@ -16,6 +16,15 @@
   carries every period took 13% to 16% less. Balances, entry order, and the
   public API are unchanged.
 
+- `Ledger.Indexed.journal` now merges whole postings instead of splitting them
+  into terms first, so reading the journal and carrying balances forward take
+  less time. In the same benchmark, compared with a build that already has the
+  change above, the period-end carry of the two ledgers took 20% to 24% less
+  time, and the run that carries every period took 6% to 10% less. Balances,
+  `toList` order, and the public API are unchanged. When bases compare equal but
+  differ in a field that `(==)` ignores, the journal can keep a different one
+  than before, which can change the `Binary` bytes.
+
 ## 0.1.0.0 - 2026-12-22
 
 ### Added

@@ -403,7 +403,7 @@ pendingByNote = collect HashMap.empty
 
 -- | Read current entries and notes, including carryover and settlement.
 -- The merged journal and pending postings together are the source of truth.
--- Pending entries are grouped by note and built in bulk, without cancellation
+-- Pending postings are grouped by note and merged, without cancellation
 -- or compression. For each note, base, and side, the stored terms come first,
 -- followed by pending terms in the order they were added.
 --
@@ -413,13 +413,10 @@ pendingByNote = collect HashMap.empty
 journal :: (Note n, Partition b) => Ledger n b -> Journal n Double b
 journal ledger = case ledgerPending ledger of
     NoPendingPostings -> ledgerJournal ledger
+    -- Merge whole postings to avoid rebuilding their maps one term at a time.
     pending -> Journal.fromMap $ HashMap.unionWith (<>)
         (Journal.toMap (ledgerJournal ledger))
-        (HashMap.map mergePostings (pendingByNote pending))
-  where
-    -- Flatten first so the bulk builder inserts singletons, rather than
-    -- repeatedly unioning a growing Liner with each small posting's map.
-    mergePostings = Algebra.unionsMerge . concatMap Algebra.toList
+        (HashMap.map Algebra.unionsMerge (pendingByNote pending))
 
 -- | Empty the flow index, leaving the journal and all other indexes unchanged.
 -- Subsequent 'post' calls accumulate new flows from zero (IX-4). Complexity: O(1).

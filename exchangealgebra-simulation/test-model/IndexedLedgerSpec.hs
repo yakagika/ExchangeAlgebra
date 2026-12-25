@@ -478,6 +478,109 @@ propJournal = forAll genFractionalCase $ \sample@(LedgerCase records _) ->
             value .@ merge (sideHat side) part
     in counterexample (show sample) (sameJournal observed oracle)
 
+-- | Mix posting widths under one note, with one posting under another note at a random
+-- place. Positive, distinct amounts expose any reordering within a note, base, and side,
+-- even within one posting.
+genMixedPostings :: Gen [(Int, [(PostSide, Double, TestPart)])]
+genMixedPostings = do
+    narrow <- chooseInt (2, 3)
+    small  <- chooseInt (7, 8)
+    large  <- chooseInt (9, 10)
+    wide   <- chooseInt (20, 40)
+    offset <- chooseInt (1, 1000)
+
+    let shared :: TestPart
+        shared = (Cash, Yen, wildcard)
+
+        widths :: [(Int, Int)]
+        widths = [(1, 1), (1, narrow), (1, small), (1, large), (1, wide), (2, narrow)]
+
+        generatePosting :: (Int, (Int, Int)) -> Gen (Int, [(PostSide, Double, TestPart)])
+        generatePosting (start, (note, width)) = do
+            let fixed :: [(PostSide, TestPart)]
+                fixed
+                    | width >= 20 = [(NotSide, shared), (NotSide, shared), (HatSide, shared)]
+                    | otherwise   = [(NotSide, shared)]
+
+            rest <- vectorOf (width - length fixed) $
+                (,) <$> elements [HatSide, NotSide] <*> genPart
+            let entries :: [(PostSide, Double, TestPart)]
+                entries = [ (side, fromIntegral value, part)
+                          | (value, (side, part)) <- zip [start..] (fixed ++ rest)
+                          ]
+            pure (note, entries)
+
+    groups <- mapM generatePosting (zip [offset, offset + 40..] widths)
+    shuffle groups
+
+-- | Check the input independently of the ledger and its internal representations.
+hasMixedPostings :: [(Int, [(PostSide, Double, TestPart)])] -> Bool
+hasMixedPostings records =
+    1 `elem` widths
+    && any (\width -> width >= 2 && width <= 3) widths
+    && any (\width -> width >= 7 && width <= 8) widths
+    && any (\width -> width >= 9 && width <= 10) widths
+    && any (>= 20) widths
+    && any repeats parts
+    && any (\part -> length (filter (elem part) parts) >= 2) (concat parts)
+    && all (`elem` sides) [HatSide, NotSide]
+    && any hasWildcard (concat parts)
+  where
+    postings :: [[(PostSide, Double, TestPart)]]
+    postings = [entries | (1, entries) <- records]
+
+    widths :: [Int]
+    widths = map length postings
+
+    parts :: [[TestPart]]
+    parts = [[part | (_, _, part) <- entries] | entries <- postings]
+
+    repeats :: [TestPart] -> Bool
+    repeats keys = Set.size (Set.fromList keys) < length keys
+
+    sides :: [PostSide]
+    sides = [side | entries <- postings, (side, _, _) <- entries]
+
+    hasWildcard :: TestPart -> Bool
+    hasWildcard (account, first, second) =
+        account == wildcard || first == wildcard || second == wildcard
+
+-- | Definition 5: every prefix preserves the exact value sequence for each
+-- note, base, and side. Build the oracle from the input rows alone.
+propMixedPostings :: Property
+propMixedPostings = forAll genMixedPostings $ \records ->
+    counterexample "missing mixed posting coverage" (hasMixedPostings records)
+    .&&. conjoin (map checkPrefix (inits records))
+  where
+    checkPrefix :: [(Int, [(PostSide, Double, TestPart)])] -> Property
+    checkPrefix prefix =
+        let expected :: Map.Map (Int, TestPart, Hat) [Double]
+            expected = Map.fromListWith (flip (++))
+                [ ((note, part, sideHat side), [value])
+                | (note, entries) <- prefix
+                , (side, value, part) <- entries
+                ]
+
+            book :: TestLedger
+            book = foldl record emptyLedger prefix
+
+            byNote :: HashMap.HashMap Int (Alg Double TestBase)
+            byNote = Journal.toMap (journal book)
+
+            actual :: Map.Map (Int, TestPart, Hat) [Double]
+            actual = Map.fromListWith (flip (++))
+                [ ((note, part, side), [value])
+                | (note, algebra) <- HashMap.toList byNote
+                , value :@ (side :< part) <- toList algebra
+                ]
+
+            context :: String
+            context = "prefix length " ++ show (length prefix)
+        in counterexample context (actual === expected)
+
+    record :: TestLedger -> (Int, [(PostSide, Double, TestPart)]) -> TestLedger
+    record book (note, entries) = post note (makePosting entries) book
+
 -- | IX-10: only posted components are listed, sorted within their group.
 propGroup :: Property
 propGroup = forAll genIntegerCase $ \sample ->
@@ -1833,6 +1936,8 @@ indexedLedgerSpec = describe "indexed ledger" $ do
     it "IX-8b query exact E1" $ quickProperty "IX-8b query exact E1" propQuery
     it "IX-10 component listing" $ quickProperty "IX-10 component listing" propGroup
     it "journal posting multiset" $ quickProperty "journal posting multiset" propJournal
+    it "mixed posting widths preserve ordered values at every prefix" $
+        quickProperty "mixed posting widths" propMixedPostings
     it "fixed readout regressions" testRegressions
     it "NFData forces a populated ledger" testNFData
     it "IX-5/IX-9 carry exact rounding" $
