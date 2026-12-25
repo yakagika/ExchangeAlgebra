@@ -33,7 +33,8 @@
 -- t'ExchangeAlgebra.Simulation.Record.Rule', while the model's assembly adapts its 'Initial'
 -- action. The evaluator determines the term shape, frozen views, key-order commits, generator
 -- coordinates, and failure selection. The same model, input, and run give bit-for-bit identical
--- results under sequential and chunked evaluation.
+-- results under sequential and chunked evaluation. Under the tree commit
+-- ('ExchangeAlgebra.Simulation.Model.withTreeCommit') the balances can round differently.
 --
 -- = Reading times (which frozen view an action reads)
 --
@@ -283,9 +284,11 @@ population = readFrame frameAgents
 -- * Numeric contract: within E1 of the exact readout of the journal (IX-2), and within E1 + E2
 --   after a carryover (IX-8b), as "ExchangeAlgebra.Simulation.Ledger.Indexed" states.
 -- * Summation order: the index adds each posting's entries sequentially in 'Double', in posting
---   order and, within one posting, in 'ExchangeAlgebra.Algebra.foldEntries' order; the adapters
---   pass the readouts the evaluator built, unchanged. Which posting a stage hands over is fixed
---   by 'post' and 'stage' deterministically.
+--   order and, within one posting, in 'ExchangeAlgebra.Algebra.foldEntries' order. Under
+--   'ExchangeAlgebra.Simulation.Model.withTreeCommit', each group of agents is summed in this
+--   order, and the group sums are added along a fixed tree. The adapters pass the readouts the
+--   evaluator built, unchanged. Which posting a stage hands over is fixed by 'post' and 'stage'
+--   deterministically.
 accounts :: Monoid o => Ctx s o m (Readers (NoteT m) (BaseT m))
 accounts = readFrame frameAccounts
 
@@ -573,9 +576,9 @@ stageThen action derivation = PerformThen (actionStage action) Update
 --   (seed, term, stage, @-1@); 'turn' returns @n@.
 -- * Agreement with 'stage': under the ascending key order with every agent once, an action that
 --   reads neither 'latest' nor 'latestContracts' and hands each ledger at most one posting per
---   turn gives the ledgers and records of 'stage' bit for bit. An action that posts to one
---   account several times in a turn need not: 'stage' combines an agent's postings into one,
---   which can change the scalar summation order.
+--   turn gives the ledgers and records of 'stage' under the default commit bit for bit. An action
+--   that posts to one account several times in a turn need not: 'stage' combines an agent's
+--   postings into one, which can change the scalar summation order.
 -- * Composition: the result is the composition, in the order's sequence, of the turns'
 --   transitions from the stage's entrance; it depends only on the run setting and the
 --   declarations, not

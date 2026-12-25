@@ -488,7 +488,7 @@ data SpecError
     EventEnumerationRepeats Text
   | -- | A model event displays the reserved name Init or Carryover.
     ReservedStageEvent Text
-  | -- | Parallel chunks must contain a positive number of agents.
+  | -- | Parallel chunks and commit groups must contain a positive number of agents.
     InvalidParallelChunk Int
   | -- | A stage's record patch names fields whose rule is not "written by a stage"; stage index,
     -- event, and the offending field names in declaration order.

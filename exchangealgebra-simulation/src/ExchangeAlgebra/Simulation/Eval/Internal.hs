@@ -36,6 +36,8 @@ module ExchangeAlgebra.Simulation.Eval.Internal
   , noSettlement
   , SharedUpdate
   , Par(..)
+  , Commit(..)
+  , treeGroupSize
   , settleTerm
   , wrapLedgerError
   , StageFn
@@ -94,9 +96,14 @@ import Data.Text (Text)
 import qualified Data.Text as Text
 import Control.DeepSeq (NFData(..), deepseq)
 import Control.Monad (foldM)
-import Control.Parallel.Strategies (using, parListChunk, rdeepseq)
+import Control.Parallel.Strategies ( parListChunk
+                                   , rdeepseq
+                                   , rpar
+                                   , rseq
+                                   , runEval
+                                   , using )
 import qualified Data.HashSet as HashSet
-import Data.List (elemIndex)
+import Data.List (elemIndex, unfoldr)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (mapMaybe)
@@ -161,6 +168,29 @@ data Par
   | ParChunk Int
   deriving stock (Eq, Show)
 
+-- | How the postings of a simultaneous stage enter the ledgers. A stage in turn commits one turn
+-- at a time, regardless of this setting.
+data Commit
+  = CommitSequential -- ^ One agent at a time, in ascending key order.
+  | CommitTree Int   -- ^ Groups of this many consecutive agents in ascending key order, added
+                     --   along the fixed tree of 'Indexed.postGroups'. The size is positive.
+  deriving stock (Eq, Show)
+
+-- | The group size of 'ExchangeAlgebra.Simulation.Model.withTreeCommit' for this many agents: the
+-- smallest size that makes at most 64 groups. It depends on the number of agents alone, so the
+-- rounding of a run does not change with the number of cores. Changing this rule changes the
+-- rounding of every model that uses the setting.
+treeGroupSize :: Int -> Int
+treeGroupSize agents = max 1 (1 + (agents - 1) `div` 64)
+
+-- | Consecutive groups of a positive size; the last may be smaller.
+consecutive :: forall a. Int -> [a] -> [[a]]
+consecutive size = unfoldr next
+  where
+    next :: [a] -> Maybe ([a], [a])
+    next []     = Nothing
+    next values = Just (splitAt size values)
+
 -- | Active event names in execution order, followed by mandatory settlement.
 scheduleIdentities :: Sig m => ModelSpec m -> [Text]
 scheduleIdentities input = map (Text.pack . show . activeEvent) (activeEvents (msBehavior input))
@@ -207,12 +237,14 @@ data ModelSpec m = ModelSpec
   , -- | Deterministically ordered set of simulated agents (Definition 2.2).
     msAgents :: !(Map (KeyT m) (AgentParamsT m))
   , -- | Parallel evaluation policy; commit order is independent of this setting.
-    msPar :: !Par }
+    msPar :: !Par
+  , -- | How simultaneous stages commit; 'modelSpec' commits one agent at a time.
+    msCommit :: !Commit }
 
 -- | Builds a model description from the six parts without defaults: parameters, initial shared
 -- state, agents, record lifecycle, event behavior, and settlement (Definition 2.2). Defaults are
--- shared state unchanged at term end, 'KeepAll' retention, and empty initial journals;
--- override any of them by record update.
+-- shared state unchanged at term end, 'KeepAll' retention, sequential evaluation and commit, and
+-- empty initial journals; override any of them by record update.
 modelSpec :: forall m. Sig m
           => Setup m
           -> RecordSpec (AgentView m) (TermT m) (KeyT m) (RecordT m)
@@ -230,7 +262,8 @@ modelSpec setup record behavior settlement = ModelSpec
   , msInitCommon     = setupShared setup
   , msParams         = setupParams setup
   , msAgents         = setupAgents setup
-  , msPar            = Sequential }
+  , msPar            = Sequential
+  , msCommit         = CommitSequential }
 
 -- | Rejects a run whose bounds, or the successor sentinel of its last term, leave the term domain,
 -- or whose inclusive length does not fit a t'TermIx' (Definitions 1.3 and 2.2). Every entry point
@@ -372,6 +405,7 @@ mkSpec input
   | Just name <- duplicateStage = Left (DuplicateStage name)
   | name : _ <- reservedNames = Left (ReservedStageEvent name)
   | ParChunk size <- msPar input, size <= 0 = Left (InvalidParallelChunk size)
+  | CommitTree size <- msCommit input, size <= 0 = Left (InvalidParallelChunk size)
   | otherwise = do
       validateSchedule writtenFields rules
       mapM_ validateBehavior (zip [1..] events)
@@ -1247,9 +1281,11 @@ evaluateAgents (Execution spec@(Spec input) run term termIx common)
       Sequential -> results
       ParChunk chunk -> results `using` parListChunk chunk rdeepseq
 
--- | Commits each agent separately, preserving sequential index rounding, then patches the
--- permitted record fields (Definitions 4.5--4.6). A derivation after the stage, when the
--- behavior has one, runs on the returned ledgers and records.
+-- | Commits the agents' postings in ascending key order, then patches the permitted record fields
+-- (Definitions 4.5--4.6). By default each agent is committed separately, preserving sequential
+-- index rounding; under 'CommitTree' the index updates of groups of agents are added along a fixed
+-- tree. A derivation after the stage, when the behavior has one, runs on the returned ledgers and
+-- records.
 commitStage :: forall m e. Sig m
             => Execution m
             -> Int
@@ -1279,7 +1315,7 @@ commitStage context@(Execution spec@(Spec input) run term _ common) ix event
                           env
                           ledgers
                           records
-commitStage context@(Execution _ _ term _ _) ix event
+commitStage context@(Execution (Spec input) _ term _ _) ix event
             (Stage (callback :: StageFn m e w)) env ledgers records = do
   -- Evaluate every agent against the frozen pre-stage state before choosing failures.
   results <- evaluateAgents context
@@ -1299,7 +1335,24 @@ commitStage context@(Execution _ _ term _ _) ix event
         , contractLedger = Indexed.post note (soContracts output) (contractLedger current) }
 
       committed :: Ledgers m
-      committed = foldl' commit ledgers (Map.elems results)
+      committed = case msCommit input of
+        CommitSequential -> foldl' commit ledgers outputs
+        CommitTree size  -> commitGroups (consecutive size outputs)
+
+      -- The two ledgers are independent, so one of them is a spark.
+      commitGroups :: [[StageOut m w]] -> Ledgers m
+      commitGroups groups = runEval $ do
+        accounts  <- rpar $ Indexed.postGroups note
+                                               (map (map soLedger) groups)
+                                               (accountLedger ledgers)
+        contracts <- rseq $ Indexed.postGroups note
+                                               (map (map soContracts) groups)
+                                               (contractLedger ledgers)
+        pure Ledgers { accountLedger  = accounts
+                     , contractLedger = contracts }
+
+      outputs :: [StageOut m w]
+      outputs = Map.elems results
 
       -- Apply only the statically permitted fields; the record is forced before it is shared.
       patched :: Map (KeyT m) (RecordT m Val)

@@ -1,5 +1,8 @@
 Behavior
 Boundary
+Commit
+CommitSequential
+CommitTree
 Ledgers
 ModelSpec
 ObservationStopped
@@ -46,6 +49,7 @@ mkSpec
 modelSpec
 msAgents
 msBehavior
+msCommit
 msCommonBoundary
 msInitCommon
 msInitContracts
@@ -83,6 +87,7 @@ ssRule
 ssSelect
 stRun
 startTerm
+treeGroupSize
 upObs
 upRun
 validateRun

@@ -7,11 +7,11 @@ ExchangeAlgebra.Simulation.Network.Journal	1
 ExchangeAlgebra.Simulation.Cohort	7
 ExchangeAlgebra.Simulation.Context	70
 ExchangeAlgebra.Simulation.Eval	49
-ExchangeAlgebra.Simulation.Eval.Internal	89
+ExchangeAlgebra.Simulation.Eval.Internal	94
 ExchangeAlgebra.Simulation.Internal	140
 ExchangeAlgebra.Simulation.Ledger	5
-ExchangeAlgebra.Simulation.Ledger.Indexed	25
-ExchangeAlgebra.Simulation.Model	108
+ExchangeAlgebra.Simulation.Ledger.Indexed	26
+ExchangeAlgebra.Simulation.Model	110
 ExchangeAlgebra.Simulation.Posting	4
 ExchangeAlgebra.Simulation.Random	5
 ExchangeAlgebra.Simulation.Random.Internal	9

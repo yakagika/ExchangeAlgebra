@@ -14,17 +14,22 @@
 -- source of truth. This layer builds on "ExchangeAlgebra.Algebra.Posting",
 -- "ExchangeAlgebra.Accounting.Closing" and "ExchangeAlgebra.Journal" for evaluators
 -- that read one component at a time.
--- Define a 'Partition', start with 'emptyLedger', and append with 'post'.
+-- Define a 'Partition', start with 'emptyLedger', and append with 'post', or with 'postGroups' to
+-- append many postings in parallel.
 -- Read balances and flows through the indexes, or inspect 'journal' for its
 -- current entries and notes, including explicit carryover and settlement.
 --
 -- == Numeric contract and laws
 --
--- Indexes use sequential 'Double' difference updates, a separate layer from
+-- Indexes use 'Double' difference updates, a separate layer from
 -- exact journal readouts. For each base, the E1 absolute error bound is
 -- @n * u * sum (abs x)@, where @u = 2 ** (-53)@ and @n@ counts the nonzero
 -- scalar entries for that base. The sums and exact readouts must remain finite.
--- Updates follow posting order and, within each posting, 'foldEntries' order.
+-- 'post' adds the entries one at a time, in posting order and, within each
+-- posting, 'foldEntries' order. 'postGroups' adds them in the order of IX-12.
+-- E1 holds for both, because the error of @n - 1@ rounded additions is at most
+-- @(n - 1) * u * sum (abs x)@ in any order (Lange and Rump, BIT Numerical
+-- Mathematics 57, 2017, pp. 927-941, <https://doi.org/10.1007/s10543-017-0658-9>).
 -- No cancellation or compression is implicit. List readouts sort their keys;
 -- callers folding a 'component' or 'sidesIn' map must likewise sort its keys
 -- when floating-point reproducibility matters.
@@ -41,9 +46,9 @@
 --   'netAt' exactly. The net index holds bases posted since the last carryover
 --   and bases with nonzero balances at carryover. Carryover drops zero-balance
 --   bases; 'netAt' returns zero for these absent bases.
--- * IX-4: 'flowIn' is the sequential sum for its note and side since the last
---   'clearFlows'. Clearing flows empties that index and preserves all other
---   indexes and the journal exactly.
+-- * IX-4: 'flowIn' is the sum for its note and side since the last 'clearFlows',
+--   in the order of the additions above. Clearing flows empties that index and
+--   preserves all other indexes and the journal exactly.
 -- * IX-5 and IX-9: 'carryBefore' preserves 'netAt' and flow bits, drops
 --   zero-balance net bases, and rebuilds every component's side totals with one
 --   rounding per base and side.
@@ -57,6 +62,19 @@
 --   group, in ascending order. Cancellation and carryover never remove one.
 -- * IX-11: 'settle' cancels selected source flows and transfers their signed
 --   nets to retained earnings; its integer-input law is stated at 'settle'.
+-- * IX-12: @postGroups note groups l@ has the journal of
+--   @foldl' (flip (post note)) l (concat groups)@, with the entries in the same
+--   order, and its indexes hold the same components and bases. Each net, side
+--   total, and flow that the groups add to becomes @e + t@. Here @e@ is the value
+--   in @l@, zero if absent, and @t@ is the sum of the group sums @g1, ..., gk@
+--   along a fixed binary tree: each level adds neighbors in pairs, @(g1 + g2)@,
+--   @(g3 + g4)@, and so on, and an unpaired last value moves up unchanged. A
+--   group sum starts from zero and follows the order of 'post'. A group without
+--   an entry for the base keeps its place in the tree and adds nothing. The
+--   amounts equal those of 'post' when every partial sum is exact, for example
+--   under the condition of IX-1. Otherwise they depend on the groups, which the
+--   journal does not record. When equal bases differ in a field that @(==)@
+--   ignores, the indexes can keep a different one than 'post' keeps.
 --
 -- 'journal' preserves posted entries until explicit carryover replaces them;
 -- compare each note's algebra with @toASCList@, rather than structural equality.
@@ -77,6 +95,7 @@ module ExchangeAlgebra.Simulation.Ledger.Indexed ( -- * Partition and ledger
                              , journal
                              , clearFlows
                              , post
+                             , postGroups
                              , carryBefore
                              , carryBeforeClosing
                              , settle
@@ -88,6 +107,11 @@ import Data.Foldable (foldl')
 #endif
 import Control.DeepSeq (NFData(..))
 import Control.Monad (replicateM)
+import Control.Parallel.Strategies ( parList
+                                   , rpar
+                                   , rseq
+                                   , runEval
+                                   , using )
 import Data.Binary (Binary(..), Get, Put)
 import Data.Coerce (coerce)
 import Data.Hashable (Hashable)
@@ -115,7 +139,7 @@ import qualified ExchangeAlgebra.Accounting.Closing as Settle
 import ExchangeAlgebra.Algebra.Posting (PostSide(..), Posting)
 import qualified ExchangeAlgebra.Algebra.Posting as Posting
 
--- | A signed Not-minus-Hat balance in the sequential index.
+-- | A signed Not-minus-Hat balance in the net index.
 newtype Signed = Signed { getSigned :: Double }
     deriving stock (Eq, Ord, Show, Generic)
     deriving newtype (Num, Fractional, Real, Binary, Hashable, NFData)
@@ -358,8 +382,9 @@ queryIn ledger key query =
 -- | Read the (Not, Hat) totals of current journal entries in one
 -- component. An absent component returns an empty map. Complexity: expected
 -- O(1) lookup; consuming the result takes O(m) for m bases. Map order is unspecified.
--- Updates are sequential between carryovers; 'carryBefore' rebuilds every
--- component from exact side sums, rounded once per side and base (IX-9).
+-- Between carryovers, 'post' and 'postGroups' add to the totals in 'Double'.
+-- 'carryBefore' rebuilds every component from exact side sums, rounded once per
+-- side and base (IX-9).
 sidesIn :: (Note n, Partition b)
         => Ledger n b -> PartKey b -> HashMap (BasePart b) (Double, Double)
 sidesIn ledger key = HashMap.lookupDefault HashMap.empty key (sideIndex ledger)
@@ -548,6 +573,160 @@ postAlgebra note algebra ledger
                 (Just . inline HashMap.insertWith (flip (+)) coordinates value
                       . fromMaybe HashMap.empty)
                 side bySide
+
+-- | What some entries add to one base: the net and the total of each side.
+data Added = Added
+    { addedNet  :: !Double -- ^ Not minus Hat.
+    , addedNots :: !Double -- ^ Total of the 'NotSide' entries.
+    , addedHats :: !Double -- ^ Total of the 'HatSide' entries.
+    }
+
+-- | What some entries add to each base, by component.
+type Additions b = HashMap (PartKey b) (HashMap (BasePart b) Added)
+
+-- | Add field by field, the earlier entries on the left.
+plusAdded :: Added -> Added -> Added
+plusAdded (Added net nots hats) (Added laterNet laterNots laterHats) =
+    Added (net + laterNet) (nots + laterNots) (hats + laterHats)
+
+-- | Combine two maps of components base by base. A component or base on one side keeps its value.
+unionBases :: (Hashable key, Hashable coordinates)
+           => (value -> value -> value)
+           -> HashMap key (HashMap coordinates value)
+           -> HashMap key (HashMap coordinates value)
+           -> HashMap key (HashMap coordinates value)
+unionBases = HashMap.unionWith . HashMap.unionWith
+
+-- | Sum the entries of consecutive postings from zero, in posting order and, within each posting,
+-- 'foldEntries' order. For each base, the additions equal those of 'post' on an empty ledger.
+-- Complexity: expected O(p + s) for s entries in p algebras.
+-- Invariant: entries have only v'Hat' or 'Not', never 'HatNot'.
+sumEntries :: forall b. Partition b => [Alg Double b] -> Additions b
+sumEntries algebras = HashMap.map (HashMap.fromListWith (flip plusAdded))
+                                  (HashMap.fromListWith (++) lastToFirst)
+  where
+    -- The list runs from the last entry to the first, so prepending restores posting order.
+    lastToFirst :: [(PartKey b, [(BasePart b, Added)])]
+    lastToFirst = foldl' (foldEntries collect) [] algebras
+
+    collect :: [(PartKey b, [(BasePart b, Added)])]
+            -> Double
+            -> b
+            -> [(PartKey b, [(BasePart b, Added)])]
+    collect later !value postingBase = (key, [(coordinates, added)]) : later
+      where
+        coordinates :: BasePart b
+        !coordinates = base postingBase
+
+        key :: PartKey b
+        !key = partKey (Proxy :: Proxy b) coordinates
+
+        added :: Added
+        !added = case hat postingBase of
+            Not    -> Added value value 0
+            Hat    -> Added (negate value) 0 value
+            HatNot -> error "Ledger.sumEntries: Posting concrete-side invariant violated"
+
+-- | Combine the values of a list along a fixed tree: the first with the second, the third with the
+-- fourth, and so on, level by level. The last value of an odd level moves up unchanged. The shape
+-- depends only on the length of the list. Each combination is a spark, so independent subtrees can
+-- run in parallel.
+combineTree :: forall value. (value -> value -> value) -> value -> [value] -> value
+combineTree combine none = level
+  where
+    level :: [value] -> value
+    level []      = none
+    level [value] = value
+    level values  = level (pairs values `using` parList rseq)
+
+    pairs :: [value] -> [value]
+    pairs (left : right : rest) = combine left right : pairs rest
+    pairs rest                  = rest
+
+-- | Append the postings of consecutive groups under one note, computing the index updates in
+-- parallel. Each group is summed from zero, the group sums are added along a fixed tree, and the
+-- total is added once to the stored indexes. The caller chooses the groups. The result depends on
+-- them, but not on the number of cores. The journal receives the entries in the order of formal
+-- Definition 3.3; only the order in which the indexes add them differs from 'post'.
+--
+-- Laws: IX-2, IX-3, IX-4, IX-10, IX-12. Complexity: for s entries in p postings and g groups, empty
+-- ones included, expected O(p + g + s) work to sum the groups and update the stored indexes, plus
+-- O(t) for each of the O(log g) levels of the tree. Here t is the number of components and bases
+-- that a group touches, added over the groups. The sums of the groups, the additions of one level,
+-- and the updates of the stored indexes can run in parallel.
+postGroups :: forall n b. (Note n, Partition b)
+           => n -> [[Posting Double b]] -> Ledger n b -> Ledger n b
+postGroups note groups ledger
+    | all Algebra.isZero algebras = ledger
+    | otherwise = runEval $ do
+        total   <- rseq $ combineTree (unionBases plusAdded)
+                                      HashMap.empty
+                                      (map sumEntries grouped `using` parList rseq)
+        nets    <- rpar $ unionBases (+) (netIndex ledger) (HashMap.map netsOf total)
+        sides   <- rpar $ unionBases plusSides (sideIndex ledger) (HashMap.map sidesOf total)
+        flows   <- rpar $ HashMap.insertWith (flip plusFlows)
+                                             note
+                                             (HashMap.map flowsOf total)
+                                             (flowIndex ledger)
+        members <- rseq $ foldl' addMember (groupIndex ledger) (HashMap.keys total)
+        pure Ledger
+            { ledgerJournal = ledgerJournal ledger
+            , ledgerPending = foldl' retain (ledgerPending ledger) algebras
+            , netIndex      = nets
+            , sideIndex     = sides
+            , flowIndex     = flows
+            , groupIndex    = members
+            }
+  where
+    grouped :: [[Alg Double b]]
+    grouped = map (map Posting.postingAlg) groups
+
+    algebras :: [Alg Double b]
+    algebras = concat grouped
+
+    retain :: PendingPostings n b -> Alg Double b -> PendingPostings n b
+    retain previous algebra
+        | Algebra.isZero algebra = previous
+        | otherwise              = PendingPosting note algebra previous
+
+    netsOf :: HashMap (BasePart b) Added -> HashMap (BasePart b) Double
+    netsOf = HashMap.map addedNet
+
+    sidesOf :: HashMap (BasePart b) Added -> HashMap (BasePart b) (Double, Double)
+    sidesOf = HashMap.map (\(Added _ nots hats) -> (nots, hats))
+
+    plusSides :: (Double, Double) -> (Double, Double) -> (Double, Double)
+    plusSides (!nots, !hats) (!laterNots, !laterHats) =
+        let !allNots = nots + laterNots
+            !allHats = hats + laterHats
+        in (allNots, allHats)
+
+    -- Summed from zero, the flow of a side equals its total. Entries are positive, so a base has
+    -- a flow on exactly the sides whose total is positive.
+    flowsOf :: HashMap (BasePart b) Added -> HashMap PostSide (HashMap (BasePart b) Double)
+    flowsOf added = HashMap.filter (not . HashMap.null) $ HashMap.fromList
+        [ (NotSide, HashMap.mapMaybe (positive . addedNots) added)
+        , (HatSide, HashMap.mapMaybe (positive . addedHats) added) ]
+
+    positive :: Double -> Maybe Double
+    positive total
+        | total > 0 = Just total
+        | otherwise = Nothing
+
+    plusFlows :: HashMap (PartKey b) (HashMap PostSide (HashMap (BasePart b) Double))
+              -> HashMap (PartKey b) (HashMap PostSide (HashMap (BasePart b) Double))
+              -> HashMap (PartKey b) (HashMap PostSide (HashMap (BasePart b) Double))
+    plusFlows = HashMap.unionWith (unionBases (+))
+
+    addMember :: HashMap (Group b) (HashMap (PartKey b) ())
+              -> PartKey b
+              -> HashMap (Group b) (HashMap (PartKey b) ())
+    addMember members key
+        | maybe False (HashMap.member key) (HashMap.lookup group members) = members
+        | otherwise = updateNested group (HashMap.insert key ()) members
+      where
+        group :: Group b
+        group = groupOf (Proxy :: Proxy b) key
 
 -- | Preserve concrete-side invariant failures while retaining ExchangeAlgebra carry diagnostics.
 -- Invariant: checked postings never contain a wildcard side.

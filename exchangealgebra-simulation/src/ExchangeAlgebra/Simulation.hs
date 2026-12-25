@@ -130,11 +130,13 @@ Two journals (accounting and contract); one term shape (term-start derivations, 
 enumeration order, terminal settlement, and term-boundary updates); observation as a fold over
 t'ExchangeAlgebra.Simulation.Model.Snapshot'. Simultaneous stages evaluate all agents against the
 same entrance view and commit in key order. 'ExchangeAlgebra.Simulation.Model.withParallel' changes
-their evaluation strategy, preserving commit order. Stages in turn evaluate and commit each declared
-turn before the next, regardless of the parallel setting; orders may repeat or omit agents. Normal
-readers keep the entrance values, while 'ExchangeAlgebra.Simulation.Context.latest' and
-'ExchangeAlgebra.Simulation.Context.latestContracts' include earlier turns' postings, excluding the
-current turn's own postings. The acting agent's record includes its earlier turns' patches. A
+their evaluation strategy, preserving commit order.
+'ExchangeAlgebra.Simulation.Model.withTreeCommit' adds the postings of a commit to the balances in
+parallel and in another order, so the balances can round differently. Stages in turn evaluate and
+commit each declared turn before the next, regardless of both settings; orders may repeat or omit
+agents. Normal readers keep the entrance values, while 'ExchangeAlgebra.Simulation.Context.latest'
+and 'ExchangeAlgebra.Simulation.Context.latestContracts' include earlier turns' postings, excluding
+the current turn's own postings. The acting agent's record includes its earlier turns' patches. A
 completed stage in turn is observed once, even with an empty order. A stage in turn has no
 post-commit derivation variant corresponding to 'ExchangeAlgebra.Simulation.Context.stageThen'.
 Between-term boundaries retain the whole run setting. A different execution strategy is a second

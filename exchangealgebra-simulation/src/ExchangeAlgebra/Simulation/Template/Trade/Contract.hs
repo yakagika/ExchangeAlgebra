@@ -372,7 +372,7 @@ writeOff = Cohort.close
 -- same value on the Not side of the new one, cohort by cohort in the given order. The caller
 -- passes each cohort's positive indexed net, so every old cohort's net becomes exactly zero, as
 -- with 'writeOff'; the route's total is unchanged up to the rounding of the new cohort's
--- sequential index sum.
+-- index sum.
 --
 -- Preconditions (not checked): every key is due before the term and supplied by the caller's
 -- sector, and every value is that cohort's positive indexed net.
