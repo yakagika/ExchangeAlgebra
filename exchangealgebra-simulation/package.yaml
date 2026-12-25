@@ -135,6 +135,7 @@ tests:
     other-modules:
     - ContractEconomy
     - ExecutionBits
+    - TreeCommitModel
     ghc-options: [-threaded, -rtsopts]
     dependencies:
     - exchangealgebra-simulation

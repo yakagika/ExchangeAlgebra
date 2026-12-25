@@ -19,13 +19,17 @@ import Data.Binary ( Binary(get, put)
                    , Get
                    , decode
                    , encode)
+import qualified Data.Foldable as Foldable
+import Data.Proxy (Proxy(Proxy))
 import Data.Binary.Get (runGet)
 import Data.Binary.Put (runPut)
 import qualified Data.ByteString.Lazy as Bytes
 import qualified Data.HashMap.Strict as HashMap
 import qualified Data.HashSet as HashSet
-import Data.List ( inits
+import Data.List ( groupBy
+                 , inits
                  , isInfixOf
+                 , nub
                  , sort
                  , sortOn )
 import Data.Maybe (fromMaybe)
@@ -64,6 +68,7 @@ import ExchangeAlgebra.Accounting.Exchange (ExBaseClass(..))
 import qualified ExchangeAlgebra.Algebra.Internal as Raw (Alg(Single))
 import qualified ExchangeAlgebra.Journal.Transfer.Rule as Carry
 import qualified Oracle as LegacyLedger
+import TreeCommitModel (treeSum)
 
 -- | Three axes leave multiple bases in each partition component.
 type TestBase = HatBase (AccountTitles, CountUnit, CountUnit)
@@ -270,11 +275,66 @@ propIntegerNet = forAll genIntegerCase $ \sample@(LedgerCase records _) ->
                 in bounded ==> counterexample (show (records, part, entries)) $
                     netAt next part == netAt ledger part + Signed delta
 
--- | IX-2: the sequential index stays within E1 of the exact journal net.
-propExactNet :: Property
-propExactNet = forAll genFractionalCase $ \sample ->
-    let ledger = build sample
+-- | The same generated records can be appended one at a time or in consecutive batches.
+type AppendCase = TestLedger -> LedgerCase -> Gen TestLedger
+
+-- | Append each record with its own 'post'.
+appendPosts :: AppendCase
+appendPosts initial (LedgerCase records _) = pure $ Foldable.foldl' step initial records
+  where
+    step :: TestLedger -> (Int, [(PostSide, Double, TestPart)]) -> TestLedger
+    step book (note, rows) = post note (makePosting rows) book
+
+-- | Sort stably by note so each note receives one commit, preserving its posting order.
+appendGroups :: AppendCase
+appendGroups initial sample = do
+    batches <- groupedNotes sample
+    pure (Foldable.foldl' apply initial batches)
+  where
+    apply :: TestLedger -> (Int, [[Posting Double TestBase]]) -> TestLedger
+    apply book (note, groups) = postGroups note groups book
+
+-- | Randomly split each note into groups of one or two postings.
+groupedNotes :: LedgerCase -> Gen [(Int, [[Posting Double TestBase]])]
+groupedNotes (LedgerCase records _) = traverse batch runs
+  where
+    runs :: [[(Int, Rows)]]
+    runs = groupBy (\a b -> fst a == fst b) (sortOn fst records)
+
+    batch :: [(Int, Rows)] -> Gen (Int, [[Posting Double TestBase]])
+    batch [] = pure (0, [])
+    batch items@((note, _) : _) = do
+        groups <- split
+                $ map (makePosting . snd) items
+        pure (note, groups)
+
+    split :: [Posting Double TestBase] -> Gen [[Posting Double TestBase]]
+    split [] = pure []
+    split entries = do
+        width <- chooseInt (1, 2)
+
+        let (group, remaining) = splitAt width entries
+
+        rest <- split remaining
+        pure (group : rest)
+
+-- | Exercise trees with at least three leaves in the same generator as the error bounds.
+propBatchCoverage :: Property
+propBatchCoverage = checkCoverage $ forAll genFractionalCase $ \sample ->
+    forAllBlind (groupedNotes sample) $ \batches ->
+        cover 20 (any hasTree batches) "three or more groups in one commit" True
+  where
+    hasTree :: (Int, [[Posting Double TestBase]]) -> Bool
+    hasTree (_, groups) = length groups >= 3
+
+-- | IX-2: both addition orders stay within E1 of the exact journal net.
+propExactNet :: AppendCase -> Property
+propExactNet append = forAll genFractionalCase $ \sample ->
+    forAllBlind (append emptyLedger sample) $ \ledger ->
+    let parts :: [TestPart]
         parts = Set.toList $ Set.fromList [part | (_, _, _, part) <- scalars sample]
+
+        agrees :: TestPart -> Property
         agrees part =
                 let expected = exactAt part (journal ledger)
                     values = [value | (_, _, value, item) <- scalars sample, item == part]
@@ -439,11 +499,14 @@ propFlows = forAll genFractionalCase $ \sample@(LedgerCase _ query) ->
                           == Map.toAscList fresh)]
 
 -- | IX-8b: query index agrees with exact projection within E1 per base.
-propQuery :: Property
-propQuery = forAll genFractionalCase $ \sample@(LedgerCase _ query) ->
-    let ledger = build sample
-        keys = keyOf (base query) :
-            Set.toList (Set.fromList [keyOf part | (_, _, _, part) <- scalars sample])
+propQuery :: AppendCase -> Property
+propQuery append = forAll genFractionalCase $ \sample@(LedgerCase _ query) ->
+    forAllBlind (append emptyLedger sample) $ \ledger ->
+    let keys :: [TestKey]
+        keys = keyOf (base query) : Set.toList stored
+
+        stored :: Set.Set TestKey
+        stored = Set.fromList [keyOf part | (_, _, _, part) <- scalars sample]
     in forAll (elements keys) $ \key ->
         let selected = [part | (_, _, _, part) <- scalars sample,
                                keyOf part == key,
@@ -453,9 +516,12 @@ propQuery = forAll genFractionalCase $ \sample@(LedgerCase _ query) ->
             actualList = queryIn ledger key query
             actual = Map.fromList actualList
             expectedParts = Set.fromList selected
+
+            selectPart :: TestPart -> Maybe TestPart
             selectPart part
                 | keyOf part == key = Just part
                 | otherwise = Nothing
+            check :: TestPart -> Property
             check part =
                     let expected = exactAtWith selectPart part projected
                         values = [value | (_, _, value, item) <- scalars sample, item == part]
@@ -805,19 +871,22 @@ propCarry = forAll genFractionalCase $ \sample ->
 
 -- | IX-2 and IX-8b: interleave two carries with fractional postings. Compare
 -- against original postings for E1 and the current journal for E1 + E2.
-propCarrySequence :: Property
-propCarrySequence = forAll genFractionalCase $ \sample@(LedgerCase records query) ->
+propCarrySequence :: AppendCase -> Property
+propCarrySequence append = forAll genFractionalCase $ \sample@(LedgerCase records query) ->
     let (first, rest) = splitAt (length records `div` 3) records
         (second, third) = splitAt (length rest `div` 2) rest
-        beforeFirst = build (LedgerCase first query)
-        afterFirst = carryOk (< 2) 7 beforeFirst
-        append ledger entries = foldl (\current (note, items) ->
-            post note (makePosting items) current) ledger entries
-        beforeSecond = append afterFirst second
-        afterSecond = carryOk (< 8) 8 beforeSecond
-        final = append afterSecond third
-        original = build sample
-        parts = Set.toList (Set.fromList [part | (_, _, _, part) <- scalars sample])
+        sequenceBooks :: Gen (TestLedger, TestLedger, TestLedger)
+        sequenceBooks = do
+            beforeFirst  <- append emptyLedger (LedgerCase first query)
+            beforeSecond <- append (carryOk (< 2) 7 beforeFirst) (LedgerCase second query)
+            final        <- append (carryOk (< 8) 8 beforeSecond) (LedgerCase third query)
+
+            pure (beforeFirst, beforeSecond, final)
+    in forAllBlind sequenceBooks $ \(beforeFirst, beforeSecond, final) ->
+    let original = build sample
+        parts = Set.toList $ Set.fromList [part | (_, _, _, part) <- scalars sample]
+
+        check :: TestPart -> Property
         check part =
             let values = [value | (_, _, value, item) <- scalars sample, item == part]
                 e1 = errorBound values
@@ -849,14 +918,20 @@ propCarrySequence = forAll genFractionalCase $ \sample@(LedgerCase records query
 -- after carryover, including clearFlows and subsequent updates.
 propLedgerBinary :: Property
 propLedgerBinary = forAll genFractionalCase $ \sample ->
+    forAllBlind (appendGroups emptyLedger sample) $ \grouped ->
     let original = build sample
         carried = carryOk (< 2) 7 original
-        states = [original, carried, clearFlows carried]
+        states = [original, carried, clearFlows carried, grouped]
+
+        append :: TestLedger -> TestLedger
         append ledger = post 9 (makePosting [(NotSide, 0.1, (Cash, Yen, Amount))]) ledger
+
+        check :: TestLedger -> Bool
         check ledger = indexBits ledger == indexBits (roundTrip ledger)
                     && sameJournal (journal ledger) (journal (roundTrip ledger))
                     && indexBits (append ledger) == indexBits (append (roundTrip ledger))
-    in counterexample (show sample) (all check states)
+    in counterexample (show sample) $ property $
+        all check states && encode grouped == encode (roundTrip grouped)
 
 -- | Integer settlement inputs include both directions, ineligible accounts,
 -- multiple notes, and distinct bases sharing the same destination.
@@ -1621,7 +1696,11 @@ testClosing = do
             forAll (chooseInt (0, 4)) $ \dest -> checkClosing dest (build sample)
 
 -- | The tag distinguishes stored and requested elements with the same identity.
-data Tagged = Tagged Tiny Int deriving Show
+data Tagged = Tagged Tiny Int deriving (Show, Generic)
+
+instance Binary Tagged
+
+instance Binary Tiny
 
 instance Eq Tagged where
     Tagged a _ == Tagged b _ = a == b
@@ -1921,19 +2000,639 @@ checkTaggedPosts = it "preserves tagged posting prefixes and all four indexes" $
             [(k, bits l, bits r) | (k, (l, r)) <- sortOn fst (HashMap.toList (sidesIn book p))]
                 `shouldBe` [(k, bits (gross k Not), bits (gross k Hat)) | k <- ks]
 
+------------------------------------------------------------------
+-- * Fixed-tree commits
+------------------------------------------------------------------
+
+-- | Raw entries of one posting, before the algebra chooses its fold order.
+type Rows = [(PostSide, Double, TestPart)]
+
+-- | The operations applied to the opening records before a commit.
+data Entrance
+    = EmptyBook
+    | PostedBook
+    | CarriedBook
+    | ClearedBook
+    | RepostedBook
+    | ClosedBook
+    deriving (Bounded, Enum, Eq, Show)
+
+-- | Keep the original amounts for the exactness precondition, even after carryover.
+data GroupInput = GroupInput Entrance [(Int, Rows)] Int [[Rows]]
+    deriving Show
+
+-- | The first base is shared by the entrance and the new postings. The second cancels
+-- exactly, and the third has only one side. A fourth base appears only in the entrance.
+genGroupInput :: Bool -> Gen GroupInput
+genGroupInput exact = do
+    state <- elements [minBound .. maxBound]
+    note  <- elements [1, 5]
+    input <- if exact then genIntegerCase else genFractionalCase
+
+    let LedgerCase records _ = input
+        shared = (Cash, Yen, Amount)
+        cancel = closedPart
+        fresh  = (Sales, Dollar, Yen)
+        other  = (Cash, Amount, Dollar)
+
+        large :: Double
+        large = if exact then 11 else 2 ^ (53 :: Int)
+
+        prefix :: [(Int, Rows)]
+        prefix = [(1, [(NotSide, 5, shared), (HatSide, 3, other)]),
+                  (2, [(HatSide, 2, shared)])]
+
+        opening :: [(Int, Rows)]
+        opening = case state of
+            EmptyBook  -> []
+            ClosedBook -> prefix ++ [(2, [(NotSide, 3, cancel), (HatSide, 3, cancel)])]
+            _          -> prefix ++ records
+
+        row :: Rows
+        row = [(NotSide, large, shared), (NotSide, 1, shared), (NotSide, 1, shared)]
+
+        zero :: Rows
+        zero = [(HatSide, 0, fresh)]
+
+        one :: Rows
+        one = [(NotSide, 1, shared)]
+
+        end :: Rows
+        end = [(HatSide, 3, cancel), (NotSide, 3, cancel), (NotSide, 9, fresh)]
+
+        extra = map snd records
+
+        noGroups :: [[Rows]]
+        noGroups = []
+
+        zeroOnly :: [[Rows]]
+        zeroOnly = [[zero]]
+
+        single :: [[Rows]]
+        single = [[row, end] ++ extra]
+
+        pair :: [[Rows]]
+        pair = [[one], [one, end] ++ extra]
+
+        largeFirst :: [Rows]
+        largeFirst = [[(NotSide, large, shared)]]
+
+        oddTree :: [[Rows]]
+        oddTree = [largeFirst, [one], [one], [one], [end]]
+
+        withGap :: Gen [[Rows]]
+        withGap = do
+            gap      <- elements [[], [[]], [zero]]
+            position <- chooseInt (1, 2)
+
+            let (before, after) = splitAt position [largeFirst, [one], [one, end]]
+
+            pure (before ++ gap : after)
+
+    groups <- case state of
+        ClosedBook -> withGap
+        _          -> oneof [elements [noGroups, zeroOnly, single, pair, oddTree], withGap]
+
+    pure (GroupInput state opening note groups)
+
+-- | The closing carry drops this canceled base before the next commit.
+closedPart :: TestPart
+closedPart = (Products, Yen, Dollar)
+
+-- | Use the same inputs with a distinct pair of colliding coordinates. The tags are
+-- constant for each identity, so byte equality is meaningful for exact inputs.
+collisionPart :: TestPart -> (Tagged, Tagged)
+collisionPart (title, unit, _) = (Tagged first 0, Tagged second 0)
+  where
+    first :: Tiny
+    first = case title of
+        Cash     -> First
+        Products -> Second
+        _        -> Any
+    second :: Tiny
+    second = case unit of
+        Yen    -> First
+        Dollar -> Second
+        _      -> Any
+
+-- | Derive the scalar sequence directly from each posting, including repeated bases.
+groupEntries :: Partition b => [Posting Double b] -> [(BasePart b, PostSide, Double)]
+groupEntries = reverse . Foldable.foldl' add []
+  where
+    add :: Partition b
+        => [(BasePart b, PostSide, Double)]
+        -> Posting Double b
+        -> [(BasePart b, PostSide, Double)]
+    add previous = foldEntries collect previous . postingAlg
+
+    collect :: Partition b
+            => [(BasePart b, PostSide, Double)]
+            -> Double
+            -> b
+            -> [(BasePart b, PostSide, Double)]
+    collect previous value key = case hat key of
+        Not    -> (base key, NotSide, value) : previous
+        Hat    -> (base key, HatSide, value) : previous
+        HatNot -> error "Posting invariant: the side must be concrete"
+
+-- | Stored flow tables retain empty maps that the public readouts cannot distinguish.
+type FlowTables b = Map.Map Int
+                      (Map.Map (PartKey b) (Map.Map PostSide (Map.Map (BasePart b) Double)))
+
+-- | One commit and its sequential reference, with the raw terms in each leaf.
+data GroupCommit b = GroupCommit
+    { openingLedger   :: Ledger Int b
+    , treeLedger      :: Ledger Int b
+    , referenceLedger :: Ledger Int b
+    , commitNote      :: Int
+    , groupTerms      :: [[(BasePart b, PostSide, Double)]]
+    , inputParts      :: [BasePart b]
+    , observeIndex    :: Ledger Int b -> Bytes.ByteString
+    }
+
+-- | Build both ledgers from the same opening and the same ordered postings.
+groupCommit :: forall b. Partition b
+            => (Ledger Int b -> Bytes.ByteString)
+            -> (TestPart -> BasePart b)
+            -> GroupInput
+            -> GroupCommit b
+groupCommit observe project (GroupInput state records note input) = GroupCommit
+    { openingLedger   = initial
+    , treeLedger      = postGroups note groups initial
+    , referenceLedger = Foldable.foldl' (flip (post note)) initial (concat groups)
+    , commitNote      = note
+    , groupTerms      = grouped
+    , inputParts      = parts
+    , observeIndex    = observe
+    }
+  where
+    make :: Rows -> Posting Double b
+    make = foldMap (\(side, value, part) -> entry side (checked value) (project part))
+
+    append :: Ledger Int b -> (Int, Rows) -> Ledger Int b
+    append book (n, rows) = post n (make rows) book
+
+    opening :: Ledger Int b
+    opening = Foldable.foldl' append emptyLedger records
+
+    -- Invariant: the finite, bounded fixture amounts cannot overflow a carry.
+    carried :: Ledger Int b
+    carried = case carryBefore (< 3) 7 opening of
+        Left _       -> error "bounded fixture carry"
+        Right result -> result
+
+    initial :: Ledger Int b
+    initial = case state of
+        EmptyBook    -> emptyLedger
+        PostedBook   -> opening
+        CarriedBook  -> carried
+        ClearedBook  -> clearFlows opening
+        ClosedBook   -> case carryBeforeClosing (const True) 7 opening of
+            Left _       -> error "bounded fixture closing carry"
+            Right result -> result
+        RepostedBook -> append carried (1, [(HatSide, 1, (Cash, Yen, Amount))])
+
+    groups :: [[Posting Double b]]
+    groups = map (map make) input
+
+    grouped :: [[(BasePart b, PostSide, Double)]]
+    grouped = map groupEntries groups
+
+    parts :: [BasePart b]
+    parts = nub [project p | (_, _, p) <- concatMap snd records ++ concatMap concat input]
+
+-- | Include every component touched by the opening or the new postings.
+commitComponents :: forall b. Partition b => GroupCommit b -> [PartKey b]
+commitComponents commit = nub
+                        $ map (partKey (Proxy :: Proxy b))
+                        $ inputParts commit
+
+-- | Read the gross sides separately for a single base.
+sideValue :: forall b. Partition b => Ledger Int b -> BasePart b -> (Double, Double)
+sideValue book part = HashMap.lookupDefault (0, 0) part totals
+  where
+    totals = sidesIn book (partKey (Proxy :: Proxy b) part)
+
+-- | Only the requested side contributes to a gross amount.
+sideAmount :: PostSide -> PostSide -> Double -> Double
+sideAmount wanted side value
+    | wanted == side = value
+    | otherwise      = 0
+
+-- | Each missing base retains its position in the tree.
+treeDelta :: Partition b => GroupCommit b -> BasePart b -> (PostSide -> Double -> Double) -> Double
+treeDelta commit part select = treeSum
+    [ [select side value | (key, side, value) <- group, key == part]
+    | group <- groupTerms commit ]
+
+-- | Read the public flow for one note and side, retaining all matching bases.
+commitFlow :: Partition b
+           => Ledger Int b
+           -> Int
+           -> PartKey b
+           -> PostSide
+           -> Map.Map (BasePart b) Double
+commitFlow book n key side = Map.fromList (flowIn book n key side (merge HatNot wildcard))
+
+-- | Only the committed note gains the tree sum, once per base and side.
+expectedFlowAt :: forall b. Partition b
+               => GroupCommit b
+               -> Int
+               -> PartKey b
+               -> PostSide
+               -> Map.Map (BasePart b) Double
+expectedFlowAt commit n key side = Map.unionWith (+) old increments
+  where
+    old :: Map.Map (BasePart b) Double
+    old = commitFlow (openingLedger commit) n key side
+
+    increments :: Map.Map (BasePart b) Double
+    increments = Map.fromList
+        [ (part, treeDelta commit part (sideAmount side))
+        | n == commitNote commit
+        , (part, postingSide, _) <- concat (groupTerms commit)
+        , postingSide == side
+        , partKey (Proxy :: Proxy b) part == key ]
+
+-- | The fixture uses only these notes, including the carry note.
+commitNotes :: [Int]
+commitNotes = [0, 1, 2, 3, 5, 7]
+
+-- | Compare all three numeric readouts with independent sums and the entrance bits.
+groupValues :: forall b. Partition b => GroupCommit b -> Property
+groupValues commit = result
+  where
+    actual = treeLedger commit
+    parts  = inputParts commit
+
+    bits :: Double -> Word64
+    bits = castDoubleToWord64
+
+    result :: Property
+    result = conjoin
+        [ counterexample "net" $ property $ and
+            [ bits observed == bits (old + treeDelta commit part signedScalar)
+            | part <- parts
+            , let old      = getSigned (netAt (openingLedger commit) part)
+                  observed = getSigned (netAt actual part) ]
+        , counterexample "sides" $ property $ and
+            [ (bits l, bits r) == (bits (oldL + treeDelta commit part (sideAmount NotSide)),
+                                   bits (oldR + treeDelta commit part (sideAmount HatSide)))
+            | part <- parts
+            , let (l, r) = sideValue actual part
+                  (oldL, oldR) = sideValue (openingLedger commit) part ]
+        , counterexample "flows" $ property $ and
+            [ Map.map bits (commitFlow actual n key side)
+                == Map.map bits (expectedFlowAt commit n key side)
+            | n <- commitNotes, key <- commitComponents commit, side <- [NotSide, HatSide] ]
+        ]
+
+-- | Read the flow tables from the wire form of a ledger. 'flowIn' returns [] for both a missing and
+-- an empty table, so only the wire form shows which tables exist.
+storedFlows :: forall b. ( Partition b
+                          , Binary b
+                          , Binary (BasePart b)
+                          , Binary (PartKey b)
+                          , Binary (Group b) )
+            => Ledger Int b -> FlowTables b
+storedFlows = runGet decoder . encode
+  where
+    decoder :: Get (FlowTables b)
+    decoder = do
+        _ <- get :: Get (Journal.Journal Int Double b)
+        _ <- getStoredMap (getStoredMap get) :: Get (Map.Map (PartKey b)
+            (Map.Map (BasePart b) Signed))
+        _ <- getStoredMap (getStoredMap get) :: Get (Map.Map (PartKey b)
+            (Map.Map (BasePart b) (Double, Double)))
+        getStoredMap
+            $ getStoredMap
+            $ getStoredMap
+            $ getStoredMap get
+
+-- | The flow tables after the commit. A note, component, or side without a flow has no table.
+expectedFlows :: forall b. Partition b => GroupCommit b -> FlowTables b
+expectedFlows commit = Map.fromList
+    [ (n, byComponent)
+    | n <- commitNotes
+    , let byComponent = Map.fromList
+            [ (key, bySide)
+            | key <- commitComponents commit
+            , let bySide = Map.fromList
+                    [ (side, table)
+                    | side <- [NotSide, HatSide]
+                    , let table = expectedFlowAt commit n key side
+                    , not (Map.null table) ]
+            , not (Map.null bySide) ]
+    , not (Map.null byComponent) ]
+
+-- | Check public key sets and the wire domain, including empty side tables.
+groupKeys :: forall b. ( Partition b
+                        , Binary b
+                        , Binary (BasePart b)
+                        , Binary (PartKey b)
+                        , Binary (Group b) )
+          => GroupCommit b -> Property
+groupKeys commit = result
+  where
+    actual = treeLedger commit
+    added  = concat (groupTerms commit)
+
+    proxy :: Proxy b
+    proxy = Proxy
+
+    components :: [PartKey b]
+    components = commitComponents commit
+
+    memberships :: [Group b]
+    memberships = nub (map (groupOf proxy) components)
+
+    flowDomain :: FlowTables b
+               -> Map.Map Int (Map.Map (PartKey b) (Map.Map PostSide (Set.Set (BasePart b))))
+    flowDomain = Map.map
+               $ Map.map
+               $ Map.map Map.keysSet
+
+    touched :: PartKey b -> Set.Set (BasePart b)
+    touched key = Set.fromList [part | (part, _, _) <- added, partKey proxy part == key]
+
+    domain :: (Ledger Int b -> PartKey b -> HashMap.HashMap (BasePart b) a) -> Bool
+    domain readIndex = and
+        [ Set.fromList (HashMap.keys (readIndex actual key))
+            == Set.union (touched key) prior
+        | key <- components
+        , let prior = Set.fromList
+                    $ HashMap.keys
+                    $ readIndex (openingLedger commit) key ]
+
+    result :: Property
+    result = conjoin
+        [ counterexample "net domain" $ property (domain component)
+        , counterexample "side domain" $ property (domain sidesIn)
+        , counterexample "flow tables" $ property $
+            flowDomain (storedFlows actual) == flowDomain (expectedFlows commit)
+        , counterexample "group members" $ property $ and
+            [ componentsOf actual group == Set.toAscList (Set.union old new)
+            | group <- memberships
+            , let old = Set.fromList (componentsOf (openingLedger commit) group)
+                  new = Set.fromList [key | key <- components, groupOf proxy key == group,
+                                           not (Set.null (touched key))] ]
+        , counterexample "empty commit" $ property $
+            not (null added) || encode actual == encode (openingLedger commit)
+        ]
+
+-- | Compare the order of every term under each note.
+groupOrder :: forall b. Partition b => GroupCommit b -> Property
+groupOrder commit = counterexample "ordered journal" $ property $
+    ordered (treeLedger commit) == ordered (referenceLedger commit)
+  where
+    ordered :: Ledger Int b -> HashMap.HashMap Int [(Word64, b)]
+    ordered book = HashMap.map terms
+                 $ Journal.toMap
+                 $ journal book
+      where
+        terms :: Alg Double b -> [(Word64, b)]
+        terms algebra = [(castDoubleToWord64 value, key) | value :@ key <- toList algebra]
+
+-- | Compare full serialization and the fixture's index projection for exact inputs.
+groupExact :: ( Partition b, Binary b, Binary (BasePart b)
+              , Binary (PartKey b), Binary (Group b) )
+           => GroupCommit b -> Property
+groupExact commit = counterexample "exact Binary and indexes" $ property $
+    encode (treeLedger commit) == encode (referenceLedger commit) && not (groupDiffers commit)
+
+-- | Detect a difference from sequential posting in the chosen observation.
+groupDiffers :: GroupCommit b -> Bool
+groupDiffers commit = observeIndex commit (treeLedger commit)
+                   /= observeIndex commit (referenceLedger commit)
+
+-- | Verify the IX-1 bound on the original scalars rather than rounded net balances.
+boundedInput :: GroupInput -> Bool
+boundedInput (GroupInput state records _ groups) = all integer amounts && all below totals
+  where
+    extra :: Rows
+    extra = case state of
+        RepostedBook -> [(HatSide, 1, (Cash, Yen, Amount))]
+        _            -> []
+
+    rows :: Rows
+    rows = concatMap snd records ++ extra ++ concatMap concat groups
+
+    amounts :: [Double]
+    amounts = [value | (_, value, _) <- rows]
+
+    totals :: Map.Map TestPart Rational
+    totals = Map.fromListWith (+) [(part, toRational value) | (_, value, part) <- rows]
+
+    integer :: Double -> Bool
+    integer value = toRational value == fromInteger (floor value)
+
+    below :: Rational -> Bool
+    below value = value < 2 ^ (53 :: Int)
+
+-- | A collision can combine multiple original bases, so bound the entire input here.
+boundedCollision :: GroupInput -> Bool
+boundedCollision input@(GroupInput _ records _ groups) =
+    boundedInput input && sum [toRational v | (_, v, _) <- rows] + 1 < 2 ^ (53 :: Int)
+  where
+    rows :: Rows
+    rows = concatMap snd records ++ concatMap concat groups
+
+-- | The stored values are the opening values plus the fixed-tree sums.
+propGroupValues :: Property
+propGroupValues = checkCoverage $ forAll (genGroupInput False) $ \input ->
+    let commit = groupCommit indexBits id input
+    in coverShapes input commit
+     $ coverOpenings input commit
+     $ groupValues commit
+
+-- | Require enough inputs of each group shape for which another tree gives other values.
+coverShapes :: GroupInput -> GroupCommit TestBase -> Property -> Property
+coverShapes (GroupInput _ _ _ groups) commit law
+    = cover 5 (count == 1) "one group"
+    $ cover 5 (count == 2) "two groups"
+    $ cover 5 (count >= 3 && odd count) "odd count at least three"
+    $ cover 5 (count >= 5) "at least five groups"
+    $ cover 5 (any isolated interior) "one entryless group between populated groups"
+    $ cover 5 (any repeats groups) "repeated base"
+    $ cover 5 (any zeroOnly groups) "zero-only group"
+    $ cover 5 (groupDiffers commit) "different bits" law
+  where
+    count    = length groups
+    leaves   = groupTerms commit
+    interior = zip3 leaves (drop 1 leaves) (drop 2 leaves)
+
+    isolated :: ([a], [a], [a]) -> Bool
+    isolated (left, middle, right) = not (null left) && null middle && not (null right)
+
+    repeats :: [Rows] -> Bool
+    repeats group = length parts /= length (nub parts)
+      where
+        parts :: [TestPart]
+        parts = [part | (_, value, part) <- concat group, value > 0]
+
+    zeroOnly :: [Rows] -> Bool
+    zeroOnly group = not (null values) && all (== 0) values
+      where
+        values :: [Double]
+        values = [value | (_, value, _) <- concat group]
+
+-- | Require enough inputs whose bases the opening ledger holds, lacks, or dropped at a carry.
+coverOpenings :: GroupInput -> GroupCommit TestBase -> Property -> Property
+coverOpenings (GroupInput state records _ groups) commit law
+    = cover 5 (any (`elem` prior) incoming) "existing base"
+    $ cover 5 (any (`notElem` prior) incoming) "fresh base"
+    $ cover 5 restored "reposting a base dropped by closing carry" law
+  where
+    prior :: [TestPart]
+    prior = [part | (_, rows) <- records, (_, value, part) <- rows, value > 0]
+
+    incoming :: [TestPart]
+    incoming = [part | (_, value, part) <- concatMap concat groups, value > 0]
+
+    key :: TestKey
+    key = keyOf closedPart
+
+    restored :: Bool
+    restored = state == ClosedBook
+            && closedPart `elem` prior
+            && closedPart `elem` incoming
+            && key `elem` componentsOf (openingLedger commit) (fst key)
+            && not (HashMap.member closedPart (component (openingLedger commit) key))
+            && HashMap.member closedPart (component (treeLedger commit) key)
+
+-- | Preserve all touched bases, even when their nets cancel.
+propGroupKeys :: Property
+propGroupKeys = forAll (genGroupInput False) $ \input ->
+    groupKeys (groupCommit indexBits id input)
+
+-- | Compare each note in journal order, including repeated entries.
+propGroupOrder :: Property
+propGroupOrder = forAll (genGroupInput False) $ \input ->
+    groupOrder (groupCommit indexBits id input)
+
+-- | Compare the complete wire image and index bits on bounded integer inputs.
+propGroupExact :: Property
+propGroupExact = forAll (genGroupInput True `suchThat` boundedInput) $ \input ->
+    groupExact (groupCommit indexBits id input)
+
+-- | Reuse the same laws on coordinates with only two hash values.
+propGroupCollisions :: Property
+propGroupCollisions = forAll (genGroupInput False) $ \input ->
+    forAll (genGroupInput True `suchThat` boundedCollision) $ \integers ->
+        let commit = groupCommit observe collisionPart input
+            exact  = groupCommit observe collisionPart integers
+        in conjoin [groupValues commit, groupKeys commit, groupOrder commit, groupExact exact]
+  where
+    observe :: Ledger Int CollisionBase -> Bytes.ByteString
+    observe = encode
+
+-- | A carry entry follows the exact journal residual only when the index stays open.
+checkGroupRounding :: IO ()
+checkGroupRounding = do
+    let part = (Cash, Yen, Amount)
+
+        large :: Double
+        large = 2 ^ (53 :: Int)
+
+        one :: Double -> Posting Double TestBase
+        one value = makePosting [(NotSide, value, part)]
+        entries :: [Posting Double TestBase]
+        entries = map one [large, 1, 1, 1]
+        tree :: TestLedger
+        tree = postGroups 1 (map pure entries) emptyLedger
+        sequential :: TestLedger
+        sequential = Foldable.foldl' (flip (post 1)) emptyLedger entries
+        entrance :: TestLedger
+        entrance = post 1 (one large) emptyLedger
+        two :: TestLedger
+        two = postGroups 1 [[one 1], [one 1]] entrance
+        twoSequential :: TestLedger
+        twoSequential = post 1 (one 1)
+                      $ post 1 (one 1) entrance
+        reverseEntry :: Posting Double TestBase
+        reverseEntry = makePosting [(HatSide, large, part)]
+        after :: TestLedger
+        after = post 2 reverseEntry tree
+        afterSequential :: TestLedger
+        afterSequential = post 2 reverseEntry sequential
+        close :: TestLedger -> TestLedger
+        close = requireLedger . carryBeforeClosing (const True) 3
+
+    let check :: ([[Posting Double TestBase]], Double) -> IO ()
+        check (groups, expected) = do
+            let actual :: TestLedger
+                actual = postGroups 1 groups emptyLedger
+
+                reference :: TestLedger
+                reference = Foldable.foldl' (flip (post 1)) emptyLedger (concat groups)
+                terms :: TestLedger -> HashMap.HashMap Int [Alg Double TestBase]
+                terms = HashMap.map toList . Journal.toMap . journal
+
+            netAt actual part `shouldBe` Signed expected
+            terms actual `shouldBe` terms reference
+
+        big :: Posting Double TestBase
+        big = one large
+
+        unit :: Posting Double TestBase
+        unit = one 1
+
+        twoTerms :: Posting Double TestBase
+        twoTerms = makePosting [(NotSide, 1, part), (NotSide, 1, part)]
+
+    forM_ [ ([[big], [], [unit], [unit]], large + 2)
+          , ([[big], [mempty], [unit], [unit]], large + 2)
+          , ([[big], [one 0], [unit], [unit]], large + 2)
+          , ([[big], [unit], [], [unit]], large)
+          , ([[big, twoTerms]], large) ] check
+
+    netAt tree part `shouldBe` Signed (large + 2)
+    netAt sequential part `shouldBe` Signed large
+    netAt two part `shouldBe` Signed (large + 2)
+    netAt twoSequential part `shouldBe` Signed large
+    netAt after part `shouldBe` Signed 2
+    netAt afterSequential part `shouldBe` Signed 0
+    let carried = journal (close after)
+        dropped = journal (close afterSequential)
+
+    Journal.toMap carried `shouldBe` HashMap.singleton 3 (3 .@ (Not :< part))
+    Journal.toMap dropped `shouldBe` HashMap.empty
+
+-- | Run the fixed-tree laws alongside the existing sequential ledger tests.
+treeLedgerSpec :: Spec
+treeLedgerSpec = describe "tree ledger" $ do
+    it "IX-12 values follow the fixed tree bit for bit" $
+        quickProperty "tree values" propGroupValues
+    it "IX-12 preserves index keys and leaves empty commits unchanged" $
+        quickProperty "tree keys" propGroupKeys
+    it "IX-12 preserves posting order within each note" $
+        quickProperty "tree order" propGroupOrder
+    it "bounded integers preserve sequential index and ledger bytes" $
+        quickProperty "tree exact" propGroupExact
+    it "commits at least three groups often enough to exercise the tree" $
+        quickProperty "group coverage" propBatchCoverage
+    it "IX-2 E1" $ quickProperty "tree net" (propExactNet appendGroups)
+    it "IX-8b query" $ quickProperty "tree query" (propQuery appendGroups)
+    it "IX-2 and IX-8b interleaved carry" $
+        quickProperty "tree carry" (propCarrySequence appendGroups)
+    it "IX-12 holds when distinct bases share a hash" $
+        quickProperty "tree collisions" propGroupCollisions
+    it "rounding preserves empty leaves, entry order and closing residuals" checkGroupRounding
+
 -- | Register indexed-ledger laws and fixed regressions with Hspec.
 indexedLedgerSpec :: Spec
 indexedLedgerSpec = describe "indexed ledger" $ do
     checkSelection
     checkTaggedPosts
+    treeLedgerSpec
     it "IX-1 integer net" $ quickProperty "IX-1 integer net" propIntegerNet
-    it "IX-2 exact net E1" $ quickProperty "IX-2 exact net E1" propExactNet
+    it "IX-2 exact net E1" $ quickProperty "IX-2 exact net E1" (propExactNet appendPosts)
     it "IX-3 component partition agrees with wildcard query before and after carry" $
         quickProperty "IX-3 component partition and wildcard query" propComponents
     it "IX-3/IX-1 settled base reposting and IX-10 membership" $
         quickProperty "IX-3/IX-1 settled base reposting" propSettledReposting
     it "IX-4 flows and clear" $ quickProperty "IX-4 flows and clear" propFlows
-    it "IX-8b query exact E1" $ quickProperty "IX-8b query exact E1" propQuery
+    it "IX-8b query exact E1" $ quickProperty "IX-8b query exact E1" (propQuery appendPosts)
     it "IX-10 component listing" $ quickProperty "IX-10 component listing" propGroup
     it "journal posting multiset" $ quickProperty "journal posting multiset" propJournal
     it "mixed posting widths preserve ordered values at every prefix" $
@@ -1943,7 +2642,7 @@ indexedLedgerSpec = describe "indexed ledger" $ do
     it "IX-5/IX-9 carry exact rounding" $
         quickProperty "IX-5/IX-9 carry exact rounding" propCarry
     it "IX-2/IX-8b interleaved carry" $
-        quickProperty "IX-2/IX-8b interleaved carry" propCarrySequence
+        quickProperty "IX-2/IX-8b interleaved carry" (propCarrySequence appendPosts)
     it "contract carry matches full rebuild, Binary and partition indexes" testClosing
     it "IX-6 ledger Binary" $ quickProperty "IX-6 ledger Binary" propLedgerBinary
     it "IX-11 settlement and determinism" $

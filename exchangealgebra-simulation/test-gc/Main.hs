@@ -2,10 +2,12 @@
 {-# LANGUAGE DeriveAnyClass #-}
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE DerivingStrategies #-}
+{-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeFamilies #-}
+{-# LANGUAGE TypeOperators #-}
 
 -- | Write exact ledger and simulation results for comparison across RTS settings.
 module Main (main) where
@@ -29,6 +31,10 @@ import System.IO (IOMode(WriteMode), withBinaryFile)
 
 import ContractEconomy (ContractEconomy, Input, closedInput, openInput)
 import ExecutionBits (boundaryBits, observationBits)
+import TreeCommitModel ( Amounts(Rounded)
+                       , Schedule(AllStages)
+                       , chunks
+                       , fixture )
 import ExchangeAlgebra.Accounting.Account
     (AccountTitles(Cash, PrepaidExpenses, RentExpense, RetainedEarnings, Sales))
 import ExchangeAlgebra.Accounting.Closing (closingEntries)
@@ -61,7 +67,13 @@ import ExchangeAlgebra.Simulation.Ledger (LedgerPolicy(KeepAll, CarryoverEvery))
 import ExchangeAlgebra.Simulation.Ledger.Indexed (Partition(..))
 import qualified ExchangeAlgebra.Simulation.Ledger.Indexed as Indexed
 import qualified ExchangeAlgebra.Simulation.Model as Model
-import ExchangeAlgebra.Simulation.Types (mkWindowLength, singleTermWindow, toTerm)
+import ExchangeAlgebra.Simulation.Record (Val)
+import ExchangeAlgebra.Simulation.Template.Trade.Contract (ContractBase)
+import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes (AccountBase)
+import ExchangeAlgebra.Simulation.Types ( Term
+                                        , mkWindowLength
+                                        , singleTermWindow
+                                        , toTerm )
 
 data Owner = Owner !Int
     deriving stock (Eq, Ord, Show, Generic)
@@ -408,7 +420,7 @@ carryCases = concatMap observe inputs
 -- Use the same collision and rounding cases as the tagged posting prefix test.
 indexedCases :: [Result]
 indexedCases =
-    concat
+    treeCases ++ concat
         [ ("indexed-prefix-" <> show i, encode book) :
           [ ("indexed-carry-" <> show (i, cut, dest, closing), encode result)
           | cut <- [1, 2, 3]
@@ -420,6 +432,30 @@ indexedCases =
         | (i, book) <- zip [0 :: Int ..] (scanl apply Indexed.emptyLedger rows)
         ]
   where
+    -- Keep different tags on equal keys across groups and across the entrance.
+    treeCases :: [Result]
+    treeCases =
+        [ ("indexed-tree-" <> show (size, prefix), encode result)
+        | size <- [1, 2, 3]
+        , prefix <- [0, 2]
+        , let entrance :: Indexed.Ledger Int MarkedBase
+              entrance = foldl' apply Indexed.emptyLedger (take prefix rows)
+
+              result :: Indexed.Ledger Int MarkedBase
+              result = Indexed.postGroups 1 (chunks size postings) entrance
+        ]
+
+    postings :: [Posting Double MarkedBase]
+    postings =
+        [ term NotSide (2 ^ (53 :: Int)) a
+        , term NotSide 1 (Mark 1 30, Mark 1 31)
+        , term HatSide 2 b
+        , term NotSide 1 (Mark 1 40, Mark 1 41)
+        , term NotSide 3 c
+        , term NotSide 1 (Mark 1 50, Mark 1 51)
+        , term HatSide 1 (Mark 2 60, Mark 1 61)
+        ]
+
     a :: (Mark, Mark)
     a = (Mark 1 10, Mark 1 11)
 
@@ -452,32 +488,73 @@ indexedCases =
           -> Indexed.Ledger Int MarkedBase
     apply book (n, items) = Indexed.post n items book
 
-simulationResults :: Input -> LedgerPolicy -> Eval.Par -> [Result]
-simulationResults input retention parallel =
+-- | Encode whole runs of the contract economy and the fixed-tree fixture.
+simulationResults :: forall m. ( Eval.Sig m
+                               , Binary (Model.ObsEnvT m)
+                               , Model.CommonT m ~ ()
+                               , Binary (Model.RecordT m Val)
+                               , Model.TermT m ~ Term
+                               , Model.BaseT m ~ AccountBase
+                               , Model.CBaseT m ~ ContractBase )
+                  => Model.Model m
+                  -> LedgerPolicy
+                  -> Eval.Par
+                  -> [Result]
+simulationResults model retention parallel =
     [ ("observations", encode (map observationBits (reverse snapshots)))
     , ("boundary", boundaryBits final)
     ]
   where
-    model = checked "model" (Model.mkModel @ContractEconomy input)
+    configured :: Model.Model m
     configured = Model.withRetention retention (Model.withParallel parallel model)
-    spec = checked "spec" (Model.specOf configured)
-    run = Eval.Run (toTerm 0, toTerm 3) 1729
-    (snapshots, final) = checked "run" (Eval.runAll spec run (flip (:)) [])
 
+    spec :: Eval.Spec m
+    spec = checked "spec" (Model.specOf configured)
+
+    run :: Eval.Run Term
+    run = Eval.Run (toTerm 0, toTerm 3) 1729
+    (snapshots, final) = checked "run"
+                       $ Eval.runAll spec run (flip (:)) []
+
+-- | Run both contract economies with the default and the tree commit under each retention policy.
 simulationCases :: IO [Result]
 simulationCases = fmap concat $ forM inputs $ \(name, input) ->
     fmap concat $ forM policies $ \(policy, retention) -> do
-        let label = name <> "-" <> policy
+        let label      = name <> "-" <> policy
             sequential = simulationResults input retention Eval.Sequential
-            parallel = simulationResults input retention (Eval.ParChunk 1)
+            parallel   = simulationResults input retention (Eval.ParChunk 1)
+
+            named :: String -> [Result] -> [Result]
             named strategy cases =
                 [(label <> "-" <> strategy <> "-" <> part, bytes) | (part, bytes) <- cases]
         compareResults label sequential parallel
         pure (named "sequential" sequential <> named "par-chunk" parallel)
   where
-    inputs = [("closed", closedInput), ("open", openInput)]
+    inputs :: [(String, Model.Model ContractEconomy)]
+    inputs = concatMap versions [("closed", closedInput), ("open", openInput)]
+
+    versions :: (String, Input) -> [(String, Model.Model ContractEconomy)]
+    versions (name, input) =
+        [ (name, model), (name <> "-tree", Model.withTreeCommit model) ]
+      where
+        model :: Model.Model ContractEconomy
+        model = checked "model" (Model.mkModel @ContractEconomy input)
+
     interval = checked "carryover interval" (mkWindowLength 2)
+
+    policies :: [(String, LedgerPolicy)]
     policies = [("keep-all", KeepAll), ("carryover", CarryoverEvery interval singleTermWindow)]
+
+-- | Compare both evaluation strategies before writing either result to the GC probe.
+treeSimulationCases :: IO [Result]
+treeSimulationCases = do
+    let model      = Model.withTreeCommit (fixture 130 Rounded AllStages)
+        sequential = simulationResults model KeepAll Eval.Sequential
+        parallel   = simulationResults model KeepAll (Eval.ParChunk 1)
+
+    compareResults "tree fixture" sequential parallel
+    pure $ [("tree-serial-" <> name, payload) | (name, payload) <- sequential]
+        <> [("tree-parallel-" <> name, payload) | (name, payload) <- parallel]
 
 -- | Compare shared and fresh elements across a late split in two varying columns.
 splitCases :: IO [Result]
@@ -533,19 +610,20 @@ transferCases = do
 main :: IO ()
 main = do
     args <- getArgs
-    doubles <- ledgerCases "double" fromInteger castDoubleToWord64
-    decimals <- ledgerCases "decimal" fromInteger (id @MoneyDecimal)
-    opaque <- wholeBaseCases
+    doubles    <- ledgerCases "double" fromInteger castDoubleToWord64
+    decimals   <- ledgerCases "decimal" fromInteger (id @MoneyDecimal)
+    opaque     <- wholeBaseCases
     simulation <- simulationCases
-    split <- splitCases
-    transfers <- transferCases
+    tree       <- treeSimulationCases
+    split      <- splitCases
+    transfers  <- transferCases
     let note n = fromList [fromIntegral (n + i) .@ Not :< (Cash, Owner i, Yen)
                           | i <- [1..128]] Journal..| n
         settled = Journal.toAlg (bar (Journal.fromList (map note [1..4]))) :: Ledger Double
     unless (length (toList settled) == 128) (die "expected 128 distinct residuals")
     let results = [("map-notes-bar", encode (toList settled))]
                <> carryCases <> indexedCases <> transfers <> split
-               <> doubles <> decimals <> opaque <> simulation
+               <> doubles <> decimals <> opaque <> simulation <> tree
     case args of
         [] -> mapM_ (\(name, bytes) -> putStrLn (name <> " " <> show (Bytes.length bytes))) results
         [path] -> withBinaryFile path WriteMode $ \handle ->
