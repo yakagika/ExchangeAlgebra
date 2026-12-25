@@ -9,10 +9,11 @@
 -- | Economic readouts over the index readouts of the accounting and contract ledgers. This
 -- fixed-price input-output template layer uses the stage view's t'Readers', contract cohorts, and
 -- valuation tables, and is consumed by stages, observations, and tests. Read the stock and flow
--- readouts first, then the capital readouts. Every value is read from the 'Double'
+-- readouts first, then the capital readouts. Every balance and flow is read from the 'Double'
 -- indexes and differs from the exact sum of the original entries by at most the index error
--- bound E1 (see "ExchangeAlgebra.Simulation.Ledger.Indexed"). Only unit conversions that need a
--- missing price can fail. Folds follow ascending key order: per-cohort parts are clipped at zero
+-- bound E1 (see "ExchangeAlgebra.Simulation.Ledger.Indexed"). Unit conversions and sums over
+-- several balances add their own rounding. Only unit conversions that need a missing price can
+-- fail. Folds follow ascending key order: per-cohort parts are clipped at zero
 -- before addition, and per-unit balances are clipped before conversion. Direct callers must supply
 -- nonnegative concrete identifiers. Flow events are carried by the 'readEvents' field of
 -- t'Reading', except for 'receivedOf', which takes its event as an argument.

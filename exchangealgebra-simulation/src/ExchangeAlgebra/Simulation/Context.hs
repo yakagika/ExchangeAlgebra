@@ -279,8 +279,9 @@ population = readFrame frameAgents
 --
 -- * Meaning: 'ExchangeAlgebra.Simulation.Types.readNet' of a base @k@ is the ExchangeAlgebra net
 --   @norm (proj [Not:<k] j) - norm (proj [Hat:<k] j)@ of the frozen journal @j@;
---   'ExchangeAlgebra.Simulation.Types.readQuery' of a component and a query is @proj [q] j@ within
---   that component, with one-way wildcards.
+--   'ExchangeAlgebra.Simulation.Types.readQuery' of a component and a query lists the same net for
+--   every base of the component that matches the query's base, with one-way wildcards. The query's
+--   hat is ignored.
 -- * Numeric contract: within E1 of the exact readout of the journal (IX-2), and within E1 + E2
 --   after a carryover (IX-8b), as "ExchangeAlgebra.Simulation.Ledger.Indexed" states.
 -- * Summation order: the index adds each posting's entries sequentially in 'Double', in posting
