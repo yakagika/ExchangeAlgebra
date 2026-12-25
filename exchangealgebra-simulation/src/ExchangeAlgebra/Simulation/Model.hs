@@ -55,7 +55,6 @@ module ExchangeAlgebra.Simulation.Model
   , modelSetup
   , withParallel
   , withTreeCommit
-  , commitGroupSize
   , withRetention
     -- * Evaluator entrances of a model value
   , specOf
@@ -241,14 +240,20 @@ withParallel strategy built = built { builtParallel = strategy }
 
 -- | Commits simultaneous stages in parallel, for example
 -- @runModelWith (withTreeCommit . withParallel strategy)@. By default the evaluator adds the
--- postings of a stage to the ledgers one agent at a time, on one core. With this setting it divides
--- the agents, in key order, into at most 64 groups of consecutive agents, sums the entries of each
--- group, adds neighboring groups in pairs, level by level, and adds the total to the ledgers.
--- 'commitGroupSize' returns the size of the groups.
+-- postings of a stage to the ledgers one agent at a time, on one core. With this setting it assigns
+-- the agents, in key order, round-robin to 61 groups, sums the entries of each group, adds
+-- neighboring groups in pairs, level by level, and adds the total to the ledgers.
 --
--- The division depends only on the number of agents in the model. For the same build, model, and
+-- Agents with neighboring keys go to different groups, which can spread the work more evenly when a
+-- few neighbors, such as the banks among many households, have most of the entries. Agents whose
+-- positions in key order differ by a multiple of 61 share a group, and the entries of one agent are
+-- never divided. An agent or a group with a large share of all entries therefore limits the gain
+-- from more cores.
+--
+-- The group of an agent depends only on its position in key order. For the same build, model, and
 -- run, the results are therefore bit-for-bit identical for every number of cores (@+RTS -N@) and
--- for every valid 'withParallel' strategy.
+-- for every valid 'withParallel' strategy. A later version that groups the agents differently could
+-- change the rounding of the results, and the ChangeLog would say so.
 --
 -- They can differ from the results of the default commit, because the rounding of floating-point
 -- sums depends on the order of addition (law IX-12 of "ExchangeAlgebra.Simulation.Ledger.Indexed"):
@@ -269,24 +274,7 @@ withParallel strategy built = built { builtParallel = strategy }
 -- ('ExchangeAlgebra.Simulation.Context.stageInTurn'), which commit one turn at a time, or the
 -- carryover at the end of a term, which runs on one core.
 withTreeCommit :: Model m -> Model m
-withTreeCommit built = built { builtCommit = Eval.CommitTree size }
-  where
-    size :: Int
-    size = Eval.treeGroupSize
-         $ Map.size
-         $ setupAgents
-         $ builtSetup built
-
--- | The number of consecutive agents in each commit group under 'withTreeCommit', or 'Nothing'
--- under the default commit. For @n@ agents it is the smallest size that makes at most 64 groups,
--- @max 1 (ceiling (n / 64))@. The last group can be smaller. Record the size with a run: together
--- with the build, the model, and the run setting, it determines the rounding of the results. If a
--- later version changes this rule, models that use 'withTreeCommit' will round differently, and the
--- ChangeLog will say so.
-commitGroupSize :: Model m -> Maybe Int
-commitGroupSize built = case builtCommit built of
-  Eval.CommitSequential -> Nothing
-  Eval.CommitTree size  -> Just size
+withTreeCommit built = built { builtCommit = Eval.CommitTree Eval.treeGroups }
 
 -- | Changes how much ledger history the run keeps. As 'withParallel', a choice of how to run: the
 -- readouts and the observed rows do not depend on it as long as the retained window covers every

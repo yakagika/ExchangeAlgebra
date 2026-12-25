@@ -5,17 +5,17 @@
 ### Added
 
 - Apply `Model.withTreeCommit` to a model to commit its simultaneous stages in
-  parallel. The evaluator divides the agents into at most 64 groups, sums the
-  entries of the groups in parallel, and adds the sums in a fixed order. The
-  results do not depend on the number of cores, but the balances can round
-  differently from those of the default commit, which is unchanged.
-  `Model.commitGroupSize` returns the number of agents in each group. In a
-  benchmark, a term with 16,000 or 64,000 firms took 45% to 49% less time on 6
-  cores than with the default commit, and peak live memory was between 4% lower
-  and 7% higher.
+  parallel. The evaluator assigns the agents, in key order, round-robin to 61
+  groups, sums the entries of the groups in parallel, and adds the sums along a
+  fixed binary tree. The results do not depend on the number of cores, but the
+  balances can round differently from those of the default commit, which is
+  unchanged. In a benchmark with 16,000 and 64,000 firms on five trade networks,
+  a term took 35% to 50% less time on 6 cores than with the default commit. The
+  mean peak live memory of repeated runs was up to 9% higher, depending on the
+  network.
 
-- Use `Ledger.Indexed.postGroups` to append groups of postings to a ledger in the
-  same way.
+- Use `Ledger.Indexed.postGroups` to append many postings to a ledger in the
+  same way, with a number of groups that you choose.
 
 ### Changed
 

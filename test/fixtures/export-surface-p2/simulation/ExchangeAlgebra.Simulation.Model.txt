@@ -46,7 +46,6 @@ checkRunWith
 chunkJournals
 chunkRows
 chunkTerm
-commitGroupSize
 contractJournal
 emptyEnv
 emptyObsEnv

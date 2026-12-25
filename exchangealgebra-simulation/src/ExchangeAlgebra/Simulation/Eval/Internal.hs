@@ -37,7 +37,7 @@ module ExchangeAlgebra.Simulation.Eval.Internal
   , SharedUpdate
   , Par(..)
   , Commit(..)
-  , treeGroupSize
+  , treeGroups
   , settleTerm
   , wrapLedgerError
   , StageFn
@@ -103,7 +103,7 @@ import Control.Parallel.Strategies ( parListChunk
                                    , runEval
                                    , using )
 import qualified Data.HashSet as HashSet
-import Data.List (elemIndex, unfoldr)
+import Data.List (elemIndex)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (mapMaybe)
@@ -172,24 +172,17 @@ data Par
 -- at a time, regardless of this setting.
 data Commit
   = CommitSequential -- ^ One agent at a time, in ascending key order.
-  | CommitTree Int   -- ^ Groups of this many consecutive agents in ascending key order, added
-                     --   along the fixed tree of 'Indexed.postGroups'. The size is positive.
+  | CommitTree Int   -- ^ All agents together with 'Indexed.postGroups', in ascending key order.
+                     --   The number is the number of groups, which must be positive.
   deriving stock (Eq, Show)
 
--- | The group size of 'ExchangeAlgebra.Simulation.Model.withTreeCommit' for this many agents: the
--- smallest size that makes at most 64 groups. It depends on the number of agents alone, so the
--- rounding of a run does not change with the number of cores. Changing this rule changes the
--- rounding of every model that uses the setting.
-treeGroupSize :: Int -> Int
-treeGroupSize agents = max 1 (1 + (agents - 1) `div` 64)
-
--- | Consecutive groups of a positive size; the last may be smaller.
-consecutive :: forall a. Int -> [a] -> [[a]]
-consecutive size = unfoldr next
-  where
-    next :: [a] -> Maybe ([a], [a])
-    next []     = Nothing
-    next values = Just (splitAt size values)
+-- | The number of groups of 'ExchangeAlgebra.Simulation.Model.withTreeCommit'. It does not depend
+-- on the number of cores, so neither does the rounding of a run. It is prime, so agents at a
+-- regular interval in key order, such as one bank after every eight firms, cycle through all 61
+-- groups unless the interval is a multiple of 61. Changing it can change the rounding of every
+-- model that uses the setting.
+treeGroups :: Int
+treeGroups = 61
 
 -- | Active event names in execution order, followed by mandatory settlement.
 scheduleIdentities :: Sig m => ModelSpec m -> [Text]
@@ -405,7 +398,7 @@ mkSpec input
   | Just name <- duplicateStage = Left (DuplicateStage name)
   | name : _ <- reservedNames = Left (ReservedStageEvent name)
   | ParChunk size <- msPar input, size <= 0 = Left (InvalidParallelChunk size)
-  | CommitTree size <- msCommit input, size <= 0 = Left (InvalidParallelChunk size)
+  | CommitTree count <- msCommit input, count <= 0 = Left (InvalidParallelChunk count)
   | otherwise = do
       validateSchedule writtenFields rules
       mapM_ validateBehavior (zip [1..] events)
@@ -1337,16 +1330,18 @@ commitStage context@(Execution (Spec input) _ term _ _) ix event
       committed :: Ledgers m
       committed = case msCommit input of
         CommitSequential -> foldl' commit ledgers outputs
-        CommitTree size  -> commitGroups (consecutive size outputs)
+        CommitTree count -> commitGroups count
 
       -- The two ledgers are independent, so one of them is a spark.
-      commitGroups :: [[StageOut m w]] -> Ledgers m
-      commitGroups groups = runEval $ do
-        accounts  <- rpar $ Indexed.postGroups note
-                                               (map (map soLedger) groups)
+      commitGroups :: Int -> Ledgers m
+      commitGroups count = runEval $ do
+        accounts  <- rpar $ Indexed.postGroups count
+                                               note
+                                               (map soLedger outputs)
                                                (accountLedger ledgers)
-        contracts <- rseq $ Indexed.postGroups note
-                                               (map (map soContracts) groups)
+        contracts <- rseq $ Indexed.postGroups count
+                                               note
+                                               (map soContracts outputs)
                                                (contractLedger ledgers)
         pure Ledgers { accountLedger  = accounts
                      , contractLedger = contracts }

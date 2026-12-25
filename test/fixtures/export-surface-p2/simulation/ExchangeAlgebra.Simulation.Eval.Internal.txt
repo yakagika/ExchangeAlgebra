@@ -87,7 +87,7 @@ ssRule
 ssSelect
 stRun
 startTerm
-treeGroupSize
+treeGroups
 upObs
 upRun
 validateRun

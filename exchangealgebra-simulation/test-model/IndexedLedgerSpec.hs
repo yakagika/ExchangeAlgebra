@@ -68,7 +68,7 @@ import ExchangeAlgebra.Accounting.Exchange (ExBaseClass(..))
 import qualified ExchangeAlgebra.Algebra.Internal as Raw (Alg(Single))
 import qualified ExchangeAlgebra.Journal.Transfer.Rule as Carry
 import qualified Oracle as LegacyLedger
-import TreeCommitModel (treeSum)
+import TreeCommitModel (roundRobin, treeSum)
 
 -- | Three axes leave multiple bases in each partition component.
 type TestBase = HatBase (AccountTitles, CountUnit, CountUnit)
@@ -275,7 +275,7 @@ propIntegerNet = forAll genIntegerCase $ \sample@(LedgerCase records _) ->
                 in bounded ==> counterexample (show (records, part, entries)) $
                     netAt next part == netAt ledger part + Signed delta
 
--- | The same generated records can be appended one at a time or in consecutive batches.
+-- | The same generated records can be appended one at a time or in groups.
 type AppendCase = TestLedger -> LedgerCase -> Gen TestLedger
 
 -- | Append each record with its own 'post'.
@@ -291,32 +291,22 @@ appendGroups initial sample = do
     batches <- groupedNotes sample
     pure (Foldable.foldl' apply initial batches)
   where
-    apply :: TestLedger -> (Int, [[Posting Double TestBase]]) -> TestLedger
-    apply book (note, groups) = postGroups note groups book
+    apply :: TestLedger -> (Int, Int, [Posting Double TestBase]) -> TestLedger
+    apply book (note, groups, postings) = postGroups groups note postings book
 
--- | Randomly split each note into groups of one or two postings.
-groupedNotes :: LedgerCase -> Gen [(Int, [[Posting Double TestBase]])]
+-- | Collect the postings of each note and draw a number of groups for them, up to one more than
+-- the postings can fill.
+groupedNotes :: LedgerCase -> Gen [(Int, Int, [Posting Double TestBase])]
 groupedNotes (LedgerCase records _) = traverse batch runs
   where
     runs :: [[(Int, Rows)]]
     runs = groupBy (\a b -> fst a == fst b) (sortOn fst records)
 
-    batch :: [(Int, Rows)] -> Gen (Int, [[Posting Double TestBase]])
-    batch [] = pure (0, [])
+    batch :: [(Int, Rows)] -> Gen (Int, Int, [Posting Double TestBase])
+    batch [] = pure (0, 1, [])
     batch items@((note, _) : _) = do
-        groups <- split
-                $ map (makePosting . snd) items
-        pure (note, groups)
-
-    split :: [Posting Double TestBase] -> Gen [[Posting Double TestBase]]
-    split [] = pure []
-    split entries = do
-        width <- chooseInt (1, 2)
-
-        let (group, remaining) = splitAt width entries
-
-        rest <- split remaining
-        pure (group : rest)
+        groups <- chooseInt (1, length items + 1)
+        pure (note, groups, map (makePosting . snd) items)
 
 -- | Exercise trees with at least three leaves in the same generator as the error bounds.
 propBatchCoverage :: Property
@@ -324,8 +314,8 @@ propBatchCoverage = checkCoverage $ forAll genFractionalCase $ \sample ->
     forAllBlind (groupedNotes sample) $ \batches ->
         cover 20 (any hasTree batches) "three or more groups in one commit" True
   where
-    hasTree :: (Int, [[Posting Double TestBase]]) -> Bool
-    hasTree (_, groups) = length groups >= 3
+    hasTree :: (Int, Int, [Posting Double TestBase]) -> Bool
+    hasTree (_, groups, postings) = min groups (length postings) >= 3
 
 -- | IX-2: both addition orders stay within E1 of the exact journal net.
 propExactNet :: AppendCase -> Property
@@ -2017,8 +2007,9 @@ data Entrance
     | ClosedBook
     deriving (Bounded, Enum, Eq, Show)
 
--- | Keep the original amounts for the exactness precondition, even after carryover.
-data GroupInput = GroupInput Entrance [(Int, Rows)] Int [[Rows]]
+-- | The entrance, its records, the committed note, the number of groups, and the postings to
+-- commit. Keep the original amounts for the exactness precondition, even after carryover.
+data GroupInput = GroupInput Entrance [(Int, Rows)] Int Int [Rows]
     deriving Show
 
 -- | The first base is shared by the entrance and the new postings. The second cancels
@@ -2062,38 +2053,57 @@ genGroupInput exact = do
 
         extra = map snd records
 
-        noGroups :: [[Rows]]
-        noGroups = []
+        nothing :: (Int, [Rows])
+        nothing = (2, [])
 
-        zeroOnly :: [[Rows]]
-        zeroOnly = [[zero]]
+        zeroOnly :: (Int, [Rows])
+        zeroOnly = (1, [zero])
 
-        single :: [[Rows]]
-        single = [[row, end] ++ extra]
+        single :: (Int, [Rows])
+        single = (1, [row, end] ++ extra)
 
-        pair :: [[Rows]]
-        pair = [[one], [one, end] ++ extra]
+        pair :: (Int, [Rows])
+        pair = (2, [one, one, end] ++ extra)
 
-        largeFirst :: [Rows]
-        largeFirst = [[(NotSide, large, shared)]]
+        largeFirst :: Rows
+        largeFirst = [(NotSide, large, shared)]
 
-        oddTree :: [[Rows]]
-        oddTree = [largeFirst, [one], [one], [one], [end]]
+        oddTree :: (Int, [Rows])
+        oddTree = (5, [largeFirst, one, one, one, end])
 
-        withGap :: Gen [[Rows]]
+        secondRound :: (Int, [Rows])
+        secondRound = (3, [largeFirst, one, one, one, one, end] ++ extra)
+
+        spareGroups :: (Int, [Rows])
+        spareGroups = (8, [largeFirst, one, one, one, end])
+
+        twoOfMany :: (Int, [Rows])
+        twoOfMany = (7, [one, end])
+
+        withGap :: Gen (Int, [Rows])
         withGap = do
-            gap      <- elements [[], [[]], [zero]]
+            gap      <- elements [[], zero]
             position <- chooseInt (1, 2)
 
-            let (before, after) = splitAt position [largeFirst, [one], [one, end]]
+            let (before, after) = splitAt position [largeFirst, one, one, end]
 
-            pure (before ++ gap : after)
+            pure (4, before ++ gap : after)
 
-    groups <- case state of
+        shapes :: [(Int, [Rows])]
+        shapes = [ nothing
+                 , zeroOnly
+                 , single
+                 , pair
+                 , oddTree
+                 , secondRound
+                 , spareGroups
+                 , twoOfMany ]
+
+    (groups, postings) <- case state of
         ClosedBook -> withGap
-        _          -> oneof [elements [noGroups, zeroOnly, single, pair, oddTree], withGap]
+        _          -> oneof [elements shapes, withGap]
 
-    pure (GroupInput state opening note groups)
+    pure (GroupInput state opening note groups postings)
 
 -- | The closing carry drops this canceled base before the next commit.
 closedPart :: TestPart
@@ -2114,6 +2124,18 @@ collisionPart (title, unit, _) = (Tagged first 0, Tagged second 0)
         Yen    -> First
         Dollar -> Second
         _      -> Any
+
+-- | Project to the same pair, with a tag that can differ between equal bases.
+taggedPart :: TestPart -> (Tagged, Tagged)
+taggedPart part@(_, _, measure) = (Tagged first tag, Tagged second tag)
+  where
+    (Tagged first _, Tagged second _) = collisionPart part
+
+    tag :: Int
+    tag = case measure of
+        Yen    -> 1
+        Dollar -> 2
+        _      -> 3
 
 -- | Derive the scalar sequence directly from each posting, including repeated bases.
 groupEntries :: Partition b => [Posting Double b] -> [(BasePart b, PostSide, Double)]
@@ -2156,10 +2178,10 @@ groupCommit :: forall b. Partition b
             -> (TestPart -> BasePart b)
             -> GroupInput
             -> GroupCommit b
-groupCommit observe project (GroupInput state records note input) = GroupCommit
+groupCommit observe project (GroupInput state records note groups input) = GroupCommit
     { openingLedger   = initial
-    , treeLedger      = postGroups note groups initial
-    , referenceLedger = Foldable.foldl' (flip (post note)) initial (concat groups)
+    , treeLedger      = postGroups groups note postings initial
+    , referenceLedger = Foldable.foldl' (flip (post note)) initial postings
     , commitNote      = note
     , groupTerms      = grouped
     , inputParts      = parts
@@ -2192,14 +2214,14 @@ groupCommit observe project (GroupInput state records note input) = GroupCommit
             Right result -> result
         RepostedBook -> append carried (1, [(HatSide, 1, (Cash, Yen, Amount))])
 
-    groups :: [[Posting Double b]]
-    groups = map (map make) input
+    postings :: [Posting Double b]
+    postings = map make input
 
     grouped :: [[(BasePart b, PostSide, Double)]]
-    grouped = map groupEntries groups
+    grouped = map groupEntries (roundRobin groups postings)
 
     parts :: [BasePart b]
-    parts = nub [project p | (_, _, p) <- concatMap snd records ++ concatMap concat input]
+    parts = nub [project p | (_, _, p) <- concatMap snd records ++ concat input]
 
 -- | Include every component touched by the opening or the new postings.
 commitComponents :: forall b. Partition b => GroupCommit b -> [PartKey b]
@@ -2407,7 +2429,7 @@ groupDiffers commit = observeIndex commit (treeLedger commit)
 
 -- | Verify the IX-1 bound on the original scalars rather than rounded net balances.
 boundedInput :: GroupInput -> Bool
-boundedInput (GroupInput state records _ groups) = all integer amounts && all below totals
+boundedInput (GroupInput state records _ _ postings) = all integer amounts && all below totals
   where
     extra :: Rows
     extra = case state of
@@ -2415,7 +2437,7 @@ boundedInput (GroupInput state records _ groups) = all integer amounts && all be
         _            -> []
 
     rows :: Rows
-    rows = concatMap snd records ++ extra ++ concatMap concat groups
+    rows = concatMap snd records ++ extra ++ concat postings
 
     amounts :: [Double]
     amounts = [value | (_, value, _) <- rows]
@@ -2431,11 +2453,11 @@ boundedInput (GroupInput state records _ groups) = all integer amounts && all be
 
 -- | A collision can combine multiple original bases, so bound the entire input here.
 boundedCollision :: GroupInput -> Bool
-boundedCollision input@(GroupInput _ records _ groups) =
+boundedCollision input@(GroupInput _ records _ _ postings) =
     boundedInput input && sum [toRational v | (_, v, _) <- rows] + 1 < 2 ^ (53 :: Int)
   where
     rows :: Rows
-    rows = concatMap snd records ++ concatMap concat groups
+    rows = concatMap snd records ++ concat postings
 
 -- | The stored values are the opening values plus the fixed-tree sums.
 propGroupValues :: Property
@@ -2447,17 +2469,21 @@ propGroupValues = checkCoverage $ forAll (genGroupInput False) $ \input ->
 
 -- | Require enough inputs of each group shape for which another tree gives other values.
 coverShapes :: GroupInput -> GroupCommit TestBase -> Property -> Property
-coverShapes (GroupInput _ _ _ groups) commit law
-    = cover 5 (count == 1) "one group"
-    $ cover 5 (count == 2) "two groups"
-    $ cover 5 (count >= 3 && odd count) "odd count at least three"
-    $ cover 5 (count >= 5) "at least five groups"
+coverShapes (GroupInput _ _ _ count postings) commit law
+    = cover 5 (used == 1) "one group"
+    $ cover 5 (used == 2) "two groups"
+    $ cover 5 (used >= 3 && odd used) "odd count at least three"
+    $ cover 5 (used >= 5) "at least five groups"
+    $ cover 5 (count >= 3 && size > count) "a second round over at least three groups"
+    $ cover 5 (size > 0 && size < count) "more groups than postings"
     $ cover 5 (any isolated interior) "one entryless group between populated groups"
     $ cover 5 (any repeats groups) "repeated base"
     $ cover 5 (any zeroOnly groups) "zero-only group"
     $ cover 5 (groupDiffers commit) "different bits" law
   where
-    count    = length groups
+    size     = length postings
+    used     = min count size
+    groups   = roundRobin count postings
     leaves   = groupTerms commit
     interior = zip3 leaves (drop 1 leaves) (drop 2 leaves)
 
@@ -2478,7 +2504,7 @@ coverShapes (GroupInput _ _ _ groups) commit law
 
 -- | Require enough inputs whose bases the opening ledger holds, lacks, or dropped at a carry.
 coverOpenings :: GroupInput -> GroupCommit TestBase -> Property -> Property
-coverOpenings (GroupInput state records _ groups) commit law
+coverOpenings (GroupInput state records _ _ postings) commit law
     = cover 5 (any (`elem` prior) incoming) "existing base"
     $ cover 5 (any (`notElem` prior) incoming) "fresh base"
     $ cover 5 restored "reposting a base dropped by closing carry" law
@@ -2487,7 +2513,7 @@ coverOpenings (GroupInput state records _ groups) commit law
     prior = [part | (_, rows) <- records, (_, value, part) <- rows, value > 0]
 
     incoming :: [TestPart]
-    incoming = [part | (_, value, part) <- concatMap concat groups, value > 0]
+    incoming = [part | (_, value, part) <- concat postings, value > 0]
 
     key :: TestKey
     key = keyOf closedPart
@@ -2526,6 +2552,28 @@ propGroupCollisions = forAll (genGroupInput False) $ \input ->
     observe :: Ledger Int CollisionBase -> Bytes.ByteString
     observe = encode
 
+-- | Equal bases can differ in a field that equality ignores. The amounts do not depend on it.
+propGroupTags :: Property
+propGroupTags = checkCoverage $ forAll (genGroupInput False) $ \input ->
+    let commit = groupCommit observe taggedPart input
+    in cover 20 (mixed input) "equal bases with different tags"
+     $ conjoin [groupValues commit, groupKeys commit, groupOrder commit]
+  where
+    observe :: Ledger Int CollisionBase -> Bytes.ByteString
+    observe = encode
+
+    -- A new entry meets an entry whose base is equal, but whose encoding differs in the tag.
+    mixed :: GroupInput -> Bool
+    mixed (GroupInput _ records _ _ postings) = or
+        [ one == other && encode one /= encode other
+        | one <- tagged new, other <- tagged (concatMap snd records ++ new) ]
+      where
+        new :: Rows
+        new = concat postings
+
+        tagged :: Rows -> [(Tagged, Tagged)]
+        tagged rows = map taggedPart (nub [part | (_, value, part) <- rows, value > 0])
+
 -- | A carry entry follows the exact journal residual only when the index stays open.
 checkGroupRounding :: IO ()
 checkGroupRounding = do
@@ -2539,13 +2587,13 @@ checkGroupRounding = do
         entries :: [Posting Double TestBase]
         entries = map one [large, 1, 1, 1]
         tree :: TestLedger
-        tree = postGroups 1 (map pure entries) emptyLedger
+        tree = postGroups 4 1 entries emptyLedger
         sequential :: TestLedger
         sequential = Foldable.foldl' (flip (post 1)) emptyLedger entries
         entrance :: TestLedger
         entrance = post 1 (one large) emptyLedger
         two :: TestLedger
-        two = postGroups 1 [[one 1], [one 1]] entrance
+        two = postGroups 2 1 [one 1, one 1] entrance
         twoSequential :: TestLedger
         twoSequential = post 1 (one 1)
                       $ post 1 (one 1) entrance
@@ -2558,13 +2606,13 @@ checkGroupRounding = do
         close :: TestLedger -> TestLedger
         close = requireLedger . carryBeforeClosing (const True) 3
 
-    let check :: ([[Posting Double TestBase]], Double) -> IO ()
-        check (groups, expected) = do
+    let check :: (Int, [Posting Double TestBase], Double) -> IO ()
+        check (groups, postings, expected) = do
             let actual :: TestLedger
-                actual = postGroups 1 groups emptyLedger
+                actual = postGroups groups 1 postings emptyLedger
 
                 reference :: TestLedger
-                reference = Foldable.foldl' (flip (post 1)) emptyLedger (concat groups)
+                reference = Foldable.foldl' (flip (post 1)) emptyLedger postings
                 terms :: TestLedger -> HashMap.HashMap Int [Alg Double TestBase]
                 terms = HashMap.map toList . Journal.toMap . journal
 
@@ -2577,14 +2625,24 @@ checkGroupRounding = do
         unit :: Posting Double TestBase
         unit = one 1
 
+        -- After the large amount, one, two, and five groups round to three different totals.
+        units :: [Posting Double TestBase]
+        units = replicate 4 unit
+
         twoTerms :: Posting Double TestBase
         twoTerms = makePosting [(NotSide, 1, part), (NotSide, 1, part)]
 
-    forM_ [ ([[big], [], [unit], [unit]], large + 2)
-          , ([[big], [mempty], [unit], [unit]], large + 2)
-          , ([[big], [one 0], [unit], [unit]], large + 2)
-          , ([[big], [unit], [], [unit]], large)
-          , ([[big, twoTerms]], large) ] check
+    -- Two groups in round-robin order cancel the large amounts first; halves would leave 1.
+    forM_ [ (4, [big, mempty, unit, unit], large + 2)
+          , (4, [big, one 0, unit, unit], large + 2)
+          , (4, [big, unit, mempty, unit], large)
+          , (1, [big, twoTerms], large)
+          , (2, [big, unit, reverseEntry, unit], 2)
+          , (2, big : units, large + 2)
+          , (9, big : units, large + 4)
+          , (1, big : units, large)
+          , (0, big : units, large)
+          , (-1, big : units, large) ] check
 
     netAt tree part `shouldBe` Signed (large + 2)
     netAt sequential part `shouldBe` Signed large
@@ -2617,7 +2675,9 @@ treeLedgerSpec = describe "tree ledger" $ do
         quickProperty "tree carry" (propCarrySequence appendGroups)
     it "IX-12 holds when distinct bases share a hash" $
         quickProperty "tree collisions" propGroupCollisions
-    it "rounding preserves empty leaves, entry order and closing residuals" checkGroupRounding
+    it "IX-12 amounts ignore a field that equality ignores" $
+        quickProperty "tree tags" propGroupTags
+    it "rounding follows the groups, entry order and closing residuals" checkGroupRounding
 
 -- | Register indexed-ledger laws and fixed regressions with Hspec.
 indexedLedgerSpec :: Spec

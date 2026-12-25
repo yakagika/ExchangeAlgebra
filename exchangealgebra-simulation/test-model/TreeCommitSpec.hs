@@ -18,8 +18,7 @@ import Test.Hspec ( Spec
                   , expectationFailure
                   , it
                   , shouldBe
-                  , shouldNotBe
-                  , shouldSatisfy )
+                  , shouldNotBe )
 
 import ExchangeAlgebra.Algebra.Base (Hat(Hat, HatNot), HatBase((:<)))
 import ExchangeAlgebra.Algebra.Posting (PostSide(NotSide))
@@ -46,18 +45,24 @@ import TreeCommitModel ( Amounts(..)
                        , TreeModel
                        , amounts
                        , cash
-                       , chunks
                        , contract
                        , fixture
+                       , roundRobin
                        , sales
                        , treeSum )
 
 -- | Chronological observations and the boundary after the final term.
 type Results = ([M.Snapshot TreeModel], Eval.Boundary TreeModel)
 
--- | Forty-four groups, including a smaller last group.
+-- | More agents than groups, so that 'M.withTreeCommit' makes groups of two and three agents. With
+-- this number, the low bit of the net also differs between the sequential and the automatic commit,
+-- so the next stage makes another decision.
 count :: Int
-count = 130
+count = 133
+
+-- | The fixed number of groups of 'M.withTreeCommit', written out to pin the rounding of a run.
+automaticGroups :: Int
+automaticGroups = 61
 
 -- | Three terms exercise carryover and repeated settlement.
 run :: Eval.Run Term
@@ -125,12 +130,13 @@ firstTerm :: Term
 firstTerm = toTerm 0
 
 -- | Check the shared bases, both flows, every derived pair, and the next stage's decision.
-checkReadings :: Double
+checkReadings :: Int
+              -> Double
               -> Double
               -> Double
               -> Results
               -> IO ()
-checkReadings account tie flow results = do
+checkReadings agents account tie flow results = do
   first  <- point firstTerm (M.After Collect) results
   second <- point firstTerm (M.After Respond) results
 
@@ -153,7 +159,7 @@ checkReadings account tie flow results = do
   asBits contractNet `shouldBe` asBits tie
   map toBits accountFlow `shouldBe` [(sales, asBits flow)]
   map toBits contractFlow `shouldBe` [(contract, asBits flow)]
-  observed `shouldBe` replicate count (asBits account, asBits tie)
+  observed `shouldBe` replicate agents (asBits account, asBits tie)
   asBits cashNet `shouldBe` asBits expectedCash
   where
     asBits :: Double -> Word64
@@ -166,11 +172,12 @@ checkReadings account tie flow results = do
 factor :: Double -> Double
 factor value = fromIntegral (1 + (castDoubleToWord64 value .&. 1))
 
--- | Change only the commit size, passing the updated description through validation.
-withSize :: Int -> Eval.ModelSpec TreeModel -> IO (Eval.Spec TreeModel)
-withSize size input = requireRight $ Eval.mkSpec input { Eval.msCommit = Eval.CommitTree size }
+-- | Change only the number of groups, passing the updated description through validation.
+withGroups :: Int -> Eval.ModelSpec TreeModel -> IO (Eval.Spec TreeModel)
+withGroups groups input = requireRight
+                        $ Eval.mkSpec input { Eval.msCommit = Eval.CommitTree groups }
 
--- | Check each explicit group size and the automatic choice against the same input.
+-- | Check each explicit number of groups and the automatic choice against the same input.
 checkValues :: IO ()
 checkValues = do
   let model      = fixture count Rounded AllStages
@@ -187,20 +194,20 @@ checkValues = do
       account         = foldl' (+) 2 values
       tie             = foldl' (+) 4 values
 
-  checkReadings account tie sequential ordinary
-  forM_ [1, 3, 7, count, count + 5] $ \size -> do
-    spec    <- withSize size input
+  checkReadings count account tie sequential ordinary
+  forM_ [1, 3, 7, count, count + 5] $ \groups -> do
+    spec    <- withGroups groups input
     results <- execute spec
 
-    let flow = treeSum (chunks size values)
+    let flow = treeSum (roundRobin groups values)
 
-    checkReadings (2 + flow) (4 + flow) flow results
-    unless (size >= count) $
+    checkReadings count (2 + flow) (4 + flow) flow results
+    unless (groups == 1) $
       castDoubleToWord64 flow `shouldNotBe` castDoubleToWord64 sequential
 
   autoResults <- execute automatic
-  let autoFlow = treeSum (chunks 3 values)
-  checkReadings (2 + autoFlow) (4 + autoFlow) autoFlow autoResults
+  let autoFlow = treeSum (roundRobin automaticGroups values)
+  checkReadings count (2 + autoFlow) (4 + autoFlow) autoFlow autoResults
   factor (2 + autoFlow) `shouldNotBe` factor (2 + sequential)
 
 -- | Closing must reverse the committed sales flow, excluding the opening balance.
@@ -221,7 +228,7 @@ checkClosing :: IO ()
 checkClosing = do
   let model  = fixture count Rounded AllStages
       values = amounts Rounded count
-      flow   = treeSum (chunks 3 values)
+      flow   = treeSum (roundRobin automaticGroups values)
 
   ordinary <- requireRight (M.specOf model)
   tree     <- requireRight
@@ -283,43 +290,52 @@ checkAgreement kind schedule = do
     when (schedule == TurnsOnly) $ do
       final <- point firstTerm (M.After Turn) actual
       let readCash = readNet (M.snapAccounts final) cash
-      readCash `shouldBe` Signed 195
+      -- From an empty account, the turns add 1 and 2 alternately.
+      readCash `shouldBe` Signed 199
 
--- | Check the public group size and every ceiling transition through 1000 agents.
-checkSizes :: IO ()
-checkSizes = do
-  forM_ [(1, 1), (64, 1), (65, 2), (128, 2), (129, 3), (16000, 250)] $ \(n, size) -> do
-    let model = fixture n Integers AllStages
-    M.commitGroupSize model `shouldBe` Nothing
-    M.commitGroupSize (M.withTreeCommit model) `shouldBe` Just size
-    Eval.treeGroupSize n `shouldBe` size
+-- | The number of groups does not follow the number of agents, and the default makes none.
+checkGroups :: IO ()
+checkGroups = forM_ [1, 60, 61, 62, 1000] $ \agents -> do
+  let model = fixture agents Integers AllStages
 
-  forM_ [1 .. 1000] $ \n -> do
-    let size = Eval.treeGroupSize n
-    size `shouldSatisfy` (> 0)
-    length (chunks size [1 .. n]) `shouldSatisfy` (<= 64)
-    when (size > 1) $ do
-      let smaller = chunks (size - 1) [1 .. n]
-      length smaller `shouldSatisfy` (> 64)
+  Eval.Spec ordinary <- requireRight (M.specOf model)
+  Eval.Spec tree     <- requireRight
+                      $ M.specOf
+                      $ M.withTreeCommit model
 
--- | Reject nonpositive sizes at specification validation.
+  Eval.msCommit ordinary `shouldBe` Eval.CommitSequential
+  Eval.msCommit tree `shouldBe` Eval.CommitTree automaticGroups
+
+-- | Around 61 agents, where the second round starts, the balances follow the automatic groups.
+checkPopulations :: IO ()
+checkPopulations = forM_ [1, 60, 61, 62] $ \agents -> do
+  let model = M.withTreeCommit (fixture agents Rounded AllStages)
+
+      flow :: Double
+      flow = treeSum (roundRobin automaticGroups (amounts Rounded agents))
+
+  results <- requireRight (M.specOf model) >>= execute
+  checkReadings agents (2 + flow) (4 + flow) flow results
+
+-- | Reject nonpositive numbers of groups at specification validation.
 checkInvalid :: IO ()
 checkInvalid = do
   let model = fixture count Rounded AllStages
   Eval.Spec input <- requireRight (M.specOf model)
 
-  forM_ [0, -1] $ \size ->
-    shouldSatisfyLeft (Eval.mkSpec input { Eval.msCommit = Eval.CommitTree size })
-                      (== InvalidParallelChunk size)
+  forM_ [0, -1] $ \groups ->
+    shouldSatisfyLeft (Eval.mkSpec input { Eval.msCommit = Eval.CommitTree groups })
+                      (== InvalidParallelChunk groups)
 
 -- | Register all fixed-tree evaluator checks.
 treeCommitSpec :: Spec
 treeCommitSpec = describe "tree commit" $ do
   it "evaluation and stepping preserve every observation and boundary bit" checkExecution
-  it "both ledgers and the derived response follow the chosen group size" checkValues
+  it "both ledgers and the derived response follow the chosen number of groups" checkValues
   it "settlement reverses the tree flow" checkClosing
   it "records keep the balances of the chosen commit" checkRecords
   it "exact inputs agree with sequential commit" $ checkAgreement Integers AllStages
   it "turns are still sequential" $ checkAgreement Rounded TurnsOnly
-  it "the smallest group size gives at most 64 groups" checkSizes
-  it "specification validation rejects nonpositive group sizes" checkInvalid
+  it "the automatic choice has 61 groups for every population" checkGroups
+  it "the balances follow 61 groups around the start of the second round" checkPopulations
+  it "specification validation rejects nonpositive numbers of groups" checkInvalid

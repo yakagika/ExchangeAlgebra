@@ -22,7 +22,7 @@ module TreeCommitModel
   , cash
   , amounts
   , treeSum
-  , chunks
+  , roundRobin
   ) where
 
 import Control.DeepSeq (NFData)
@@ -218,28 +218,23 @@ inTurn = do
     TurnsOnly -> collect
     AllStages -> pure ()
 
--- | Split a finite input into consecutive groups of positive size.
-chunks :: Int -> [a] -> [[a]]
-chunks _    []     = []
-chunks size values = first : chunks size rest
-  where
-    (first, rest) = splitAt size values
+-- | Independent division for IX-12: group @j@ takes the positions with remainder @j@. The number
+-- of groups is positive.
+roundRobin :: Int -> [a] -> [[a]]
+roundRobin groups values =
+  [ [value | (position, value) <- zip [0 ..] values, position `mod` groups == remainder]
+  | remainder <- [0 .. groups - 1] ]
 
--- | Independent IX-12 oracle. Sum within each group in input order, then split at the
--- largest power of two strictly below the number of groups.
+-- | Independent IX-12 oracle. Sum within each group in input order. Then add neighbors in pairs,
+-- level by level, and keep an unpaired last value.
 treeSum :: [[Double]] -> Double
-treeSum = total . map (foldl' (+) 0)
+treeSum = level . map (foldl' (+) 0)
   where
-    total :: [Double] -> Double
-    total []      = 0
-    total [value] = value
-    total values  = total left + total right
-      where
-        count = length values
-        power = largestPower 1 count
-        (left, right) = splitAt power values
+    level :: [Double] -> Double
+    level []      = 0
+    level [value] = value
+    level values  = level (pairs values)
 
-    largestPower :: Int -> Int -> Int
-    largestPower power count
-      | power <= (count - 1) `div` 2 = largestPower (2 * power) count
-      | otherwise                    = power
+    pairs :: [Double] -> [Double]
+    pairs (left : right : rest) = (left + right) : pairs rest
+    pairs rest                  = rest

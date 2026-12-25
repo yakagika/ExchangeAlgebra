@@ -33,7 +33,6 @@ import ContractEconomy (ContractEconomy, Input, closedInput, openInput)
 import ExecutionBits (boundaryBits, observationBits)
 import TreeCommitModel ( Amounts(Rounded)
                        , Schedule(AllStages)
-                       , chunks
                        , fixture )
 import ExchangeAlgebra.Accounting.Account
     (AccountTitles(Cash, PrepaidExpenses, RentExpense, RetainedEarnings, Sales))
@@ -435,14 +434,14 @@ indexedCases =
     -- Keep different tags on equal keys across groups and across the entrance.
     treeCases :: [Result]
     treeCases =
-        [ ("indexed-tree-" <> show (size, prefix), encode result)
-        | size <- [1, 2, 3]
+        [ ("indexed-tree-" <> show (groups, prefix), encode result)
+        | groups <- [2, 3, length postings]
         , prefix <- [0, 2]
         , let entrance :: Indexed.Ledger Int MarkedBase
               entrance = foldl' apply Indexed.emptyLedger (take prefix rows)
 
               result :: Indexed.Ledger Int MarkedBase
-              result = Indexed.postGroups 1 (chunks size postings) entrance
+              result = Indexed.postGroups groups 1 postings entrance
         ]
 
     postings :: [Posting Double MarkedBase]

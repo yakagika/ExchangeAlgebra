@@ -62,18 +62,20 @@
 --   group, in ascending order. Cancellation and carryover never remove one.
 -- * IX-11: 'settle' cancels selected source flows and transfers their signed
 --   nets to retained earnings; its integer-input law is stated at 'settle'.
--- * IX-12: @postGroups note groups l@ has the journal of
---   @foldl' (flip (post note)) l (concat groups)@, with the entries in the same
---   order, and its indexes hold the same components and bases. Each net, side
---   total, and flow that the groups add to becomes @e + t@. Here @e@ is the value
---   in @l@, zero if absent, and @t@ is the sum of the group sums @g1, ..., gk@
---   along a fixed binary tree: each level adds neighbors in pairs, @(g1 + g2)@,
---   @(g3 + g4)@, and so on, and an unpaired last value moves up unchanged. A
---   group sum starts from zero and follows the order of 'post'. A group without
---   an entry for the base keeps its place in the tree and adds nothing. The
---   amounts equal those of 'post' when every partial sum is exact, for example
---   under the condition of IX-1. Otherwise they depend on the groups, which the
---   journal does not record. When equal bases differ in a field that @(==)@
+-- * IX-12: @postGroups k note ps l@ has the journal of
+--   @foldl' (flip (post note)) l ps@, with the entries in the same order, and its
+--   indexes hold the same components and bases. Each net, side total, and flow
+--   that the postings add to becomes @e + t@. Here @e@ is the value in @l@, zero
+--   if absent, and @t@ is the sum of the group sums @g0, ..., g(k-1)@ along a
+--   fixed binary tree: each level adds neighbors in pairs, @(g0 + g1)@,
+--   @(g2 + g3)@, and so on, and an unpaired last value moves up unchanged. Group
+--   @j@ holds the postings at positions @j@, @j + k@, @j + 2k@, and so on in
+--   @ps@, counted from zero; a @k@ below one counts as one. A group sum starts
+--   from zero and follows the order of 'post'. A group without an entry for the
+--   base keeps its place in the tree and adds nothing. The amounts equal those of
+--   'post' when every partial sum is exact, for example under the condition of
+--   IX-1. Otherwise they depend on @k@ and on the positions of the postings, which
+--   the journal does not record. When equal bases differ in a field that @(==)@
 --   ignores, the indexes can keep a different one than 'post' keeps.
 --
 -- 'journal' preserves posted entries until explicit carryover replaces them;
@@ -107,11 +109,8 @@ import Data.Foldable (foldl')
 #endif
 import Control.DeepSeq (NFData(..))
 import Control.Monad (replicateM)
-import Control.Parallel.Strategies ( parList
-                                   , rpar
-                                   , rseq
-                                   , runEval
-                                   , using )
+import Control.Parallel.Strategies (rpar, rseq, runEval)
+import Data.Array (Array, listArray, (!))
 import Data.Binary (Binary(..), Get, Put)
 import Data.Coerce (coerce)
 import Data.Hashable (Hashable)
@@ -597,7 +596,7 @@ unionBases :: (Hashable key, Hashable coordinates)
            -> HashMap key (HashMap coordinates value)
 unionBases = HashMap.unionWith . HashMap.unionWith
 
--- | Sum the entries of consecutive postings from zero, in posting order and, within each posting,
+-- | Sum the entries of a group of postings from zero, in posting order and, within each posting,
 -- 'foldEntries' order. For each base, the additions equal those of 'post' on an empty ledger.
 -- Complexity: expected O(p + s) for s entries in p algebras.
 -- Invariant: entries have only v'Hat' or 'Not', never 'HatNot'.
@@ -627,41 +626,82 @@ sumEntries algebras = HashMap.map (HashMap.fromListWith (flip plusAdded))
             Hat    -> Added (negate value) 0 value
             HatNot -> error "Ledger.sumEntries: Posting concrete-side invariant violated"
 
--- | Combine the values of a list along a fixed tree: the first with the second, the third with the
--- fourth, and so on, level by level. The last value of an odd level moves up unchanged. The shape
--- depends only on the length of the list. Each combination is a spark, so independent subtrees can
--- run in parallel.
-combineTree :: forall value. (value -> value -> value) -> value -> [value] -> value
-combineTree combine none = level
+-- | Apply a function to every value of a list and combine the results along a fixed tree. Each step
+-- splits the list after the largest power of two below its length. The tree therefore adds
+-- neighbors in pairs, level by level, and moves an unpaired last result up unchanged. A step
+-- evaluates its two parts, which can run in parallel, and then combines their results, so the
+-- results of all values need not be in memory at the same time.
+combineTree :: forall value result. (result -> result -> result)
+            -> result
+            -> (value -> result)
+            -> [value]
+            -> result
+combineTree combine none apply values = tree (length values) values
   where
-    level :: [value] -> value
-    level []      = none
-    level [value] = value
-    level values  = level (pairs values `using` parList rseq)
+    -- Invariant: the number is the length of the list.
+    tree :: Int -> [value] -> result
+    tree _ []      = none
+    tree _ [value] = apply value
+    tree size rest = runEval $ do
+        left  <- rpar (tree width front)
+        right <- rseq (tree (size - width) back)
+        _     <- rseq left
+        pure (combine left right)
+      where
+        -- The largest power of two below the size.
+        width :: Int
+        width = until ((>= size) . (* 2)) (* 2) 1
 
-    pairs :: [value] -> [value]
-    pairs (left : right : rest) = combine left right : pairs rest
-    pairs rest                  = rest
+        (front, back) = splitAt width rest
 
--- | Append the postings of consecutive groups under one note, computing the index updates in
--- parallel. Each group is summed from zero, the group sums are added along a fixed tree, and the
--- total is added once to the stored indexes. The caller chooses the groups. The result depends on
--- them, but not on the number of cores. The journal receives the entries in the order of formal
--- Definition 3.3; only the order in which the indexes add them differs from 'post'.
+-- | Assign the values of a list round-robin to this many groups: the first value to the first
+-- group, the second to the second, and, after the last group, the next value to the first again. A
+-- number below one counts as one. A number above the length of the list is lowered to it, because
+-- the groups beyond it would be empty and add nothing in 'combineTree'.
+-- Invariant: positions run from zero to the length minus one, the bounds of the table.
+roundRobin :: forall value. Int -> [value] -> [[value]]
+roundRobin count values = table `seq`
+    [ [table ! position | position <- [first, first + groups .. size - 1]]
+    | first <- [0 .. groups - 1] ]
+  where
+    size :: Int
+    size = length values
+
+    groups :: Int
+    groups = max 1 (min count size)
+
+    -- Forced before the groups, so that sparks do not compete to build it.
+    table :: Array Int value
+    table = listArray (0, size - 1) values
+
+-- | Append postings under one note, computing the index updates in parallel. The postings are
+-- assigned round-robin to the given number of groups; an empty posting takes its turn like any
+-- other. Each group is summed from zero, the group sums are added along a fixed tree, and the total
+-- is added once to the stored indexes. With two or more groups, neighboring postings go to
+-- different groups, which can spread the work more evenly when a few neighbors hold most of the
+-- entries. The entries of one posting are never divided. The result depends on the number of
+-- groups, but not on the number of cores; a number below one counts as one. The journal receives
+-- the entries in the order of formal Definition 3.3; only the order in which the indexes add them
+-- differs from 'post'.
 --
--- Laws: IX-2, IX-3, IX-4, IX-10, IX-12. Complexity: for s entries in p postings and g groups, empty
--- ones included, expected O(p + g + s) work to sum the groups and update the stored indexes, plus
--- O(t) for each of the O(log g) levels of the tree. Here t is the number of components and bases
--- that a group touches, added over the groups. The sums of the groups, the additions of one level,
--- and the updates of the stored indexes can run in parallel.
+-- Laws: IX-2, IX-3, IX-4, IX-10, IX-12. Complexity: for s entries in p postings and g groups, with
+-- g at most p, expected O(p + s) work to sum the groups and update the stored indexes, plus
+-- O(g + t) for each of the O(log g) levels of the tree. Here t is the number of components and
+-- bases that a group touches, added over the groups. Separate subtrees can run in parallel, and so
+-- can the updates of the stored indexes.
 postGroups :: forall n b. (Note n, Partition b)
-           => n -> [[Posting Double b]] -> Ledger n b -> Ledger n b
-postGroups note groups ledger
+           => Int
+           -> n
+           -> [Posting Double b]
+           -> Ledger n b
+           -> Ledger n b
+postGroups count note postings ledger
     | all Algebra.isZero algebras = ledger
     | otherwise = runEval $ do
         total   <- rseq $ combineTree (unionBases plusAdded)
                                       HashMap.empty
-                                      (map sumEntries grouped `using` parList rseq)
+                                      sumEntries
+                                      (roundRobin count algebras)
         nets    <- rpar $ unionBases (+) (netIndex ledger) (HashMap.map netsOf total)
         sides   <- rpar $ unionBases plusSides (sideIndex ledger) (HashMap.map sidesOf total)
         flows   <- rpar $ HashMap.insertWith (flip plusFlows)
@@ -678,11 +718,8 @@ postGroups note groups ledger
             , groupIndex    = members
             }
   where
-    grouped :: [[Alg Double b]]
-    grouped = map (map Posting.postingAlg) groups
-
     algebras :: [Alg Double b]
-    algebras = concat grouped
+    algebras = map Posting.postingAlg postings
 
     retain :: PendingPostings n b -> Alg Double b -> PendingPostings n b
     retain previous algebra
