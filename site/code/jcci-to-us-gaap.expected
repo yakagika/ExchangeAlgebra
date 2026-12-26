@@ -1,0 +1,5 @@
+Cash: DebitBalance 750
+CostOfGoodsSold: DebitBalance 360
+OperatingExpenses: DebitBalance 40
+RealizedGainOrLossOnDebtSecurities: DebitBalance 50
+Left [Goodwill]
