@@ -78,9 +78,10 @@ module ExchangeAlgebra.Simulation.Template.Trade.Contract
 import Control.DeepSeq (NFData(..))
 import Data.Binary (Binary)
 import Data.Hashable (Hashable)
-import Data.List (sortOn)
+import Data.List (sortBy)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
+import Data.Ord (comparing)
 import Data.Set (Set)
 import qualified Data.Set as Set
 import GHC.Generics (Generic)
@@ -89,6 +90,7 @@ import ExchangeAlgebra.Algebra.Base ( HasElementKeys(..)
                                     , BaseClass
                                     , Element(..)
                                     , HatBase)
+import qualified ExchangeAlgebra.Algebra.Base as Base
 import ExchangeAlgebra.Algebra.Posting (PostedError, Posting)
 
 import qualified ExchangeAlgebra.Simulation.Cohort as Cohort
@@ -439,7 +441,9 @@ routeCohorts :: RoutePartitioned c
              -> SectorId
              -> SectorId
              -> [(c, Quantity)]
-routeCohorts readers supplier customer = ascendingComponent readers (supplier, customer)
+routeCohorts readers supplier customer =
+  [ (cohort, getSigned residual)
+  | (cohort, residual) <- readQuery readers (supplier, customer) (Base.Not Base.:< wildcard) ]
 
 -- | The indexed cohort nets of one supplier, in ascending key order: cohorts posted
 -- since the last carryover and cohorts with nonzero balances at carryover.
@@ -448,7 +452,9 @@ routeCohorts readers supplier customer = ascendingComponent readers (supplier, c
 -- The model's 'Ord' may sort an extra coordinate before the customer, interleaving routes.
 supplierCohorts :: ContractLedger c => ContractReaders e c -> SectorId -> [(c, Quantity)]
 supplierCohorts readers supplier =
-  sortOn fst (concatMap (ascendingComponent readers) (readComponents readers supplier))
+  sortBy (comparing fst)
+    $ concatMap (uncurry (routeCohorts readers))
+    $ readComponents readers supplier
 
 -- | The indexed net of every cohort of the given suppliers (Definition 6.1.1). The ledger has no
 -- list of all its groups, so the caller passes the checked set of every sector that can supply.

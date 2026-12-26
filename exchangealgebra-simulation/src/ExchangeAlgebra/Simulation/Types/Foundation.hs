@@ -72,7 +72,8 @@ import Data.Hashable (Hashable(..))
 import Data.HashMap.Strict (HashMap)
 import qualified Data.HashMap.Strict as HashMap
 import Data.Kind (Type)
-import Data.List (sortOn)
+import Data.List (sortBy)
+import Data.Ord (comparing)
 import Data.Proxy (Proxy(..))
 import Data.Text (Text)
 import Data.Typeable (Typeable)
@@ -553,12 +554,15 @@ readersOf ledger = Readers { readNet        = netAt ledger
 -- them.
 ascendingComponent :: Ord (BasePart b) => Readers n b -> PartKey b -> [(BasePart b, Double)]
 ascendingComponent readers key =
-  sortOn fst [(coordinates, getSigned value)
-             | (coordinates, value) <- HashMap.toList (readComponent readers key)]
+  sortBy (comparing fst)
+    [ (coordinates, getSigned value)
+    | (coordinates, value) <- HashMap.toList (readComponent readers key) ]
 
 -- | The (Not, Hat) side totals of one component in ascending base order.
 ascendingSides :: Ord (BasePart b)
                => Readers n b
                -> PartKey b
                -> [(BasePart b, (Double, Double))]
-ascendingSides readers key = sortOn fst (HashMap.toList (readSides readers key))
+ascendingSides readers key = sortBy (comparing fst)
+                           $ HashMap.toList
+                           $ readSides readers key

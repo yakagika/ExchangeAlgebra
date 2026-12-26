@@ -207,8 +207,7 @@ data Model m = Model
 -- instance's methods ('stageOf' applied once to the setup's parameters, 'checkRun' applied to
 -- the input). The only public way to build a t'Model', so every model value went through its own
 -- 'setup': the guarantee is that the model's user cannot bypass it, not that 'setup' checks
--- enough. Execution is sequential until 'withParallelAgents', 'withParallel', or 'withTreeCommit'
--- changes it.
+-- enough. Execution is sequential until 'withParallelAgents' or 'withParallel' changes it.
 --
 -- Failure: an input rejection of 'setup'. 'InputT' is not injective, so a caller
 -- names the model: @mkModel \@M input@.
@@ -236,9 +235,9 @@ modelSetup :: Model m -> Setup m
 modelSetup = builtSetup
 
 -- | Evaluates the agents of simultaneous stages in parallel, for example
--- @runModelWith (withTreeCommit . withParallelAgents)@. By default the agents are evaluated one at
--- a time, on one core. With this setting the library divides them into groups, so you choose only
--- the number of cores, for example with @+RTS -N6@ in a program linked with @-threaded@.
+-- @runModelWith withParallelAgents@. By default the agents are evaluated one at a time, on one
+-- core. With this setting the library divides them into groups, so you choose only the number of
+-- cores, for example with @+RTS -N6@ in a program linked with @-threaded@.
 --
 -- The agents are assigned to the groups round-robin, in key order. A few busy neighbors, such as
 -- the banks among many households, can therefore be evaluated on several cores. A later version may
@@ -270,17 +269,12 @@ withParallelAgents built = built { builtParallel = Eval.EvaluateInGroups }
 withParallel :: Par -> Model m -> Model m
 withParallel strategy built = built { builtParallel = Eval.EvaluateBy strategy }
 
--- | Commits simultaneous stages in parallel, for example
+-- | Adds the postings of simultaneous stages along a fixed tree, for example
 -- @runModelWith (withTreeCommit . withParallelAgents)@. By default the evaluator adds the postings
--- of a stage to the ledgers one agent at a time, on one core. With this setting it assigns the
--- agents, in key order, round-robin to 61 groups, sums the entries of each group, adds neighboring
--- groups in pairs, level by level, and adds the total to the ledgers.
---
--- Agents with neighboring keys go to different groups, which can spread the work more evenly when a
--- few neighbors, such as the banks among many households, have most of the entries. Agents whose
--- positions in key order differ by a multiple of 61 share a group, and the entries of one agent are
--- never divided. An agent or a group with a large share of all entries therefore limits the gain
--- from more cores.
+-- of a stage to the ledgers one agent at a time. With this setting it assigns the agents, in key
+-- order, round-robin to 61 groups, sums the entries of each group, adds neighboring groups in
+-- pairs, level by level, and adds the total to the ledgers. Both ways add the postings on one core;
+-- 'withParallelAgents' and 'withParallel' choose how the agents are evaluated.
 --
 -- The group of an agent depends only on its position in key order. For the same build, model, and
 -- run, the results are therefore bit-for-bit identical for every number of cores (@+RTS -N@) and
@@ -304,9 +298,9 @@ withParallel strategy built = built { builtParallel = Eval.EvaluateBy strategy }
 --   when all of its entries, including earlier ones, are integers whose absolute values sum to less
 --   than @2^53@.
 --
--- This setting does not speed up stages in turn
+-- This setting does not change stages in turn
 -- ('ExchangeAlgebra.Simulation.Context.stageInTurn'), which commit one turn at a time, or the
--- carryover at the end of a term, which runs on one core.
+-- carryover at the end of a term.
 withTreeCommit :: Model m -> Model m
 withTreeCommit built = built { builtCommit = Eval.CommitTree Eval.treeGroups }
 

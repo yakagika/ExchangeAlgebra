@@ -32,6 +32,7 @@ import Control.Monad ( foldM
                      , when )
 import Data.Binary ( Binary
                    , decode
+                   , decodeOrFail
                    , encode )
 import qualified Data.ByteString.Lazy as Bytes
 #if !MIN_VERSION_base(4,20,0)
@@ -40,9 +41,11 @@ import Data.Foldable (foldl')
 import Data.Hashable (Hashable(..))
 import qualified Data.HashMap.Strict as HashMap
 import qualified Data.HashSet as HashSet
+import Data.Int (Int64)
 import Data.List ( dropWhileEnd
                  , groupBy
                  , inits
+                 , isInfixOf
                  , tails
                  , transpose )
 import qualified Data.Map.Strict as Map
@@ -1119,6 +1122,18 @@ near = partKey (Proxy @(Base Plain)) cash
 far :: Component Plain
 far = partKey (Proxy @(Base Plain)) distant
 
+-- | One flow of note 0 on the Not side.
+flowOf :: Key Plain -> Double -> Flows
+flowOf k value = [(0, [(near, [(NotSide, [(k, value)])])])]
+
+-- | The indexes of a single posting of 2 to 'cash'.
+onePosting :: Indexes
+onePosting = Indexes
+    { storedNets   = [(near, [(cash, 2)])]
+    , storedSides  = [(near, [(cash, (2, 0))])]
+    , storedFlows  = flowOf cash 2
+    , storedGroups = [(snd near, [near])] }
+
 -- | Decoding keeps every index as written, even where the side totals or the groups lack the
 -- components of the journal. A posting then adds its own component to them, and no other.
 partialIndexes :: IO ()
@@ -1140,6 +1155,46 @@ partialIndexes = forM_ [(a, b) | a <- [False, True], b <- [False, True]] $ \(sid
     encode ledger `shouldBe` before
     L.componentsOf ledger (snd near) `shouldBe` concat [[near, far] | listed]
     encode (L.post 0 (posting added) ledger) `shouldBe` after
+
+-- | A stored total or flow of zero reads as one that was never written.
+zeroIndexes :: IO ()
+zeroIndexes = encode (decode zeros :: LedgerAt Plain) `shouldBe` storedForm terms onePosting
+  where
+    terms = [(NotSide, 2, cash)]
+    zeros = storedForm terms onePosting
+        { storedSides = [(near, [(cash, (2, 0)), (revenue, (0, 0))])]
+        , storedFlows = [(0, [(near, [(HatSide, [(cash, 0)]), (NotSide, [(cash, 2)])])])] }
+
+-- | Reject maps out of order, maps that disagree with the partition, and totals and flows that no
+-- posting can produce.
+invalidIndexes :: IO ()
+invalidIndexes = forM_ cases $ \(name, indexes) -> do
+    let result :: Either (Bytes.ByteString, Int64, String)
+                         (Bytes.ByteString, Int64, LedgerAt Plain)
+        result = decodeOrFail (storedForm [(NotSide, 2, cash)] indexes)
+    case result of
+        Left (_, _, message)
+            | "Ledger Binary" `isInfixOf` message -> pure ()
+            | otherwise -> expectationFailure (name ++ ": " ++ message)
+        Right _ -> expectationFailure (name ++ " was accepted")
+  where
+    notNumber :: Double
+    notNumber = 0 / 0
+    cases :: [(String, Indexes)]
+    cases =
+        [ ("repeated base", onePosting { storedNets = [(near, [(cash, 2), (cash, 2)])] })
+        , ("bases in descending order",
+           onePosting { storedSides = [(near, [(revenue, (1, 0)), (cash, (2, 0))])] })
+        , ("balance in another component", onePosting { storedNets = [(near, [(distant, 2)])] })
+        , ("side total in another component",
+           onePosting { storedSides = [(near, [(distant, (2, 0))])] })
+        , ("flow in another component", onePosting { storedFlows = flowOf distant 2 })
+        , ("component in another group", onePosting { storedGroups = [(Label 2 0, [near])] })
+        , ("negative Not total", onePosting { storedSides = [(near, [(cash, (-2, 0))])] })
+        , ("Hat total that is not a number",
+           onePosting { storedSides = [(near, [(cash, (2, notNumber))])] })
+        , ("negative flow", onePosting { storedFlows = flowOf cash (-2) })
+        , ("flow that is not a number", onePosting { storedFlows = flowOf cash notNumber }) ]
 
 -- * Evaluator observations
 
@@ -1760,6 +1815,8 @@ ledgerReferenceSpec = describe "ledger reference" $ do
     it "separates sequential rounding from exact carry" roundingOrder
     it "renumbers the terms that carryover keeps" renumbering
     it "restores indexes that lack a component" partialIndexes
+    it "reads stored zero totals and flows as absent" zeroIndexes
+    it "rejects indexes that no ledger writes" invalidIndexes
     it "commits both books in actor order under every strategy" compareStrategies
     it "forces every result before choosing the least failing key" failures
     it "has a large stage whose division could show" crowdCases

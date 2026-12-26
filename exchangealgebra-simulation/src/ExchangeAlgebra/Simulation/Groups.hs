@@ -3,11 +3,12 @@
 {- |
     Module     : ExchangeAlgebra.Simulation.Groups
 
-    Division of the agents of a stage, or of their postings, into groups for parallel work. This
-    module is not a public entry point.
+    Division of the agents of a stage into groups for parallel work, and its inverse. This module is
+    not a public entry point.
 -}
-module ExchangeAlgebra.Simulation.Groups (roundRobin) where
+module ExchangeAlgebra.Simulation.Groups (roundRobin, fromRoundRobin) where
 
+import Data.List (transpose)
 import Control.Parallel (pseq)
 import Data.Array (Array, listArray, (!))
 
@@ -30,3 +31,8 @@ roundRobin count values = table `pseq`
     -- Forced before the groups, so that sparks do not compete to build it.
     table :: Array Int value
     table = listArray (0, size - 1) values
+
+-- | The inverse of 'roundRobin' for lists with one element per value: one element of each group in
+-- turn. The longer groups come first, so the last round holds the values that remain.
+fromRoundRobin :: [[a]] -> [a]
+fromRoundRobin = concat . transpose

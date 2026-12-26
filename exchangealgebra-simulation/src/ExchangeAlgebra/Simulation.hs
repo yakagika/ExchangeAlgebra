@@ -132,11 +132,12 @@ t'ExchangeAlgebra.Simulation.Model.Snapshot'. Simultaneous stages evaluate all a
 same entrance view and commit in key order. 'ExchangeAlgebra.Simulation.Model.withParallelAgents',
 or 'ExchangeAlgebra.Simulation.Model.withParallel' with a chunk size, evaluates the agents in
 parallel, preserving commit order.
-'ExchangeAlgebra.Simulation.Model.withTreeCommit' adds the postings of a commit to the balances in
-parallel and in another order, so the balances can round differently. Stages in turn evaluate and
-commit each declared turn before the next, regardless of these settings; orders may repeat or omit
-agents. Normal readers keep the entrance values, while 'ExchangeAlgebra.Simulation.Context.latest'
-and 'ExchangeAlgebra.Simulation.Context.latestContracts' include earlier turns' postings, excluding
+'ExchangeAlgebra.Simulation.Model.withTreeCommit' adds the postings of a commit to the balances
+along a fixed tree instead of one agent at a time, so the balances can round differently. Stages in
+turn evaluate and commit each declared turn before the next, regardless of these settings; orders
+may repeat or omit agents. Normal readers keep the entrance values, while
+'ExchangeAlgebra.Simulation.Context.latest' and
+'ExchangeAlgebra.Simulation.Context.latestContracts' include earlier turns' postings, excluding
 the current turn's own postings. The acting agent's record includes its earlier turns' patches. A
 completed stage in turn is observed once, even with an empty order. A stage in turn has no
 post-commit derivation variant corresponding to 'ExchangeAlgebra.Simulation.Context.stageThen'.

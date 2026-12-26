@@ -97,6 +97,10 @@ library:
   other-modules:
   - ExchangeAlgebra.Simulation.Array
   - ExchangeAlgebra.Simulation.Groups
+  - ExchangeAlgebra.Simulation.Ledger.Columns
+  - ExchangeAlgebra.Simulation.Ledger.Dictionary
+  - ExchangeAlgebra.Simulation.Ledger.Entries
+  - ExchangeAlgebra.Simulation.Ledger.Stored
   - ExchangeAlgebra.Simulation.Network.Representation
   - ExchangeAlgebra.Simulation.Template.FixedPrice.Market
   - ExchangeAlgebra.Simulation.Template.FixedPrice.Transaction

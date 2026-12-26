@@ -1,4 +1,6 @@
 {-# LANGUAGE CPP #-}
+{-# LANGUAGE BangPatterns #-}
+{-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE FlexibleInstances #-}
@@ -98,6 +100,7 @@ import Data.Text (Text)
 import qualified Data.Text as Text
 import Control.DeepSeq (NFData(..), deepseq)
 import Control.Monad (foldM)
+import Control.Monad.ST (ST, runST)
 import Control.Parallel (pseq)
 import Control.Parallel.Strategies ( parListChunk
                                    , rdeepseq
@@ -122,15 +125,19 @@ import ExchangeAlgebra.Simulation.Random.Internal ( coordinateKey
 import ExchangeAlgebra.Algebra.Base (BasePart, HatBaseClass)
 import ExchangeAlgebra.Algebra.Posting (Posting, PostedError)
 import ExchangeAlgebra.Accounting.Closing (SettleError(..))
-import ExchangeAlgebra.Journal.Core (HasNotePeriod(..))
-import ExchangeAlgebra.Simulation.Groups (roundRobin)
+import ExchangeAlgebra.Journal.Core (HasNotePeriod(..), Note)
+import ExchangeAlgebra.Simulation.Groups (roundRobin, fromRoundRobin)
+import qualified ExchangeAlgebra.Algebra.Posting as Posting
+import qualified ExchangeAlgebra.Simulation.Ledger.Entries as Entries
+import qualified ExchangeAlgebra.Simulation.Ledger.Columns as Columns
 
 -- The methods of 'ModelSig' are hidden: this module's evaluator predates them and names its
 -- arguments after the same concepts ('settlement', 'records', 'setup').
 import ExchangeAlgebra.Simulation.Internal hiding (records, settlement, setup)
 import ExchangeAlgebra.Simulation.Ledger (LedgerPolicy(..))
-import ExchangeAlgebra.Simulation.Ledger.Indexed (Ledger, Partition(..), LedgerError(..))
+import ExchangeAlgebra.Simulation.Ledger.Indexed (Partition(..), LedgerError(..))
 import qualified ExchangeAlgebra.Simulation.Ledger.Indexed as Indexed
+import ExchangeAlgebra.Simulation.Ledger.Stored (Ledger(..))
 import ExchangeAlgebra.Simulation.Record.Internal
 import ExchangeAlgebra.Simulation.Types
 
@@ -192,8 +199,9 @@ evaluationGroups = 244
 -- at a time, regardless of this setting.
 data Commit
   = CommitSequential -- ^ One agent at a time, in ascending key order.
-  | CommitTree Int   -- ^ All agents together with 'Indexed.postGroups', in ascending key order.
-                     --   The number is the number of groups, which must be positive.
+  | CommitTree Int   -- ^ All agents together, in ascending key order, along the tree of
+                     --   'Indexed.postGroups'. The number is the number of groups, which must be
+                     --   positive.
   deriving stock (Eq, Show)
 
 -- | The number of groups of 'ExchangeAlgebra.Simulation.Model.withTreeCommit'. It does not depend
@@ -1219,9 +1227,9 @@ forceGiven run = runGiven run `deepseq` Right ()
 -- | Shared execution coordinates and the common value for stage and derivation evaluation.
 data Execution m = Execution (Spec m) (RunOf m) (TermT m) TermIx (CommonT m)
 
--- | Forces the four indexes of both ledgers and the common value before sparks share them.
--- This happens only before simultaneous stages with a parallel strategy.
--- The journals and pending postings are not forced, so the cost does not grow with retained
+-- | Forces the indexes of both ledgers, with the changes by pending postings, and the common value
+-- before sparks share them. This happens only before the agents of a parallel strategy. The
+-- journals and the component views stay unevaluated, so the cost does not grow with retained
 -- history.
 forceShared :: Sig m => Ledgers m -> CommonT m -> ()
 forceShared ledgers common =
@@ -1237,11 +1245,66 @@ forceInGroups values = runEval $ do
   mapM_ rseq sparks
   pure values
 
--- | Evaluates all agent results before selecting the first failure in ascending key order.
--- Sequential execution does not preforce the shared ledger readers; only a simultaneous stage
--- under a parallel execution strategy preforces those readers before evaluating its agents.
--- For successful total computations, every agent evaluates against the stage entrance values
--- before the evaluator commits any of the stage's postings.
+-- | An agent's position and inputs at the entrance to a stage or derivation. Groups of agents hold
+-- these inputs and not the results, so that a result can be released before the next agent runs.
+data AgentInput m e = AgentInput !AgentIx (KeyT m) (AgentParamsT m) (RecordT m Val) e
+
+-- | Pairs the agents of the three maps by key and numbers them in ascending key order.
+agentInputs :: forall m e. Sig m
+            => ModelSpec m
+            -> Map (KeyT m) (RecordT m Val)
+            -> Map (KeyT m) e
+            -> [AgentInput m e]
+agentInputs input records env =
+    [ AgentInput (AgentIx i) key parameters record environment
+    | (i, (key, (parameters, (record, environment)))) <- zip [0 ..] (Map.toAscList paired) ]
+  where
+    paired :: Map (KeyT m) (AgentParamsT m, (RecordT m Val, e))
+    paired = Map.intersectionWith (,) (msAgents input) (Map.intersectionWith (,) records env)
+
+-- | The callback of a stage or derivation. Both take the same inputs and differ in their results.
+type AgentAction m e a = StageView m
+                      -> e
+                      -> TermT m
+                      -> AgentIx
+                      -> StdGen
+                      -> KeyT m
+                      -> AgentParamsT m
+                      -> RecordT m Val
+                      -> Either EvalError a
+
+-- | Runs the callback for one agent. The generator follows the agent's position, and a failure
+-- carries the agent's key.
+runAgent :: forall m e a. Sig m
+         => Execution m
+         -> Int
+         -> Ledgers m
+         -> Int
+         -> AgentAction m e a
+         -> AgentInput m e
+         -> Either EvalError a
+runAgent (Execution spec run term termIx common) ix ledgers slot callback = act
+  where
+    view :: StageView m
+    view = viewOf spec run ledgers common
+
+    act :: AgentInput m e -> Either EvalError a
+    act (AgentInput position key parameters record environment) =
+      locating term (Just (StageIx ix)) (Just label)
+        $ callback view environment term position generator key parameters record
+      where
+        label = Text.pack (show key)
+        generator = deriveGenKit seed termIx slot position
+        seed = runSeed (runBase run)
+
+-- | Evaluates what the agents share before any of them runs. Sequential evaluation needs only the
+-- common value; parallel agents also need evaluated indexes, so that they do not compete to add up
+-- the pending postings. The map of a component is still built when an agent first reads it.
+prepare :: Sig m => Evaluation -> Ledgers m -> CommonT m -> ()
+prepare (EvaluateBy Sequential) _ common = rnf common
+prepare _ ledgers common = forceShared ledgers common
+
+-- | Evaluates all agents' derivations before selecting the first failure in ascending key order.
 evaluateAgents :: forall m a e. (Sig m, NFData a)
                => Execution m
                -> Int
@@ -1249,67 +1312,175 @@ evaluateAgents :: forall m a e. (Sig m, NFData a)
                -> Map (KeyT m) (RecordT m Val)
                -> Map (KeyT m) e
                -> Int
-               -> (StageView m
-                   -> e
-                   -> TermT m
-                   -> AgentIx
-                   -> StdGen
-                   -> KeyT m
-                   -> AgentParamsT m
-                   -> RecordT m Val
-                   -> Either EvalError a)
+               -> AgentAction m e a
                -> Either EvalError (Map (KeyT m) a)
-evaluateAgents (Execution spec@(Spec input) run term termIx common)
-               ix
-               ledgers
-               records
-               env
-               slot
-               callback =
-  ready `pseq` evaluated `deepseq` (Map.fromAscList <$> sequence evaluated)
+evaluateAgents context@(Execution (Spec input) _ _ _ common) ix ledgers records env slot callback =
+  prepare (msPar input) ledgers common `pseq`
+    evaluated `deepseq` (Map.fromAscList <$> sequence evaluated)
   where
-    -- Sequential evaluation only needs the common value forced; parallel agents also need
-    -- evaluated shared indexes to avoid competing to evaluate the same thunks.
-    ready :: ()
-    ready = case msPar input of
-      EvaluateBy Sequential   -> common `deepseq` ()
-      EvaluateBy (ParChunk _) -> forceShared ledgers common
-      EvaluateInGroups        -> forceShared ledgers common
-
-    view :: StageView m
-    view = viewOf spec run ledgers common
-
-    paired :: Map (KeyT m) (AgentParamsT m, (RecordT m Val, e))
-    paired = Map.intersectionWith (,) (msAgents input) (Map.intersectionWith (,) records env)
+    act :: AgentInput m e -> Either EvalError a
+    act = runAgent context ix ledgers slot callback
 
     results :: [Either EvalError (KeyT m, a)]
-    results = [fmap (key,) $ locating term
-                                      (Just (StageIx ix))
-                                      (Just (Text.pack (show key)))
-                          $ callback view
-                                     environment
-                                     term
-                                     (AgentIx agentIx)
-                                     (deriveGenKit (runSeed (runBase run))
-                                                   termIx
-                                                   slot
-                                                   (AgentIx agentIx))
-                                     key
-                                     parameters
-                                     record
-              | (agentIx, (key, (parameters, (record, environment))))
-                  <- zip [0..] (Map.toAscList paired)]
+    results = [ (key,) <$> act agent
+              | agent@(AgentInput _ key _ _ _) <- agentInputs input records env ]
+
     evaluated :: [Either EvalError (KeyT m, a)]
     evaluated = case msPar input of
       EvaluateBy Sequential       -> results
       EvaluateBy (ParChunk chunk) -> results `using` parListChunk chunk rdeepseq
       EvaluateInGroups            -> forceInGroups results
 
+-- | What a group of agents leaves behind: the position and cause of its first failure, or the
+-- columns of its postings to each ledger and the writes of its agents.
+data GroupResult m w
+  = Failed !AgentIx !EvalError
+  | Completed !(Entries.Encoded (BaseT m)) !(Entries.Encoded (CBaseT m)) ![(KeyT m, w)]
+
+-- | Starts the columns of a group. New bases are numbered from the end of the ledger's dictionary.
+startColumns :: Partition b => Ledger n b -> ST s (Entries.Builder s b)
+startColumns (Ledger ledger) = Entries.newBuilder (Columns.knownBases ledger) (Columns.idOf ledger)
+
+-- | Evaluates the agents of a group in turn. An agent's postings move to the columns before the
+-- next agent runs, so a group holds the algebras of one agent at a time. After a failure the agents
+-- are evaluated and encoded as before, so that an exception in a posted base does not depend on the
+-- division of the agents.
+evaluateGroup :: forall m e w. (Sig m, NFData w)
+              => Ledgers m
+              -> (AgentInput m e -> Either EvalError (StageOut m w))
+              -> [AgentInput m e]
+              -> GroupResult m w
+evaluateGroup ledgers act agents = runST build
+  where
+    build :: forall s. ST s (GroupResult m w)
+    build = do
+      accounts  <- startColumns (accountLedger ledgers)
+      contracts <- startColumns (contractLedger ledgers)
+      let go :: [AgentInput m e]
+             -> [(KeyT m, w)]
+             -> Maybe (AgentIx, EvalError)
+             -> ST s (GroupResult m w)
+          go [] _ (Just (position, problem)) = pure (Failed position problem)
+          go [] written Nothing = do
+            left  <- Entries.finish accounts
+            right <- Entries.finish contracts
+            pure $! Completed left right (reverse written)
+          go (agent@(AgentInput position key _ _ _) : rest) written failure =
+            case act agent of
+              Left problem -> problem `deepseq` case failure of
+                Nothing -> go rest written (Just (position, problem))
+                Just _  -> go rest written failure
+              Right output@(StageOut ledger contract writes) -> key `deepseq` output `deepseq` do
+                Entries.addAlgebra accounts (Posting.postingAlg ledger)
+                Entries.addAlgebra contracts (Posting.postingAlg contract)
+                let !entry = (key, writes)
+                go rest (entry : written) failure
+      go agents [] Nothing
+
+-- | Splits the agents into runs of a given length. A length below one counts as one.
+consecutive :: Int -> [a] -> [[a]]
+consecutive _ [] = []
+consecutive size agents = front : consecutive size rest
+  where (front, rest) = splitAt (max 1 size) agents
+
+-- | Evaluates one spark per group and waits for all of them. The division is finished before the
+-- first spark, so that sparks do not compete to evaluate it.
+parallelGroups :: forall a b. ([a] -> b) -> [[a]] -> [b]
+parallelGroups evaluate groups = ready `pseq` runEval (do
+    sparks <- mapM (rpar . evaluate) groups
+    mapM_ rseq sparks
+    pure sparks)
+  where
+    ready :: ()
+    ready = foldl' (\_ members -> foldl' (\_ x -> x `seq` ()) () members) () groups
+
+-- | Selects the failure of the agent at the least position.
+firstFailure :: forall m w. [GroupResult m w] -> Maybe (AgentIx, EvalError)
+firstFailure = foldl' earlier Nothing
+  where
+    earlier :: Maybe (AgentIx, EvalError) -> GroupResult m w -> Maybe (AgentIx, EvalError)
+    earlier found (Completed _ _ _) = found
+    earlier found (Failed position problem) = case found of
+      Just (previous, _) | previous < position -> found
+      _ -> Just (position, problem)
+
+-- | Evaluates every agent against the stage entrance and returns the postings to each ledger and
+-- the writes in ascending key order, or the failure of the least key. The division of the agents
+-- does not show in the result: each strategy is paired with the inverse of its division, and new
+-- bases are numbered in the order of the agents.
+evaluateStage :: forall m e w. (Sig m, NFData w)
+              => Execution m
+              -> Int
+              -> Ledgers m
+              -> Map (KeyT m) (RecordT m Val)
+              -> Map (KeyT m) e
+              -> StageFn m e w
+              -> Either EvalError
+                   (Entries.Encoded (BaseT m), Entries.Encoded (CBaseT m), Map (KeyT m) w)
+evaluateStage context@(Execution (Spec input) _ _ _ common) ix ledgers records env callback =
+  prepare strategy ledgers common `pseq` case strategy of
+    EvaluateBy Sequential       -> collect concat [evaluate agents]
+    EvaluateBy (ParChunk size)  -> collect concat
+                                 $ parallelGroups evaluate
+                                 $ consecutive size agents
+    EvaluateInGroups            -> collect fromRoundRobin
+                                 $ parallelGroups evaluate
+                                 $ roundRobin evaluationGroups agents
+  where
+    strategy = msPar input
+    agents :: [AgentInput m e]
+    agents = agentInputs input records env
+
+    evaluate :: [AgentInput m e] -> GroupResult m w
+    evaluate = evaluateGroup ledgers
+             $ runAgent context ix ledgers (ix - 1) callback
+
+    known :: Ledger n b -> Int
+    known (Ledger ledger) = Columns.knownBases ledger
+
+    separate :: ([Entries.Encoded (BaseT m)], [Entries.Encoded (CBaseT m)], [[(KeyT m, w)]])
+             -> GroupResult m w
+             -> ([Entries.Encoded (BaseT m)], [Entries.Encoded (CBaseT m)], [[(KeyT m, w)]])
+    separate (left, right, writes) (Completed a c ws) = (a : left, c : right, ws : writes)
+    separate done (Failed _ _) = done
+
+    collect :: (forall a. [[a]] -> [a])
+            -> [GroupResult m w]
+            -> Either EvalError
+                 (Entries.Encoded (BaseT m), Entries.Encoded (CBaseT m), Map (KeyT m) w)
+    collect order results = case firstFailure results of
+      Just (_, problem) -> Left problem
+      Nothing ->
+        let (left, right, writes) = foldl' separate ([], [], []) results
+            accountStart  = known (accountLedger ledgers)
+            contractStart = known (contractLedger ledgers)
+            !written   = Map.fromDistinctAscList
+                       $ order
+                       $ reverse writes
+            !accounts  = Entries.joinEncoded accountStart order (reverse left)
+            !contracts = Entries.joinEncoded contractStart order (reverse right)
+        in Right (accounts, contracts, written)
+
+-- | Adds the postings of a stage to a ledger: term by term, or along the fixed tree.
+commitColumns :: forall n b. (Note n, Partition b)
+              => Commit
+              -> n
+              -> Entries.Encoded b
+              -> Ledger n b
+              -> Ledger n b
+commitColumns method note encoded (Ledger ledger) = Ledger (apply ledger)
+  where
+    apply :: Columns.Ledger n b -> Columns.Ledger n b
+    apply = case method of
+      CommitSequential -> Columns.append note encoded
+      CommitTree count -> Columns.appendTree count note encoded
+
 -- | Commits the agents' postings in ascending key order, then patches the permitted record fields
--- (Definitions 4.5--4.6). By default each agent is committed separately, preserving sequential
--- index rounding; under 'CommitTree' the index updates of groups of agents are added along a fixed
--- tree. A derivation after the stage, when the behavior has one, runs on the returned ledgers and
--- records.
+-- (Definitions 4.5--4.6). By default the terms are added one at a time, preserving sequential index
+-- rounding; under 'CommitTree' the index updates of groups of agents are added along a fixed tree.
+-- Both ledgers are evaluated before the stage returns, so that nothing else refers to the stage's
+-- postings. A derivation after the stage, when the behavior has one, runs on the returned ledgers
+-- and records.
 commitStage :: forall m e. Sig m
             => Execution m
             -> Int
@@ -1327,7 +1498,7 @@ commitStage context@(Execution spec@(Spec input) run term _ common) ix event
                     Nothing
                     (entrance (viewOf spec run ledgers common) term)
   -- Sequential agents share the value as one thunk; parallel agents receive it evaluated, as
-  -- they receive the shared indexes ('evaluateAgents').
+  -- they receive the shared indexes ('prepare').
   let ready :: ()
       ready = case msPar input of
         EvaluateBy Sequential   -> ()
@@ -1342,50 +1513,20 @@ commitStage context@(Execution spec@(Spec input) run term _ common) ix event
                            records
 commitStage context@(Execution (Spec input) _ term _ _) ix event
             (Stage (callback :: StageFn m e w)) env ledgers records = do
-  -- Evaluate every agent against the frozen pre-stage state before choosing failures.
-  results <- evaluateAgents context
-                            ix
-                            ledgers
-                            records
-                            env
-                            (ix - 1)
-                            callback
+  (accounts, contracts, written) <- evaluateStage context ix ledgers records env callback
   let note :: NoteT m
       note = noteAt (Model event) term
 
-      -- Keep each agent's post separate; the net index records this ascending-key rounding.
-      commit :: Ledgers m -> StageOut m w -> Ledgers m
-      commit current output = Ledgers
-        { accountLedger  = Indexed.post note (soLedger output) (accountLedger current)
-        , contractLedger = Indexed.post note (soContracts output) (contractLedger current) }
-
       committed :: Ledgers m
-      committed = case msCommit input of
-        CommitSequential -> foldl' commit ledgers outputs
-        CommitTree count -> commitGroups count
-
-      -- The two ledgers are independent, so one of them is a spark.
-      commitGroups :: Int -> Ledgers m
-      commitGroups count = runEval $ do
-        accounts  <- rpar $ Indexed.postGroups count
-                                               note
-                                               (map soLedger outputs)
-                                               (accountLedger ledgers)
-        contracts <- rseq $ Indexed.postGroups count
-                                               note
-                                               (map soContracts outputs)
-                                               (contractLedger ledgers)
-        pure Ledgers { accountLedger  = accounts
-                     , contractLedger = contracts }
-
-      outputs :: [StageOut m w]
-      outputs = Map.elems results
+      committed = Ledgers
+        { accountLedger  = commitColumns (msCommit input) note accounts (accountLedger ledgers)
+        , contractLedger = commitColumns (msCommit input) note contracts (contractLedger ledgers) }
 
       -- Apply only the statically permitted fields; the record is forced before it is shared.
       patched :: Map (KeyT m) (RecordT m Val)
       patched = Map.intersectionWith
-        (\output record -> forceRecord (patch (soWrites output) record)) results records
-  pure (committed, patched)
+        (\writes record -> forceRecord (patch writes record)) written records
+  accountLedger committed `seq` contractLedger committed `seq` pure (committed, patched)
 
 -- | Commits a stage in turn: the model's order gives the acting agents; each turn evaluates one
 -- agent, commits its postings one by one in call order, and patches its record before the next turn

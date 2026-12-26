@@ -498,7 +498,8 @@ off = Off
 --   runs agree.
 --
 -- Per agent, the evaluator forces only the 'NFData' of
--- 'ExchangeAlgebra.Simulation.Internal.StageOut': the spines of both postings and the patch. The
+-- 'ExchangeAlgebra.Simulation.Internal.StageOut', which is the spines of both postings and the
+-- patch, and the coordinates of the posted bases, which it looks up in the ledgers. The
 -- adapter holds no ledger, journal, or earlier term. Its work per agent depends on the stage's
 -- entries and frame readers and is independent of the retained history (the type
 -- t'ExchangeAlgebra.Simulation.Ledger.LedgerPolicy'). The frame's readouts are the evaluator's
