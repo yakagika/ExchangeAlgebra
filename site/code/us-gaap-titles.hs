@@ -1,3 +1,4 @@
+-- ANCHOR: program
 module Main (main) where
 
 import ExchangeAlgebra.Accounting.Account.UsGaap (UsGaapTitles(..))
@@ -63,3 +64,4 @@ main = do
     print (closingResiduals closed)
     print (closingResiduals (ledger .+ closing))
 -- ANCHOR_END: closing
+-- ANCHOR_END: program

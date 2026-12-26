@@ -9,6 +9,8 @@
 - 数式 ($...$, $$...$$) が Markdown の処理で崩れていない. 崩れの例は,
   _ や * が強調の tag (<em>, <strong>) になる, \\# の escape が外れて # が残る.
   Markdown の原文では \\# を \\\\#, 強調を開きうる ]_ を ]\\_ と書く.
+- 例の範囲を示す行 (ANCHOR: 名前) が残っていない. mdBook は範囲を指定した
+  #include でだけこの行を除く. program 全体を載せるときは, 全体を囲む範囲を指定する.
 問題があれば一覧を出して exit 1 で終わる.
 """
 import os
@@ -42,6 +44,7 @@ class Page(HTMLParser):
 MATH = re.compile(r'\$\$.*?\$\$|\$[^$]+\$', re.S)
 BROKEN_MATH = re.compile(r'</?(?:em|strong)>|(?<!\\)#')
 CODE = re.compile(r'<pre>.*?</pre>|<code[^>]*>.*?</code>', re.S)
+ANCHOR = re.compile(r'\bANCHOR(?:_END)?: *[\w-]+')
 
 
 def check_book(root):
@@ -74,6 +77,8 @@ def check_book(root):
                 problems.append(f'{rel}: link の行き先の見出しがない: {href}')
         main = re.search(r'<main>(.*)</main>', texts[path], re.S)
         if main:
+            for anchor in ANCHOR.findall(main.group(1)):
+                problems.append(f'{rel}: 例の範囲を示す行が残っている: {anchor}')
             for formula in MATH.findall(CODE.sub('', main.group(1))):
                 if BROKEN_MATH.search(formula):
                     shown = ' '.join(formula.split())[:100]

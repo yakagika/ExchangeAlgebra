@@ -1,3 +1,4 @@
+-- ANCHOR: program
 {-# LANGUAGE PatternSynonyms #-}
 
 module Main (main) where
@@ -51,3 +52,4 @@ main = do
     mapM_ report [Cash, FinishedGoods, ManufacturingOverhead, RetainedEarnings]
     print sharedCash
     print backToJcci
+-- ANCHOR_END: program
