@@ -160,8 +160,10 @@ test-suite simulation-model
       FixedPriceIOSpec
       IndexedLedgerSpec
       KitFixture
+      LedgerReferenceSpec
       Oracle
       OrderSpec
+      ReferenceLedger
       SampleModelSpec
       SpillSpec
       SubRecordCompileFailures

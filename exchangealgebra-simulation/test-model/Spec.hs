@@ -5,6 +5,7 @@ import Test.Hspec (hspec)
 import CapitalValidationSpec (capitalValidationSpec)
 import CarryIntervalSpec (carryIntervalSpec)
 import IndexedLedgerSpec (indexedLedgerSpec)
+import LedgerReferenceSpec (ledgerReferenceSpec)
 import OrderSpec (orderSpec)
 import SubRecordSpec (subRecordSpec)
 import CoefficientTableSpec (coefficientTableSpec)
@@ -26,6 +27,7 @@ main = hspec $ do
   capitalValidationSpec
   carryIntervalSpec
   indexedLedgerSpec
+  ledgerReferenceSpec
   orderSpec
   subRecordSpec
   coefficientTableSpec

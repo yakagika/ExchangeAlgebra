@@ -1230,6 +1230,8 @@ testLedgerFailurePropagation = do
             Right _ -> fail "kit carry must preserve CarryError"
     expectCarry (carryBefore (const True) 2 withJournal)
     expectCarry (carryBefore (const False) 2 withJournal)
+    -- Check the sum before dropping closed bases, even when none survive.
+    expectCarry (carryBeforeClosing (const True) 2 withJournal)
     case settle retainedEarningsRule (== 1) (HashSet.singleton part) 2 withInfiniteFlow of
         Left (SettleFailed (Settle.NonFiniteNet item)) ->
             assertTest "kit SettleFailed keeps base" (item == part)

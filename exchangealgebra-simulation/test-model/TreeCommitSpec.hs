@@ -15,6 +15,7 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
 import Data.Word (Word64)
 import GHC.Float (castDoubleToWord64)
+import System.Random (StdGen, uniformR)
 import Test.Hspec ( Spec
                   , describe
                   , errorCall
@@ -31,8 +32,12 @@ import qualified ExchangeAlgebra.Simulation.Context as C
 import qualified ExchangeAlgebra.Simulation.Eval.Internal as Eval
 import ExchangeAlgebra.Simulation.Ledger (LedgerPolicy(CarryoverEvery, KeepAll), entries)
 import qualified ExchangeAlgebra.Simulation.Model as M
+import ExchangeAlgebra.Simulation.Random.Internal ( coordinateKey
+                                                  , labelledGenerator
+                                                  , seededGenerator )
 import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes (Owner(Owner), SectorId(SectorId))
-import ExchangeAlgebra.Simulation.Types ( EvalError(EvalInvariant)
+import ExchangeAlgebra.Simulation.Types ( AgentIx(..)
+                                        , EvalError(EvalInvariant)
                                         , KitEvent(Model, Settlement)
                                         , Located(..)
                                         , Readers(readFlow, readNet)
@@ -40,6 +45,7 @@ import ExchangeAlgebra.Simulation.Types ( EvalError(EvalInvariant)
                                         , SpecError(EmptyPopulation, InvalidParallelChunk)
                                         , StageIx(..)
                                         , Term
+                                        , TermIx(..)
                                         , mkWindowLength
                                         , singleTermWindow
                                         , toTerm )
@@ -416,6 +422,42 @@ checkDraws = do
       (_, final) <- requireRight (Eval.runAll spec run (flip (:)) [])
       pure (boundaryBits final)
 
+-- | Every agent of a stage draws at the coordinate of the term, the stage, and its own position.
+-- The expected numbers come from the documented derivation and not from another evaluation, so the
+-- check also finds a wrong coordinate that all evaluations share.
+checkCoordinates :: IO ()
+checkCoordinates = forM_ (id : parallelSettings) $ \setting -> do
+  results <- responding (C.stage payDrawn) (setting (fixture count Integers AllStages)) >>= execute
+  forM_ (zip [0 .. 2] (map toTerm [0 ..])) $ \(index, term) -> do
+    snapshot <- point term (M.After Respond) results
+    payments term snapshot `shouldBe` map (expected index) [0 .. count - 1]
+  where
+    payDrawn :: C.Act TreeModel ()
+    payDrawn = do
+      value <- C.draw label number
+      C.post (value C..@ (C.Not C.:< cash))
+
+    label :: Text.Text
+    label = Text.pack "payment"
+
+    number :: StdGen -> Double
+    number = fromIntegral . fst . uniformR (1, 1000000 :: Int)
+
+    -- The responding stage is the second of the schedule and has slot 1.
+    expected :: Int -> Int -> Double
+    expected index position = number (labelledGenerator generator label)
+      where
+        generator = seededGenerator (coordinateKey 1729 (TermIx index) 1 (AgentIx position))
+
+    -- The payments of a term in the order of the agents.
+    payments :: Term -> M.Snapshot TreeModel -> [Double]
+    payments term snapshot =
+      [ value
+      | (_, key, value) <- entries (Journal.projWithNote [(Model Respond, term)] journal)
+      , key == cash ]
+      where
+        journal = M.snapJournal snapshot
+
 -- | Evaluate the agents in chunks of this size.
 inChunks :: Int -> M.Model TreeModel -> M.Model TreeModel
 inChunks size = M.withParallel (Eval.ParChunk size)
@@ -598,6 +640,7 @@ parallelAgentsSpec = describe "parallel agents" $ do
   it "the automatic division keeps every observation and boundary bit" checkParallelAgents
   it "every agent posts once" checkEveryAgent
   it "every agent draws the same random numbers" checkDraws
+  it "every agent draws at its own coordinate" checkCoordinates
   it "the reported failure has the smallest key" checkFirstFailure
   it "a value computed once for the stage gives the same bits" checkSharedValue
   it "a parallel stage evaluates the whole shared value first" checkUnreadPart
