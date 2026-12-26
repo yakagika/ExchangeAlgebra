@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: ExchangeAlgebra Manual\n"
-"POT-Creation-Date: 2026-12-26T16:34:35+09:00\n"
+"POT-Creation-Date: 2026-12-26T19:09:45+09:00\n"
 "PO-Revision-Date: 2026-11-19 00:00+0900\n"
 "Last-Translator: ExchangeAlgebra contributors\n"
 "Language-Team: Japanese\n"
@@ -2274,9 +2274,9 @@ msgstr ""
 #: src/algebra/bases.md:161 src/algebra/redundant.md:557
 #: src/exchange/transfer.md:135 src/journal/journal.md:209
 #: src/journal/agents.md:160 src/accounts/attributes.md:83
-#: src/accounts/builtin.md:326 src/accounts/custom.md:236
-#: src/accounts/custom.md:286 src/accounts/custom.md:396
-#: src/accounts/custom.md:553 src/bookkeeping/admission.md:168
+#: src/accounts/builtin.md:326 src/accounts/custom.md:226
+#: src/accounts/custom.md:276 src/accounts/custom.md:382
+#: src/accounts/custom.md:533 src/bookkeeping/admission.md:168
 #: src/bookkeeping/trial-balance.md:233 src/bookkeeping/adjustment.md:243
 #: src/bookkeeping/closing.md:259 src/bookkeeping/statements.md:287
 #: src/bookkeeping/consolidation.md:317 src/io/input.md:144
@@ -2407,8 +2407,8 @@ msgstr "-- | 結果と, その結果を得た問い合わせまたは演算を�
 #: src/algebra/elements.md:117 src/algebra/bases.md:130
 #: src/algebra/redundant.md:476 src/exchange/transfer.md:101
 #: src/journal/journal.md:167 src/journal/agents.md:124
-#: src/accounts/custom.md:372 src/accounts/custom.md:523
-#: src/accounts/custom.md:749 src/bookkeeping/admission.md:126
+#: src/accounts/custom.md:358 src/accounts/custom.md:504
+#: src/accounts/custom.md:723 src/bookkeeping/admission.md:126
 #: src/bookkeeping/trial-balance.md:108 src/bookkeeping/adjustment.md:109
 #: src/bookkeeping/closing.md:110 src/bookkeeping/statements.md:112
 #: src/bookkeeping/consolidation.md:115 src/io/output.md:116
@@ -5930,16 +5930,16 @@ msgstr ""
 "いだ別名を取り除いてください. `closingTarget` に `OwnersCapital` を指定してく"
 "ださい."
 
-#: src/accounts/custom.md:37 src/accounts/custom.md:159
+#: src/accounts/custom.md:37 src/accounts/custom.md:156
 msgid "\"Owner's capital\""
 msgstr "\"Owner's capital\""
 
 #: src/accounts/custom.md:38 src/accounts/custom.md:39
-#: src/accounts/custom.md:160 src/accounts/custom.md:161
+#: src/accounts/custom.md:157 src/accounts/custom.md:158
 msgid "\"元入金\""
 msgstr "\"元入金\""
 
-#: src/accounts/custom.md:40 src/accounts/custom.md:162
+#: src/accounts/custom.md:40 src/accounts/custom.md:159
 msgid "\"Equity: Owner's capital\""
 msgstr "\"Equity: Owner's capital\""
 
@@ -6058,54 +6058,14 @@ msgstr ""
 "返ったら, `.+` で決算仕訳を `ledger` に加えてください. 締め切り後の残高は "
 "`accountBalances` と `balanceFor` で確認してください."
 
-#: src/accounts/custom.md:138
-msgid "-- ANCHOR: title\n"
-msgstr "-- ANCHOR: title\n"
-
-#: src/accounts/custom.md:150
-msgid "-- ANCHOR_END: title\n"
-msgstr "-- ANCHOR_END: title\n"
-
-#: src/accounts/custom.md:152
-msgid "-- ANCHOR: vocabulary\n"
-msgstr "-- ANCHOR: vocabulary\n"
-
-#: src/accounts/custom.md:169
-msgid "-- ANCHOR_END: vocabulary\n"
-msgstr "-- ANCHOR_END: vocabulary\n"
-
-#: src/accounts/custom.md:171
-msgid "-- ANCHOR: invalid-target\n"
-msgstr "-- ANCHOR: invalid-target\n"
-
-#: src/accounts/custom.md:188
-msgid "-- ANCHOR_END: invalid-target\n"
-msgstr "-- ANCHOR_END: invalid-target\n"
-
-#: src/accounts/custom.md:190
-msgid "-- ANCHOR: base\n"
-msgstr "-- ANCHOR: base\n"
-
-#: src/accounts/custom.md:193
-msgid "-- ANCHOR_END: base\n"
-msgstr "-- ANCHOR_END: base\n"
-
-#: src/accounts/custom.md:195 src/accounts/custom.md:514
-msgid "-- ANCHOR: closing\n"
-msgstr "-- ANCHOR: closing\n"
-
-#: src/accounts/custom.md:210 src/accounts/custom.md:531
-msgid "-- ANCHOR_END: closing\n"
-msgstr "-- ANCHOR_END: closing\n"
-
-#: src/accounts/custom.md:219 src/accounts/custom.md:272
-#: src/accounts/custom.md:378 src/accounts/custom.md:535
-#: src/accounts/custom.md:759
+#: src/accounts/custom.md:209 src/accounts/custom.md:262
+#: src/accounts/custom.md:364 src/accounts/custom.md:515
+#: src/accounts/custom.md:733
 msgid "From your Stack project directory, compile and run the program."
 msgstr ""
 "Stack プロジェクトのディレクトリで, プログラムをコンパイルして実行します."
 
-#: src/accounts/custom.md:226
+#: src/accounts/custom.md:216
 msgid ""
 "The first two lines report the target checks. The sales and cost of goods "
 "sold accounts then show `NoBalance`, and owner's capital shows a credit "
@@ -6114,11 +6074,11 @@ msgstr ""
 "最初の 2 行は締め先の検査結果です. 続いて売上高と売上原価には `NoBalance` が"
 "表示され, 元入金には 600 の貸方残高が表示されます."
 
-#: src/accounts/custom.md:238
+#: src/accounts/custom.md:228
 msgid "Use the JCCI chart"
 msgstr "日商の勘定科目を使う"
 
-#: src/accounts/custom.md:240
+#: src/accounts/custom.md:230
 msgid ""
 "Import `ExchangeAlgebra.Accounting.Account.Jcci` to use `JcciTitles` in a "
 "ledger limited to the library's Japan Chamber of Commerce and Industry "
@@ -6133,7 +6093,7 @@ msgstr ""
 "`Jcci.Cash` などのパターンシノニムを勘定科目に使います. 例のように `pattern "
 "Cash` を明示してインポートするには, `PatternSynonyms` を有効にしてください."
 
-#: src/accounts/custom.md:242
+#: src/accounts/custom.md:232
 msgid ""
 "Use `Jcci.widen` to convert a JCCI title to `AccountTitles`. Use "
 "`Jcci.narrow` to convert a built-in title to `Maybe JcciTitles`. For "
@@ -6149,7 +6109,7 @@ msgstr ""
 "カードは `AnyJcci` です. `Jcci.widen` は `Jcci.AnyJcci` を `AccountTitle` に"
 "写し, `Jcci.narrow` は `AccountTitle` を `Just Jcci.AnyJcci` に写します."
 
-#: src/accounts/custom.md:244
+#: src/accounts/custom.md:234
 msgid ""
 "To convert an entire ledger with account-only bases, use `mapBasePart "
 "Jcci.widen` to embed it in the built-in chart or `Jcci.narrowAlg` to "
@@ -6159,16 +6119,16 @@ msgstr ""
 "合は `mapBasePart Jcci.widen`, 日商の科目表に制限する場合は `Jcci.narrowAlg` "
 "を使ってください."
 
-#: src/accounts/custom.md:246 src/accounts/custom.md:320
-#: src/accounts/custom.md:465 src/accounts/custom.md:655
+#: src/accounts/custom.md:236 src/accounts/custom.md:310
+#: src/accounts/custom.md:451 src/accounts/custom.md:635
 msgid "Save this program as `Main.hs`."
 msgstr "このプログラムを `Main.hs` として保存します."
 
-#: src/accounts/custom.md:288
+#: src/accounts/custom.md:278
 msgid "Use the JCCI grade 1 chart"
 msgstr "日商 1 級の勘定科目を使う"
 
-#: src/accounts/custom.md:290
+#: src/accounts/custom.md:280
 msgid ""
 "Import `ExchangeAlgebra.Accounting.Account.JcciGrade1` for bookkeeping that "
 "needs selected JCCI grade 1 topics, such as industrial bookkeeping, cost "
@@ -6183,7 +6143,7 @@ msgstr ""
 "す. `JcciGrade1Titles` が扱うのは 1 級の論点の一部です. 追加の科目を財務諸表"
 "にどう表示するかは定めていません."
 
-#: src/accounts/custom.md:292
+#: src/accounts/custom.md:282
 msgid ""
 "The import form depends on the account. The 47 additional accounts, such as "
 "`FinishedGoods` and `ManufacturingOverhead`, are constructors of "
@@ -6201,7 +6161,7 @@ msgstr ""
 "`JcciGrade1Titles(..)` と書いてインポートすると, 追加の科目だけが使えるように"
 "なります."
 
-#: src/accounts/custom.md:294
+#: src/accounts/custom.md:284
 msgid ""
 "The example follows a manufacturer's costs. The company sells goods for 900 "
 "in cash and pays 300 for manufacturing overhead. It then transfers the 300 "
@@ -6212,7 +6172,7 @@ msgstr ""
 "造間接費 300 を現金で支払います. 次に, この 300 を仕掛品を経て製品に振り替"
 "え, 製品のうち 200 を売上原価に計上します."
 
-#: src/accounts/custom.md:310
+#: src/accounts/custom.md:300
 msgid ""
 "Use `fromJcci` to convert a `JcciTitles` account to `JcciGrade1Titles`. Use "
 "`toJcci` to convert a `JcciGrade1Titles` account to `Maybe JcciTitles`. "
@@ -6223,25 +6183,7 @@ msgstr ""
 "`toJcci` を使ってください. 追加の 47 科目を渡すと, `toJcci` は `Nothing` を返"
 "します."
 
-#: src/accounts/custom.md:345 src/accounts/custom.md:480
-#: src/accounts/custom.md:720
-msgid "-- ANCHOR: ledger\n"
-msgstr "-- ANCHOR: ledger\n"
-
-#: src/accounts/custom.md:357 src/accounts/custom.md:500
-#: src/accounts/custom.md:742
-msgid "-- ANCHOR_END: ledger\n"
-msgstr "-- ANCHOR_END: ledger\n"
-
-#: src/accounts/custom.md:359 src/accounts/custom.md:667
-msgid "-- ANCHOR: convert\n"
-msgstr "-- ANCHOR: convert\n"
-
-#: src/accounts/custom.md:365 src/accounts/custom.md:680
-msgid "-- ANCHOR_END: convert\n"
-msgstr "-- ANCHOR_END: convert\n"
-
-#: src/accounts/custom.md:385
+#: src/accounts/custom.md:371
 msgid ""
 "After closing, cash has a debit balance of 600 and finished goods has a "
 "debit balance of 100. Manufacturing overhead has no balance because the "
@@ -6252,11 +6194,11 @@ msgstr ""
 "額を仕掛品に振り替えたので, 残高がありません. 繰越利益剰余金は利益の 700 を示"
 "します. 最後の 2 行は変換の結果です."
 
-#: src/accounts/custom.md:398
+#: src/accounts/custom.md:384
 msgid "Use the US GAAP chart"
 msgstr "米国会計基準の勘定科目を使う"
 
-#: src/accounts/custom.md:400
+#: src/accounts/custom.md:386
 msgid ""
 "Import `ExchangeAlgebra.Accounting.Account.UsGaap` for basic bookkeeping "
 "under US GAAP, through closing and the post-closing trial balance. "
@@ -6274,7 +6216,7 @@ msgstr ""
 "は扱いません. その他の包括利益は税引後の金額で記録してください. 科目名は簿記"
 "の用語であり, FASB の US GAAP タクソノミの要素を表すものではありません."
 
-#: src/accounts/custom.md:402
+#: src/accounts/custom.md:388
 msgid ""
 "Several names, such as `Cash` and `RetainedEarnings`, also exist in "
 "`ExchangeAlgebra.Accounting.Account`. Import one of the two modules "
@@ -6284,7 +6226,7 @@ msgstr ""
 "`ExchangeAlgebra.Accounting.Account` にもあります. 両方のモジュールを使うとき"
 "は, どちらか一方を修飾付きでインポートしてください."
 
-#: src/accounts/custom.md:404
+#: src/accounts/custom.md:390
 msgid ""
 "In the example, a company receives 1,000 for common stock, earns sales "
 "revenue of 400, and pays operating expenses of 250. It buys a bond for 300 "
@@ -6300,7 +6242,7 @@ msgstr ""
 "債券の一部を 170 で売却します. 売却した部分の取得原価は 150 なので, 実現した"
 "利益 20 をその他の包括利益から純利益に組み替えます."
 
-#: src/accounts/custom.md:428
+#: src/accounts/custom.md:414
 msgid ""
 "At the end of the period, transfer the balances of "
 "`UnrealizedGainOrLossOnDebtSecurities` and "
@@ -6319,7 +6261,7 @@ msgstr ""
 "`transferEntries` については[振替](../exchange/transfer.md)を参照してくださ"
 "い."
 
-#: src/accounts/custom.md:442
+#: src/accounts/custom.md:428
 msgid ""
 "Add the transfers and the closing entries to the ledger. Then pass the "
 "result to `closingResiduals`, which reports any balances left in accounts "
@@ -6331,7 +6273,7 @@ msgstr ""
 "高があってはならない科目に残った残高を報告します. `main` の最後の行は, 振替を"
 "加えていない元帳を検査します."
 
-#: src/accounts/custom.md:463
+#: src/accounts/custom.md:449
 msgid ""
 "**Caution:** `closingResiduals` cannot detect a transfer to the wrong "
 "account. Check the destination accounts in your transfer table."
@@ -6339,15 +6281,7 @@ msgstr ""
 "**注意:** `closingResiduals` は, 誤った科目への振替を検出できません. 振替表の"
 "振替先の科目を確かめてください."
 
-#: src/accounts/custom.md:502
-msgid "-- ANCHOR: transfer\n"
-msgstr "-- ANCHOR: transfer\n"
-
-#: src/accounts/custom.md:512
-msgid "-- ANCHOR_END: transfer\n"
-msgstr "-- ANCHOR_END: transfer\n"
-
-#: src/accounts/custom.md:542
+#: src/accounts/custom.md:522
 msgid ""
 "Retained earnings shows 170, which is the operating income of 150 plus the "
 "realized gain of 20. Accumulated other comprehensive income shows 20, the "
@@ -6361,11 +6295,11 @@ msgstr ""
 "決算振替の後に残高があってはならない科目のすべてに残高がないことを示します. "
 "最後の行は, 振替を省いたときに残る 2 つの残高を報告します."
 
-#: src/accounts/custom.md:555
+#: src/accounts/custom.md:535
 msgid "Move a JCCI ledger to the US GAAP chart"
 msgstr "日商の元帳を米国会計基準の科目に変換する"
 
-#: src/accounts/custom.md:557
+#: src/accounts/custom.md:537
 msgid ""
 "The library has no built-in conversion between the JCCI and US GAAP charts, "
 "because an account name and an amount do not always determine the "
@@ -6378,7 +6312,7 @@ msgstr ""
 "一部が売上原価に, 残りが営業費用に属することがあります. 自分の元帳にある科目"
 "について規則を書き, 各項に適用してください."
 
-#: src/accounts/custom.md:559
+#: src/accounts/custom.md:539
 msgid ""
 "The example converts a ledger from `JcciGrade1Titles` to `UsGaapTitles`. For "
 "each term, the rule returns the US GAAP terms that replace it, or `Nothing` "
@@ -6395,7 +6329,7 @@ msgstr ""
 "を `Left` で返します. 同じ科目は, その科目の項の数だけリストに現れます. "
 "`convert` は `bar` を適用しないので, 基底が同じ項も別々に残ります."
 
-#: src/accounts/custom.md:576
+#: src/accounts/custom.md:556
 msgid ""
 "The rule in the example is `toUsGaap`. It assumes the following facts, which "
 "the ledger does not record. Check that these facts hold for your company "
@@ -6405,11 +6339,11 @@ msgstr ""
 "は元帳に記録されていません. 規則を再利用する前に, 自分の会社に当てはまること"
 "を確かめてください."
 
-#: src/accounts/custom.md:578
+#: src/accounts/custom.md:558
 msgid "The company can use its cash and deposits without restriction."
 msgstr "会社は, 現金と預金を制限なく使用できます."
 
-#: src/accounts/custom.md:579
+#: src/accounts/custom.md:559
 msgid ""
 "The company issued only common stock without par value, and share capital "
 "holds all of the proceeds."
@@ -6417,13 +6351,13 @@ msgstr ""
 "会社が発行した株式は無額面の普通株式だけであり, 払込金の全額を資本金に計上し"
 "ています."
 
-#: src/accounts/custom.md:580
+#: src/accounts/custom.md:560
 msgid ""
 "The company uses its buildings, machinery, and fixtures and does not hold "
 "them for sale."
 msgstr "建物, 機械装置, 備品は会社が使用しており, 売却目的で保有していません."
 
-#: src/accounts/custom.md:581
+#: src/accounts/custom.md:561
 msgid ""
 "The securities that the company holds or sold are all noncurrent bonds that "
 "are available for sale."
@@ -6431,17 +6365,17 @@ msgstr ""
 "会社が保有する有価証券と売却した有価証券は, すべて売却可能に分類した非流動の"
 "債券です."
 
-#: src/accounts/custom.md:582
+#: src/accounts/custom.md:562
 msgid "Interest expense comes from borrowings."
 msgstr "支払利息は借入金から生じています."
 
-#: src/accounts/custom.md:583
+#: src/accounts/custom.md:563
 msgid ""
 "The company reports 60% of its depreciation as cost of goods sold and the "
 "rest as operating expenses."
 msgstr "会社は, 減価償却費の 60% を売上原価に, 残りを営業費用に計上します."
 
-#: src/accounts/custom.md:585
+#: src/accounts/custom.md:565
 msgid ""
 "`toUsGaap` computes the second share of depreciation by subtraction, so the "
 "two shares always add up to the original amount."
@@ -6449,7 +6383,7 @@ msgstr ""
 "`toUsGaap` は, 減価償却費の 2 つ目の配分額を引き算で求めます. そのため, 2 つ"
 "の配分額の合計は元の金額に必ず一致します."
 
-#: src/accounts/custom.md:587
+#: src/accounts/custom.md:567
 msgid ""
 "For a loss on the sale of securities, `toUsGaap` reverses `Hat` and `Not` "
 "with `revHat`. In `LossOnSalesOfInvestmentSecurities`, `Not` records a loss "
@@ -6462,7 +6396,7 @@ msgstr ""
 "`RealizedGainOrLossOnDebtSecurities` の `Not` は利益を貸方に, `Hat` は損失を"
 "借方に記録します. そのため, 入れ替えによって損失は借方のままになります."
 
-#: src/accounts/custom.md:627
+#: src/accounts/custom.md:607
 msgid ""
 "In the example, a company receives 1,000 for common stock and pays 700 for a "
 "building and goods. It sells the goods, which cost 300, for 500 in cash and "
@@ -6475,7 +6409,7 @@ msgstr ""
 "た, 債券を 200 で購入し, その債券を 150 で売却します. 別の元帳 `goodwill` "
 "は, 規則が扱わない科目を使います."
 
-#: src/accounts/custom.md:653
+#: src/accounts/custom.md:633
 msgid ""
 "**Caution:** `convert` changes accounts, not accounting policies. For "
 "example, companies [amortize goodwill](https://www.asb-j.jp/jp/"
@@ -6494,15 +6428,7 @@ msgstr ""
 "加える前に, 金額を米国会計基準に合わせて修正してください. `UsGaapTitles` には"
 "のれんの科目がないので, のれんを含む元帳には独自の勘定科目の型も必要です."
 
-#: src/accounts/custom.md:682
-msgid "-- ANCHOR: rule\n"
-msgstr "-- ANCHOR: rule\n"
-
-#: src/accounts/custom.md:718
-msgid "-- ANCHOR_END: rule\n"
-msgstr "-- ANCHOR_END: rule\n"
-
-#: src/accounts/custom.md:766
+#: src/accounts/custom.md:740
 msgid ""
 "Cash shows 750, which is 500 from `JcciGrade1.Cash` and 250 from "
 "`JcciGrade1.Deposits`. Cost of goods sold shows 360, which is the cost of "
@@ -6515,7 +6441,7 @@ msgstr ""
 "す. 減価償却費の残りの 40 は, 営業費用に表示されます. 債券の売却損 50 は借方"
 "残高です. 最後の行は, `Goodwill` の変換先が規則にないことを示します."
 
-#: src/accounts/custom.md:776
+#: src/accounts/custom.md:750
 msgid "Tested with exchangealgebra-0.8.1.0 on 2026-12-26."
 msgstr "2026-12-26 に exchangealgebra-0.8.1.0 で検証しました."
 

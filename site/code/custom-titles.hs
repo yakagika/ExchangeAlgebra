@@ -1,3 +1,4 @@
+-- ANCHOR: program
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE OverloadedStrings #-}
@@ -98,3 +99,4 @@ main :: IO ()
 main = do
     checkTargets
     closeShop
+-- ANCHOR_END: program

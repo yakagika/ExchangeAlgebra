@@ -1,3 +1,4 @@
+-- ANCHOR: program
 module Main (main) where
 
 import qualified ExchangeAlgebra.Accounting.Account.JcciGrade1 as JcciGrade1
@@ -97,3 +98,4 @@ main = do
         , UsGaap.RealizedGainOrLossOnDebtSecurities
         ]
     print (convert toUsGaap (ledger .+ goodwill))
+-- ANCHOR_END: program

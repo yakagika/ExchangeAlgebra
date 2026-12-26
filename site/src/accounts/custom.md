@@ -60,7 +60,7 @@ Pass `ledger` to `Closing.closingEntries`. On `Right additions`, add the closing
 Save the complete program as `Main.hs`.
 
 ```haskell
-{{#include ../../code/custom-titles.hs}}
+{{#include ../../code/custom-titles.hs:program}}
 ```
 
 From your Stack project directory, compile and run the program.
@@ -126,7 +126,7 @@ Use `fromJcci` to convert a `JcciTitles` account to `JcciGrade1Titles`. Use `toJ
 Save this program as `Main.hs`.
 
 ```haskell
-{{#include ../../code/jcci-grade1-titles.hs}}
+{{#include ../../code/jcci-grade1-titles.hs:program}}
 ```
 
 From your Stack project directory, compile and run the program.
@@ -173,7 +173,7 @@ Add the transfers and the closing entries to the ledger. Then pass the result to
 Save this program as `Main.hs`.
 
 ```haskell
-{{#include ../../code/us-gaap-titles.hs}}
+{{#include ../../code/us-gaap-titles.hs:program}}
 ```
 
 From your Stack project directory, compile and run the program.
@@ -229,7 +229,7 @@ In the example, a company receives 1,000 for common stock and pays 700 for a bui
 Save this program as `Main.hs`.
 
 ```haskell
-{{#include ../../code/jcci-to-us-gaap.hs}}
+{{#include ../../code/jcci-to-us-gaap.hs:program}}
 ```
 
 From your Stack project directory, compile and run the program.
