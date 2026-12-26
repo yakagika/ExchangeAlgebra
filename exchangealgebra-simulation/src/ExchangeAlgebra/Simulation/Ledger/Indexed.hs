@@ -110,7 +110,6 @@ import Data.Foldable (foldl')
 import Control.DeepSeq (NFData(..))
 import Control.Monad (replicateM)
 import Control.Parallel.Strategies (rpar, rseq, runEval)
-import Data.Array (Array, listArray, (!))
 import Data.Binary (Binary(..), Get, Put)
 import Data.Coerce (coerce)
 import Data.Hashable (Hashable)
@@ -137,6 +136,7 @@ import ExchangeAlgebra.Accounting.Closing (SettleError, SettleRule, SignedNet)
 import qualified ExchangeAlgebra.Accounting.Closing as Settle
 import ExchangeAlgebra.Algebra.Posting (PostSide(..), Posting)
 import qualified ExchangeAlgebra.Algebra.Posting as Posting
+import ExchangeAlgebra.Simulation.Groups (roundRobin)
 
 -- | A signed Not-minus-Hat balance in the net index.
 newtype Signed = Signed { getSigned :: Double }
@@ -653,26 +653,6 @@ combineTree combine none apply values = tree (length values) values
         width = until ((>= size) . (* 2)) (* 2) 1
 
         (front, back) = splitAt width rest
-
--- | Assign the values of a list round-robin to this many groups: the first value to the first
--- group, the second to the second, and, after the last group, the next value to the first again. A
--- number below one counts as one. A number above the length of the list is lowered to it, because
--- the groups beyond it would be empty and add nothing in 'combineTree'.
--- Invariant: positions run from zero to the length minus one, the bounds of the table.
-roundRobin :: forall value. Int -> [value] -> [[value]]
-roundRobin count values = table `seq`
-    [ [table ! position | position <- [first, first + groups .. size - 1]]
-    | first <- [0 .. groups - 1] ]
-  where
-    size :: Int
-    size = length values
-
-    groups :: Int
-    groups = max 1 (min count size)
-
-    -- Forced before the groups, so that sparks do not compete to build it.
-    table :: Array Int value
-    table = listArray (0, size - 1) values
 
 -- | Append postings under one note, computing the index updates in parallel. The postings are
 -- assigned round-robin to the given number of groups; an empty posting takes its turn like any

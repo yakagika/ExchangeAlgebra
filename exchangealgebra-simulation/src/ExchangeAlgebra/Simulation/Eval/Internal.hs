@@ -96,6 +96,7 @@ import Data.Text (Text)
 import qualified Data.Text as Text
 import Control.DeepSeq (NFData(..), deepseq)
 import Control.Monad (foldM)
+import Control.Parallel (pseq)
 import Control.Parallel.Strategies ( parListChunk
                                    , rdeepseq
                                    , rpar
@@ -1237,7 +1238,7 @@ evaluateAgents (Execution spec@(Spec input) run term termIx common)
                env
                slot
                callback =
-  ready `seq` evaluated `deepseq` (Map.fromAscList <$> sequence evaluated)
+  ready `pseq` evaluated `deepseq` (Map.fromAscList <$> sequence evaluated)
   where
     -- Sequential evaluation only needs the common value forced; parallel agents also need
     -- evaluated shared indexes to avoid competing to evaluate the same thunks.
@@ -1301,13 +1302,13 @@ commitStage context@(Execution spec@(Spec input) run term _ common) ix event
       ready = case msPar input of
         Sequential -> ()
         ParChunk _ -> value `deepseq` ()
-  ready `seq` commitStage context
-                          ix
-                          event
-                          (Stage (callback value))
-                          env
-                          ledgers
-                          records
+  ready `pseq` commitStage context
+                           ix
+                           event
+                           (Stage (callback value))
+                           env
+                           ledgers
+                           records
 commitStage context@(Execution (Spec input) _ term _ _) ix event
             (Stage (callback :: StageFn m e w)) env ledgers records = do
   -- Evaluate every agent against the frozen pre-stage state before choosing failures.

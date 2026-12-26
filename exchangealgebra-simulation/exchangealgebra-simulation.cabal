@@ -72,6 +72,7 @@ library
       ExchangeAlgebra.Simulation.Types
   other-modules:
       ExchangeAlgebra.Simulation.Array
+      ExchangeAlgebra.Simulation.Groups
       ExchangeAlgebra.Simulation.Network.Representation
       ExchangeAlgebra.Simulation.Template.FixedPrice.Market
       ExchangeAlgebra.Simulation.Template.FixedPrice.Transaction
