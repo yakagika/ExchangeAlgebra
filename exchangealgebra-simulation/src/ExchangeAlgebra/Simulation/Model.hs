@@ -20,8 +20,8 @@
 -- assembly methods ('setup', 'checkRun', 'stageOf', 'initialState', 'records', 'settlement',
 -- 'sharedUpdate', 'retention'), so a module that writes an instance imports it.
 -- 'mkModel', the only public way to build a t'Model', runs the instance's 'setup' and fills the
--- rest from its methods; 'withParallel', 'withTreeCommit', and 'withRetention' change how to run
--- on the model value.
+-- rest from its methods; 'withParallelAgents', 'withParallel', 'withTreeCommit', and
+-- 'withRetention' change how to run on the model value.
 -- Observations are values composed with '<>' ('observeAgents', 'observeTotal', 'observeFields',
 -- the checked 'observeAgentsChecked', and the choice 'finalJournals'), written as rows of a fixed
 -- long format (type t'Obs'). 'runModel' builds and runs any model from its input;
@@ -53,6 +53,7 @@ module ExchangeAlgebra.Simulation.Model
   , Model
   , mkModel
   , modelSetup
+  , withParallelAgents
   , withParallel
   , withTreeCommit
   , withRetention
@@ -187,8 +188,8 @@ import ExchangeAlgebra.Simulation.Types ( EvalError(..)
 
 -- | A model as data, built from one 'ModelSig' instance. Abstract: the constructor and the fields
 -- are not exported, so 'mkModel' is the only way to build one and no field is replaced from
--- outside except through 'withParallel', 'withTreeCommit', and 'withRetention'. Every other field
--- holds the result of one method; the input itself is not kept.
+-- outside except through 'withParallelAgents', 'withParallel', 'withTreeCommit', and
+-- 'withRetention'. Every other field holds the result of one method; the input itself is not kept.
 data Model m = Model
   { builtSetup      :: Setup m                    -- ^ What the model's 'setup' returned.
   , builtBehavior   :: EventT m -> Behavior m     -- ^ 'stageOf' of the setup's parameters.
@@ -198,7 +199,7 @@ data Model m = Model
   , builtShared     :: SharedUpdate m             -- ^ 'sharedUpdate'.
   , builtRunCheck   :: RunOf m -> Either (SetupErrorT m) () -- ^ 'checkRunWith' of the input.
   , builtRetention  :: LedgerPolicy               -- ^ 'retention', or 'withRetention'.
-  , builtParallel   :: Par                        -- ^ Execution strategy ('withParallel').
+  , builtParallel   :: Eval.Evaluation            -- ^ 'withParallelAgents' or 'withParallel'.
   , builtCommit     :: Eval.Commit                -- ^ How stages commit ('withTreeCommit').
   }
 
@@ -206,7 +207,8 @@ data Model m = Model
 -- instance's methods ('stageOf' applied once to the setup's parameters, 'checkRun' applied to
 -- the input). The only public way to build a t'Model', so every model value went through its own
 -- 'setup': the guarantee is that the model's user cannot bypass it, not that 'setup' checks
--- enough. Execution is sequential until 'withParallel' and 'withTreeCommit' change it.
+-- enough. Execution is sequential until 'withParallelAgents', 'withParallel', or 'withTreeCommit'
+-- changes it.
 --
 -- Failure: an input rejection of 'setup'. 'InputT' is not injective, so a caller
 -- names the model: @mkModel \@M input@.
@@ -225,7 +227,7 @@ mkModel input = do
     , builtShared     = sharedUpdate proxy
     , builtRunCheck   = checkRunWith proxy input
     , builtRetention  = retention proxy
-    , builtParallel   = Sequential
+    , builtParallel   = Eval.EvaluateBy Sequential
     , builtCommit     = Eval.CommitSequential }
 
 -- | The setup the model was built from (its endogenous parameters, agents, shared state, and
@@ -233,16 +235,46 @@ mkModel input = do
 modelSetup :: Model m -> Setup m
 modelSetup = builtSetup
 
+-- | Evaluates the agents of simultaneous stages in parallel, for example
+-- @runModelWith (withTreeCommit . withParallelAgents)@. By default the agents are evaluated one at
+-- a time, on one core. With this setting the library divides them into groups, so you choose only
+-- the number of cores, for example with @+RTS -N6@ in a program linked with @-threaded@.
+--
+-- The agents are assigned to the groups round-robin, in key order. A few busy neighbors, such as
+-- the banks among many households, can therefore be evaluated on several cores. A later version may
+-- divide the agents in another way.
+--
+-- For the same model, run, and commit setting, the results are bit-for-bit identical to those of
+-- the sequential evaluation, for every number of cores. When several agents of a stage fail, the
+-- run reports the failure with the smallest key, as the sequential evaluation does.
+--
+-- This holds when the computations of the model terminate, raise no exception, and signal a failure
+-- as a 'Left'. A parallel stage evaluates the whole value of
+-- 'ExchangeAlgebra.Simulation.Context.stageWith' before the agents act, including the parts that no
+-- agent reads. If the evaluation of such a part raises an exception or never ends, the run gives no
+-- result, even when the sequential evaluation would.
+--
+-- Starting parallel work takes time. When the agents of a stage have little to do, for example in a
+-- model with few agents, a run can take longer than with the sequential evaluation.
+--
+-- This setting and 'withParallel' replace each other: the one applied last takes effect. Neither
+-- changes stages in turn ('ExchangeAlgebra.Simulation.Context.stageInTurn'), which evaluate one
+-- turn at a time.
+withParallelAgents :: Model m -> Model m
+withParallelAgents built = built { builtParallel = Eval.EvaluateInGroups }
+
 -- | Changes the execution strategy. A choice of how to run, not a property of the model, so it is
--- set on the model value; sequential and chunked runs agree bit for bit (the evaluator's law).
+-- set on the model value; sequential and chunked runs agree bit for bit (the evaluator's law) when
+-- the computations of the model meet the condition in 'withParallelAgents'. Use that setting to let
+-- the library divide the agents.
 withParallel :: Par -> Model m -> Model m
-withParallel strategy built = built { builtParallel = strategy }
+withParallel strategy built = built { builtParallel = Eval.EvaluateBy strategy }
 
 -- | Commits simultaneous stages in parallel, for example
--- @runModelWith (withTreeCommit . withParallel strategy)@. By default the evaluator adds the
--- postings of a stage to the ledgers one agent at a time, on one core. With this setting it assigns
--- the agents, in key order, round-robin to 61 groups, sums the entries of each group, adds
--- neighboring groups in pairs, level by level, and adds the total to the ledgers.
+-- @runModelWith (withTreeCommit . withParallelAgents)@. By default the evaluator adds the postings
+-- of a stage to the ledgers one agent at a time, on one core. With this setting it assigns the
+-- agents, in key order, round-robin to 61 groups, sums the entries of each group, adds neighboring
+-- groups in pairs, level by level, and adds the total to the ledgers.
 --
 -- Agents with neighboring keys go to different groups, which can spread the work more evenly when a
 -- few neighbors, such as the banks among many households, have most of the entries. Agents whose
@@ -252,8 +284,10 @@ withParallel strategy built = built { builtParallel = strategy }
 --
 -- The group of an agent depends only on its position in key order. For the same build, model, and
 -- run, the results are therefore bit-for-bit identical for every number of cores (@+RTS -N@) and
--- for every valid 'withParallel' strategy. A later version that groups the agents differently could
--- change the rounding of the results, and the ChangeLog would say so.
+-- for every way of evaluating the agents: one at a time, with 'withParallelAgents', or with a valid
+-- 'withParallel' strategy. The computations of the model must meet the condition in
+-- 'withParallelAgents'. A later version that groups the agents differently could change the
+-- rounding of the results, and the ChangeLog would say so.
 --
 -- They can differ from the results of the default commit, because the rounding of floating-point
 -- sums depends on the order of addition (law IX-12 of "ExchangeAlgebra.Simulation.Ledger.Indexed"):

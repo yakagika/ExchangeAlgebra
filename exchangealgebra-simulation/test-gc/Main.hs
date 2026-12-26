@@ -33,6 +33,7 @@ import ContractEconomy (ContractEconomy, Input, closedInput, openInput)
 import ExecutionBits (boundaryBits, observationBits)
 import TreeCommitModel ( Amounts(Rounded)
                        , Schedule(AllStages)
+                       , TreeModel
                        , fixture )
 import ExchangeAlgebra.Accounting.Account
     (AccountTitles(Cash, PrepaidExpenses, RentExpense, RetainedEarnings, Sales))
@@ -497,15 +498,15 @@ simulationResults :: forall m. ( Eval.Sig m
                                , Model.CBaseT m ~ ContractBase )
                   => Model.Model m
                   -> LedgerPolicy
-                  -> Eval.Par
+                  -> (Model.Model m -> Model.Model m)
                   -> [Result]
-simulationResults model retention parallel =
+simulationResults model retention evaluation =
     [ ("observations", encode (map observationBits (reverse snapshots)))
     , ("boundary", boundaryBits final)
     ]
   where
     configured :: Model.Model m
-    configured = Model.withRetention retention (Model.withParallel parallel model)
+    configured = Model.withRetention retention (evaluation model)
 
     spec :: Eval.Spec m
     spec = checked "spec" (Model.specOf configured)
@@ -519,9 +520,17 @@ simulationResults model retention parallel =
 simulationCases :: IO [Result]
 simulationCases = fmap concat $ forM inputs $ \(name, input) ->
     fmap concat $ forM policies $ \(policy, retention) -> do
-        let label      = name <> "-" <> policy
-            sequential = simulationResults input retention Eval.Sequential
-            parallel   = simulationResults input retention (Eval.ParChunk 1)
+        let label :: String
+            label = name <> "-" <> policy
+
+            sequential :: [Result]
+            sequential = simulationResults input retention id
+
+            parallel :: [Result]
+            parallel = simulationResults input retention chunked
+
+            chunked :: Model.Model ContractEconomy -> Model.Model ContractEconomy
+            chunked = Model.withParallel (Eval.ParChunk 1)
 
             named :: String -> [Result] -> [Result]
             named strategy cases =
@@ -544,12 +553,18 @@ simulationCases = fmap concat $ forM inputs $ \(name, input) ->
     policies :: [(String, LedgerPolicy)]
     policies = [("keep-all", KeepAll), ("carryover", CarryoverEvery interval singleTermWindow)]
 
--- | Compare both evaluation strategies before writing either result to the GC probe.
+-- | Compare the sequential evaluation with the automatic parallel evaluation before writing either
+-- result to the GC probe. The model has more agents than either setting has groups.
 treeSimulationCases :: IO [Result]
 treeSimulationCases = do
-    let model      = Model.withTreeCommit (fixture 130 Rounded AllStages)
-        sequential = simulationResults model KeepAll Eval.Sequential
-        parallel   = simulationResults model KeepAll (Eval.ParChunk 1)
+    let model :: Model.Model TreeModel
+        model = Model.withTreeCommit (fixture 300 Rounded AllStages)
+
+        sequential :: [Result]
+        sequential = simulationResults model KeepAll id
+
+        parallel :: [Result]
+        parallel = simulationResults model KeepAll Model.withParallelAgents
 
     compareResults "tree fixture" sequential parallel
     pure $ [("tree-serial-" <> name, payload) | (name, payload) <- sequential]

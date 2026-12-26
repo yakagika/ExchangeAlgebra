@@ -3,6 +3,9 @@ Boundary
 Commit
 CommitSequential
 CommitTree
+EvaluateBy
+EvaluateInGroups
+Evaluation
 Ledgers
 ModelSpec
 ObservationStopped
@@ -38,6 +41,7 @@ boundaryView
 contractLedger
 deriveGenKit
 endTerm
+evaluationGroups
 eventPosition
 forceBoundary
 initialWorld

@@ -215,7 +215,7 @@ assertSalesFailure expected price = do
   (configured, run) <- salesFixture price
 
   forM_ [Sequential, ParChunk 1] $ \strategy -> do
-    specification <- requireRight (mkSpec configured { msPar = strategy })
+    specification <- requireRight (mkSpec configured { msPar = EvaluateBy strategy })
     specEventIndex specification Sell `shouldBe` Just (StageIx 1)
 
     case runAll specification

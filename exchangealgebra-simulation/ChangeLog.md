@@ -17,6 +17,19 @@
 - Use `Ledger.Indexed.postGroups` to append many postings to a ledger in the
   same way, with a number of groups that you choose.
 
+- Apply `Model.withParallelAgents` to a model to evaluate the agents of its
+  simultaneous stages in parallel. The library divides the agents into groups,
+  so you choose only the number of cores (`+RTS -N`). The sequential evaluation
+  remains the default. With the same commit setting, both give bit-for-bit
+  identical results, as long as the computations of the model terminate and
+  raise no exception. Combine it with `withTreeCommit` to commit in parallel
+  too. On 6 cores and with `withTreeCommit`, a prototype with the same groups
+  took from 7.5% less to 5.4% more time per term than the faster of
+  `ParChunk 16` and `ParChunk 500`, for 16,000 and 64,000 firms on five trade
+  networks. Small models can run slower than with the sequential evaluation: in
+  the same setting, a term took 14% more time with 200 firms, and 12% less with
+  1,000 firms.
+
 ### Changed
 
 - `Ledger.Indexed.post` now hashes each base once instead of three times when it
@@ -39,6 +52,11 @@
   `toList` order, and the public API are unchanged. When bases compare equal but
   differ in a field that `(==)` ignores, the journal can keep a different one
   than before, which can change the `Binary` bytes.
+
+- In `ExchangeAlgebra.Simulation.Eval.Internal`, which is outside the package's
+  API stability guarantee, the `msPar` field now has the type `Evaluation`
+  instead of `Par`. If your code sets the field, replace `msPar = strategy`
+  with `msPar = EvaluateBy strategy`. `Model.withParallel` still takes a `Par`.
 
 ## 0.1.0.0 - 2026-12-22
 

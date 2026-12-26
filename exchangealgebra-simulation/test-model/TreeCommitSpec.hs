@@ -1,7 +1,8 @@
 {-# LANGUAGE CPP #-}
 
--- | Compare fixed-tree commits across strategies and check their numeric effects directly.
-module TreeCommitSpec (treeCommitSpec) where
+-- | Compare fixed-tree commits across strategies and check their numeric effects directly. The last
+-- section compares the automatic parallel evaluation with the sequential evaluation.
+module TreeCommitSpec (treeCommitSpec, parallelAgentsSpec) where
 
 import Control.Monad (forM_, unless, when)
 import Data.Bits ((.&.))
@@ -11,31 +12,39 @@ import Data.Foldable (foldl')
 #endif
 import qualified Data.HashMap.Strict as HashMap
 import qualified Data.Map.Strict as Map
+import qualified Data.Text as Text
 import Data.Word (Word64)
 import GHC.Float (castDoubleToWord64)
 import Test.Hspec ( Spec
                   , describe
+                  , errorCall
                   , expectationFailure
                   , it
                   , shouldBe
-                  , shouldNotBe )
+                  , shouldNotBe
+                  , shouldThrow )
 
 import ExchangeAlgebra.Algebra.Base (Hat(Hat, HatNot), HatBase((:<)))
 import ExchangeAlgebra.Algebra.Posting (PostSide(NotSide))
 import qualified ExchangeAlgebra.Journal as Journal
+import qualified ExchangeAlgebra.Simulation.Context as C
 import qualified ExchangeAlgebra.Simulation.Eval.Internal as Eval
 import ExchangeAlgebra.Simulation.Ledger (LedgerPolicy(CarryoverEvery, KeepAll), entries)
 import qualified ExchangeAlgebra.Simulation.Model as M
 import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes (Owner(Owner), SectorId(SectorId))
-import ExchangeAlgebra.Simulation.Types ( KitEvent(Model, Settlement)
+import ExchangeAlgebra.Simulation.Types ( EvalError(EvalInvariant)
+                                        , KitEvent(Model, Settlement)
+                                        , Located(..)
                                         , Readers(readFlow, readNet)
                                         , Signed(..)
-                                        , SpecError(InvalidParallelChunk)
+                                        , SpecError(EmptyPopulation, InvalidParallelChunk)
+                                        , StageIx(..)
                                         , Term
                                         , mkWindowLength
                                         , singleTermWindow
                                         , toTerm )
 
+import qualified CarryIntervalSpec as Interval
 import ExecutionBits (boundaryBits, observationBits, stepAll)
 import KitFixture (requireRight, shouldSatisfyLeft)
 import TreeCommitModel ( Amounts(..)
@@ -339,3 +348,256 @@ treeCommitSpec = describe "tree commit" $ do
   it "the automatic choice has 61 groups for every population" checkGroups
   it "the balances follow 61 groups around the start of the second round" checkPopulations
   it "specification validation rejects nonpositive numbers of groups" checkInvalid
+
+------------------------------------------------------------------
+-- Automatic parallel evaluation
+------------------------------------------------------------------
+
+-- | The largest number of groups of 'M.withParallelAgents', written out because no result shows it.
+evaluationGroups :: Int
+evaluationGroups = 244
+
+-- | One agent, two, the numbers around the start of the second round, and groups of several agents.
+populations :: [Int]
+populations = [1, 2, evaluationGroups - 1, evaluationGroups, evaluationGroups + 1, 2001]
+
+-- | 'M.withParallelAgents' keeps every bit of the sequential evaluation under both commits.
+checkParallelAgents :: IO ()
+checkParallelAgents = forM_ populations $ \agents ->
+  forM_ [id, M.withTreeCommit] $ \committing -> do
+    let model :: M.Model TreeModel
+        model = committing (fixture agents Rounded AllStages)
+
+    sequential <- requireRight (M.specOf model)
+    parallel   <- requireRight
+                $ M.specOf
+                $ M.withParallelAgents model
+
+    expected <- execute sequential
+    actual   <- execute parallel
+
+    length (fst expected) `shouldBe` 15
+    checkBits expected actual
+
+-- | Every agent acts once: the committed balances equal sums that do not use the evaluator.
+checkEveryAgent :: IO ()
+checkEveryAgent = forM_ populations $ \agents -> do
+  let values :: [Double]
+      values = amounts Rounded agents
+
+  results <- requireRight (inParallel agents Rounded) >>= execute
+  checkReadings agents
+                (foldl' (+) 2 values)
+                (foldl' (+) 4 values)
+                (foldl' (+) 0 values)
+                results
+
+-- | A fixture that uses the automatic parallel evaluation.
+inParallel :: Int -> Amounts -> Either SpecError (Eval.Spec TreeModel)
+inParallel agents kind = M.specOf
+                       $ M.withParallelAgents
+                       $ fixture agents kind AllStages
+
+-- | The random numbers of an agent do not depend on its group. The history of an agent in the final
+-- records holds every number that it drew.
+checkDraws :: IO ()
+checkDraws = do
+  model    <- requireRight
+            $ M.mkModel
+            $ Interval.intervalSetup Interval.Decimals
+  expected <- finalBits model
+  actual   <- finalBits (M.withParallelAgents model)
+
+  unless (actual == expected) $ expectationFailure "boundary bits differ"
+  where
+    finalBits :: M.Model Interval.IntervalModel -> IO Bytes.ByteString
+    finalBits model = do
+      spec       <- requireRight (M.specOf model)
+      (_, final) <- requireRight (Eval.runAll spec run (flip (:)) [])
+      pure (boundaryBits final)
+
+-- | Evaluate the agents in chunks of this size.
+inChunks :: Int -> M.Model TreeModel -> M.Model TreeModel
+inChunks size = M.withParallel (Eval.ParChunk size)
+
+-- | The default evaluates the agents one at a time. Of several settings, the last one takes effect.
+checkSetting :: IO ()
+checkSetting = do
+  Eval.evaluationGroups `shouldBe` evaluationGroups
+
+  forM_ settings $ \(change, expected) -> do
+    Eval.Spec input <- requireRight
+                     $ M.specOf
+                     $ change
+                     $ fixture 2 Integers AllStages
+    Eval.msPar input `shouldBe` expected
+  where
+    settings :: [(M.Model TreeModel -> M.Model TreeModel, Eval.Evaluation)]
+    settings =
+      [ (id, oneByOne)
+      , (inChunks 4, chunksOfFour)
+      , (M.withParallelAgents, Eval.EvaluateInGroups)
+      , (M.withParallelAgents . inChunks 4, Eval.EvaluateInGroups)
+      , (inChunks 4 . M.withParallelAgents, chunksOfFour)
+      , (M.withParallel Eval.Sequential . M.withParallelAgents, oneByOne) ]
+
+    oneByOne :: Eval.Evaluation
+    oneByOne = Eval.EvaluateBy Eval.Sequential
+
+    chunksOfFour :: Eval.Evaluation
+    chunksOfFour = Eval.EvaluateBy (Eval.ParChunk 4)
+
+-- | A description built from the parts of a model takes none of the model's settings: it evaluates
+-- and commits one agent at a time.
+checkDescription :: IO ()
+checkDescription = do
+  let model :: M.Model TreeModel
+      model = M.withTreeCommit
+            $ M.withParallelAgents
+            $ fixture 2 Integers AllStages
+
+  Eval.Spec input <- requireRight (M.specOf model)
+
+  let bare :: Eval.ModelSpec TreeModel
+      bare = Eval.modelSpec (M.modelSetup model)
+                            (Eval.msRecord input)
+                            (Eval.msBehavior input)
+                            (Eval.msSettlement input)
+
+  Eval.msPar bare    `shouldBe` Eval.EvaluateBy Eval.Sequential
+  Eval.msCommit bare `shouldBe` Eval.CommitSequential
+
+-- | A chunk size must be positive. As in a sequential run, a model without agents is rejected.
+checkRejections :: IO ()
+checkRejections = do
+  forM_ [0, -1] $ \size -> do
+    let chunked :: Either SpecError (Eval.Spec TreeModel)
+        chunked = M.specOf
+                $ inChunks size
+                $ fixture 2 Integers AllStages
+
+    shouldSatisfyLeft chunked (== InvalidParallelChunk size)
+  shouldSatisfyLeft (inParallel 0 Integers) (== EmptyPopulation)
+
+-- | An agent whose key is in the list fails with a message that names the key.
+refuse :: [Int] -> C.Act TreeModel ()
+refuse keys = do
+  SectorId key <- C.me
+  when (key `elem` keys) $ C.failWith (refusal key)
+
+-- | The message of the agent with this key.
+refusal :: Int -> Text.Text
+refusal key = Text.pack ("refused by " <> show key)
+
+-- | When several agents of a stage fail, the run reports the failure with the smallest key: with
+-- one agent in every group, and with several. In the second case, the agent with key 246 belongs to
+-- an earlier group than the agent with key 123, and the agent with key 367 to the same group.
+checkFirstFailure :: IO ()
+checkFirstFailure = forM_ [(200, [181, 62, 3, 120], 3), (2001, [1000, 367, 246, 123], 123)]
+                  $ \(agents, keys, smallest) -> do
+  let refusing :: Eval.Behavior TreeModel
+      refusing = C.stage (refuse keys)
+
+      failed :: SectorId
+      failed = SectorId smallest
+
+      expected :: EvalError
+      expected = EvalInvariant Located
+        { locTerm    = Just (shown firstTerm)
+        , locStage   = Just (StageIx 2)
+        , locAgent   = Just (shown failed)
+        , locSource  = Nothing
+        , locPayload = refusal smallest }
+
+  spec <- responding refusing
+        $ M.withParallelAgents
+        $ fixture agents Integers AllStages
+  shouldSatisfyLeft (Eval.runAll spec run (flip (:)) []) (== expected)
+  where
+    shown :: Show a => a -> Text.Text
+    shown = Text.pack . show
+
+-- | The specification of a model with another behavior in its second stage.
+responding :: Eval.Behavior TreeModel -> M.Model TreeModel -> IO (Eval.Spec TreeModel)
+responding behavior model = do
+  Eval.Spec input <- requireRight (M.specOf model)
+
+  let changed :: Event -> Eval.Behavior TreeModel
+      changed Respond = behavior
+      changed event   = Eval.msBehavior input event
+
+  requireRight (Eval.mkSpec input { Eval.msBehavior = changed })
+
+-- | The two ways to evaluate agents in parallel.
+parallelSettings :: [M.Model TreeModel -> M.Model TreeModel]
+parallelSettings = [M.withParallelAgents, inChunks 4]
+
+-- | The mean of the sales over the agents when a stage starts. The stage can compute it once, or
+-- every agent can.
+meanSales :: Monoid o => C.Ctx s o TreeModel Double
+meanSales = do
+  book    <- C.accounts
+  members <- C.population
+  pure (getSigned (readNet book sales) / fromIntegral (Map.size members))
+
+-- | Post cash that depends on a value of the whole stage and on the agent's key.
+postShare :: Double -> C.Act TreeModel ()
+postShare value = do
+  SectorId key <- C.me
+  C.post ((1 + value / fromIntegral key) C..@ (C.Not C.:< cash))
+
+-- | A stage that computes a value once for all agents keeps every bit of the stage in which every
+-- agent computes it.
+checkSharedValue :: IO ()
+checkSharedValue = forM_ [id, M.withTreeCommit] $ \committing -> do
+  let model :: M.Model TreeModel
+      model = committing (fixture count Rounded AllStages)
+
+  expected <- responding perAgent model >>= execute
+  forM_ (id : parallelSettings) $ \setting -> do
+    actual <- responding once (setting model) >>= execute
+    checkBits expected actual
+  where
+    perAgent :: Eval.Behavior TreeModel
+    perAgent = C.stage (meanSales >>= postShare)
+
+    once :: Eval.Behavior TreeModel
+    once = C.stageWith meanSales postShare
+
+-- | A sequential stage does not evaluate a part of the value that no agent reads. A parallel stage
+-- evaluates the whole value before the agents act, so the exception of such a part comes before the
+-- exceptions of the agents.
+checkUnreadPart :: IO ()
+checkUnreadPart = do
+  let model :: M.Model TreeModel
+      model = fixture count Integers AllStages
+
+  expected <- responding readPart model >>= execute
+  actual   <- responding (sharing (postShare . fst)) model >>= execute
+  checkBits expected actual
+
+  forM_ parallelSettings $ \setting -> do
+    spec <- responding (sharing broken) (setting model)
+    execute spec `shouldThrow` errorCall "unread part"
+  where
+    readPart :: Eval.Behavior TreeModel
+    readPart = C.stage (postShare 1)
+
+    sharing :: ((Double, Double) -> C.Act TreeModel ()) -> Eval.Behavior TreeModel
+    sharing = C.stageWith (pure (1, error "unread part"))
+
+    broken :: (Double, Double) -> C.Act TreeModel ()
+    broken _ = error "an agent acted"
+
+-- | Register the checks of the automatic parallel evaluation.
+parallelAgentsSpec :: Spec
+parallelAgentsSpec = describe "parallel agents" $ do
+  it "the last setting takes effect, and the automatic one has at most 244 groups" checkSetting
+  it "a description without settings evaluates and commits one agent at a time" checkDescription
+  it "chunk sizes below one and empty populations are rejected" checkRejections
+  it "the automatic division keeps every observation and boundary bit" checkParallelAgents
+  it "every agent posts once" checkEveryAgent
+  it "every agent draws the same random numbers" checkDraws
+  it "the reported failure has the smallest key" checkFirstFailure
+  it "a value computed once for the stage gives the same bits" checkSharedValue
+  it "a parallel stage evaluates the whole shared value first" checkUnreadPart

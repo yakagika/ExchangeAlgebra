@@ -105,5 +105,6 @@ streamModelWith
 streamModelWithOf
 toObsValues
 withParallel
+withParallelAgents
 withRetention
 withTreeCommit

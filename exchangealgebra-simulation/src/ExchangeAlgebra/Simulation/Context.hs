@@ -33,7 +33,8 @@
 -- t'ExchangeAlgebra.Simulation.Record.Rule', while the model's assembly adapts its 'Initial'
 -- action. The evaluator determines the term shape, frozen views, key-order commits, generator
 -- coordinates, and failure selection. The same model, input, and run give bit-for-bit identical
--- results under sequential and chunked evaluation. Under the tree commit
+-- results under sequential and parallel evaluation, if the computations of the model meet the
+-- condition in 'ExchangeAlgebra.Simulation.Model.withParallelAgents'. Under the tree commit
 -- ('ExchangeAlgebra.Simulation.Model.withTreeCommit') the balances can round differently.
 --
 -- = Reading times (which frozen view an action reads)
@@ -438,7 +439,7 @@ sigma values f = foldMap f values
 --   'ExchangeAlgebra.Algebra.Posting.postingAlg'. The index accumulates entries in posting order,
 --   as described under 'accounts', and its readouts follow the numeric contract in
 --   "ExchangeAlgebra.Simulation.Ledger.Indexed".
--- * Determinism: the posting is a function of the entries value alone, so sequential and chunked
+-- * Determinism: the posting is a function of the entries value alone, so sequential and parallel
 --   runs hand the evaluator the same posting.
 --
 -- Nothing is committed here. In a simultaneous stage, the evaluator commits the stage's
@@ -493,7 +494,7 @@ off = Off
 --   shared state, and parameters, the environment, the term, the index and the generator of the
 --   coordinate, the key, and the record; 'own' and 'population' read the model value.
 -- * Failures are 'Left' values forced with the result, so the evaluator's full evaluation of
---   every agent precedes selection of the first failure in key order. Sequential and chunked
+--   every agent precedes selection of the first failure in key order. Sequential and parallel
 --   runs agree.
 --
 -- Per agent, the evaluator forces only the 'NFData' of
@@ -519,7 +520,7 @@ stage action = Perform (actionStage action)
 -- readouts above and writes nothing), that succeeds, and whose value is total (its 'NFData'
 -- terminates; the model's computations raise no exception and signal failure as a 'Left'). Then
 -- @stageWith g f@ and @stage (g >>= f)@ give the same ledgers, records and observations, bit for
--- bit, in sequential and in chunked runs, and the same first failure of @f@, with its agent.
+-- bit, in sequential and in parallel runs, and the same first failure of @f@, with its agent.
 -- Generators: the agents' coordinates are those of 'stage'; the value has no coordinate.
 --
 -- Failure of the first action is a separate contract: it stops the stage before any agent is

@@ -129,11 +129,12 @@ library.
 Two journals (accounting and contract); one term shape (term-start derivations, stages in
 enumeration order, terminal settlement, and term-boundary updates); observation as a fold over
 t'ExchangeAlgebra.Simulation.Model.Snapshot'. Simultaneous stages evaluate all agents against the
-same entrance view and commit in key order. 'ExchangeAlgebra.Simulation.Model.withParallel' changes
-their evaluation strategy, preserving commit order.
+same entrance view and commit in key order. 'ExchangeAlgebra.Simulation.Model.withParallelAgents',
+or 'ExchangeAlgebra.Simulation.Model.withParallel' with a chunk size, evaluates the agents in
+parallel, preserving commit order.
 'ExchangeAlgebra.Simulation.Model.withTreeCommit' adds the postings of a commit to the balances in
 parallel and in another order, so the balances can round differently. Stages in turn evaluate and
-commit each declared turn before the next, regardless of both settings; orders may repeat or omit
+commit each declared turn before the next, regardless of these settings; orders may repeat or omit
 agents. Normal readers keep the entrance values, while 'ExchangeAlgebra.Simulation.Context.latest'
 and 'ExchangeAlgebra.Simulation.Context.latestContracts' include earlier turns' postings, excluding
 the current turn's own postings. The acting agent's record includes its earlier turns' patches. A

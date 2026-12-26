@@ -36,6 +36,8 @@ module ExchangeAlgebra.Simulation.Eval.Internal
   , noSettlement
   , SharedUpdate
   , Par(..)
+  , Evaluation(..)
+  , evaluationGroups
   , Commit(..)
   , treeGroups
   , settleTerm
@@ -121,6 +123,7 @@ import ExchangeAlgebra.Algebra.Base (BasePart, HatBaseClass)
 import ExchangeAlgebra.Algebra.Posting (Posting, PostedError)
 import ExchangeAlgebra.Accounting.Closing (SettleError(..))
 import ExchangeAlgebra.Journal.Core (HasNotePeriod(..))
+import ExchangeAlgebra.Simulation.Groups (roundRobin)
 
 -- The methods of 'ModelSig' are hidden: this module's evaluator predates them and names its
 -- arguments after the same concepts ('settlement', 'records', 'setup').
@@ -165,9 +168,25 @@ activeEvents behavior = mapMaybe active [minBound .. maxBound]
 -- in ascending agent-key order. A stage in turn evaluates and commits one turn at a time in the
 -- declared order, regardless of this setting.
 data Par
-  = Sequential
-  | ParChunk Int
+  = Sequential   -- ^ One agent at a time, on one core.
+  | ParChunk Int -- ^ Chunks of this many agents with neighboring keys, a positive number.
   deriving stock (Eq, Show)
+
+-- | How the agents of a simultaneous stage are evaluated: by a strategy that the model's user
+-- chose, or in parallel, assigned round-robin to at most 'evaluationGroups' groups. This type is
+-- separate from 'Par' because the constructors of 'Par' are public: a new one would break programs
+-- that match on them.
+data Evaluation
+  = EvaluateBy Par
+  | EvaluateInGroups
+  deriving stock (Eq, Show)
+
+-- | The largest number of groups of 'EvaluateInGroups'. Having more groups than cores can help keep
+-- the cores busy when some groups take longer. The number is four times 61, so when there are at
+-- least 244 agents, those at a regular interval in key order, such as one bank after every nine
+-- firms, cycle through at least 61 groups unless the interval is a multiple of 61.
+evaluationGroups :: Int
+evaluationGroups = 244
 
 -- | How the postings of a simultaneous stage enter the ledgers. A stage in turn commits one turn
 -- at a time, regardless of this setting.
@@ -230,8 +249,9 @@ data ModelSpec m = ModelSpec
     msParams :: !(ParamsT m)
   , -- | Deterministically ordered set of simulated agents (Definition 2.2).
     msAgents :: !(Map (KeyT m) (AgentParamsT m))
-  , -- | Parallel evaluation policy; commit order is independent of this setting.
-    msPar :: !Par
+  , -- | How agents are evaluated; 'modelSpec' evaluates one agent at a time. The commit order is
+    -- independent of this setting.
+    msPar :: !Evaluation
   , -- | How simultaneous stages commit; 'modelSpec' commits one agent at a time.
     msCommit :: !Commit }
 
@@ -256,7 +276,7 @@ modelSpec setup record behavior settlement = ModelSpec
   , msInitCommon     = setupShared setup
   , msParams         = setupParams setup
   , msAgents         = setupAgents setup
-  , msPar            = Sequential
+  , msPar            = EvaluateBy Sequential
   , msCommit         = CommitSequential }
 
 -- | Rejects a run whose bounds, or the successor sentinel of its last term, leave the term domain,
@@ -398,7 +418,7 @@ mkSpec input
   | Just event <- repeatedEvent = Left (EventEnumerationRepeats (Text.pack (show event)))
   | Just name <- duplicateStage = Left (DuplicateStage name)
   | name : _ <- reservedNames = Left (ReservedStageEvent name)
-  | ParChunk size <- msPar input, size <= 0 = Left (InvalidParallelChunk size)
+  | EvaluateBy (ParChunk size) <- msPar input, size <= 0 = Left (InvalidParallelChunk size)
   | CommitTree count <- msCommit input, count <= 0 = Left (InvalidParallelChunk count)
   | otherwise = do
       validateSchedule writtenFields rules
@@ -1209,6 +1229,14 @@ forceShared ledgers common =
     `seq` Indexed.forceIndexes (contractLedger ledgers)
     `seq` common `deepseq` ()
 
+-- | Forces the values in parallel and returns them in their order. One spark forces the values of
+-- each group.
+forceInGroups :: NFData value => [value] -> [value]
+forceInGroups values = runEval $ do
+  sparks <- mapM (rpar . rnf) (roundRobin evaluationGroups values)
+  mapM_ rseq sparks
+  pure values
+
 -- | Evaluates all agent results before selecting the first failure in ascending key order.
 -- Sequential execution does not preforce the shared ledger readers; only a simultaneous stage
 -- under a parallel execution strategy preforces those readers before evaluating its agents.
@@ -1244,8 +1272,9 @@ evaluateAgents (Execution spec@(Spec input) run term termIx common)
     -- evaluated shared indexes to avoid competing to evaluate the same thunks.
     ready :: ()
     ready = case msPar input of
-      Sequential -> common `deepseq` ()
-      ParChunk _ -> forceShared ledgers common
+      EvaluateBy Sequential   -> common `deepseq` ()
+      EvaluateBy (ParChunk _) -> forceShared ledgers common
+      EvaluateInGroups        -> forceShared ledgers common
 
     view :: StageView m
     view = viewOf spec run ledgers common
@@ -1272,8 +1301,9 @@ evaluateAgents (Execution spec@(Spec input) run term termIx common)
                   <- zip [0..] (Map.toAscList paired)]
     evaluated :: [Either EvalError (KeyT m, a)]
     evaluated = case msPar input of
-      Sequential -> results
-      ParChunk chunk -> results `using` parListChunk chunk rdeepseq
+      EvaluateBy Sequential       -> results
+      EvaluateBy (ParChunk chunk) -> results `using` parListChunk chunk rdeepseq
+      EvaluateInGroups            -> forceInGroups results
 
 -- | Commits the agents' postings in ascending key order, then patches the permitted record fields
 -- (Definitions 4.5--4.6). By default each agent is committed separately, preserving sequential
@@ -1300,8 +1330,9 @@ commitStage context@(Execution spec@(Spec input) run term _ common) ix event
   -- they receive the shared indexes ('evaluateAgents').
   let ready :: ()
       ready = case msPar input of
-        Sequential -> ()
-        ParChunk _ -> value `deepseq` ()
+        EvaluateBy Sequential   -> ()
+        EvaluateBy (ParChunk _) -> value `deepseq` ()
+        EvaluateInGroups        -> value `deepseq` ()
   ready `pseq` commitStage context
                            ix
                            event

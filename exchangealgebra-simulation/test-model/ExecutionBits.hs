@@ -59,7 +59,8 @@ stateBits view ledgers records observed = encode
   where
     Eval.Ledgers accounts contracts = ledgers
 
--- | Encode the observable state at the boundary after a whole or single-term run.
+-- | Encode the term coordinates and the observable state at the boundary after a whole or
+-- single-term run.
 boundaryBits :: ( Eval.Sig m
                 , Internal.BaseT m ~ AccountBase
                 , Internal.CBaseT m ~ ContractBase
@@ -68,10 +69,12 @@ boundaryBits :: ( Eval.Sig m
                 , Binary (Internal.RecordT m Val) )
              => Eval.Boundary m
              -> ByteString
-boundaryBits boundary = stateBits (Eval.boundaryView boundary)
-                                  (Eval.boundaryLedgers boundary)
-                                  (Eval.boundaryRecords boundary)
-                                  (Eval.boundaryObsEnv boundary)
+boundaryBits boundary = encode
+  ( show (Eval.boundaryTerm boundary)
+  , stateBits (Eval.boundaryView boundary)
+              (Eval.boundaryLedgers boundary)
+              (Eval.boundaryRecords boundary)
+              (Eval.boundaryObsEnv boundary) )
 
 -- | Encode the absolute term, observation phase, and exact observable state.
 observationBits :: ( Eval.Sig m
