@@ -190,3 +190,59 @@ Retained earnings shows 170, which is the operating income of 150 plus the reali
 ```
 
 Tested with exchangealgebra-0.8.1.0 on 2026-12-24.
+
+## Move a JCCI ledger to the US GAAP chart
+
+The library has no built-in conversion between the JCCI and US GAAP charts, because an account name and an amount do not always determine the destination. For example, one part of depreciation can belong to cost of goods sold and the rest to operating expenses. Write a rule for the accounts in your own ledger, and apply it to each term.
+
+The example converts a ledger from `JcciGrade1Titles` to `UsGaapTitles`. For each term, the rule returns the US GAAP terms that replace it, or `Nothing` if the account has no destination. If the rule covers every term, `convert` returns the new ledger in `Right`. Otherwise, it returns `Left` with a list of the accounts that have no destination. An account appears in the list once for each of its terms. `convert` does not apply `bar`, so terms on the same base stay separate.
+
+```haskell
+{{#include ../../code/jcci-to-us-gaap.hs:convert}}
+```
+
+The rule in the example is `toUsGaap`. It assumes the following facts, which the ledger does not record. Check that these facts hold for your company before you reuse the rule.
+
+- The company can use its cash and deposits without restriction.
+- The company issued only common stock without par value, and share capital holds all of the proceeds.
+- The company uses its buildings, machinery, and fixtures and does not hold them for sale.
+- The securities that the company holds or sold are all noncurrent bonds that are available for sale.
+- Interest expense comes from borrowings.
+- The company reports 60% of its depreciation as cost of goods sold and the rest as operating expenses.
+
+`toUsGaap` computes the second share of depreciation by subtraction, so the two shares always add up to the original amount.
+
+For a loss on the sale of securities, `toUsGaap` reverses `Hat` and `Not` with `revHat`. In `LossOnSalesOfInvestmentSecurities`, `Not` records a loss as a debit. In `RealizedGainOrLossOnDebtSecurities`, `Not` records a gain as a credit, and `Hat` records a loss as a debit. The reversal therefore keeps the loss a debit.
+
+```haskell
+{{#include ../../code/jcci-to-us-gaap.hs:rule}}
+```
+
+In the example, a company receives 1,000 for common stock and pays 700 for a building and goods. It sells the goods, which cost 300, for 500 in cash and records depreciation of 100. The company also buys a bond for 200 and sells that bond for 150. The separate `goodwill` ledger uses an account that the rule does not cover.
+
+```haskell
+{{#include ../../code/jcci-to-us-gaap.hs:ledger}}
+```
+
+> **Caution:** `convert` changes accounts, not accounting policies. For example, companies [amortize goodwill](https://www.asb-j.jp/jp/accounting_standards_system/details.html?topics_id=123) over 20 years or less under Japanese GAAP. Under US GAAP, public companies do not amortize goodwill and instead [test it for impairment](https://storage.fasb.org/ASU2017-04.pdf). Before you add an account with such a difference to the rule, adjust its amounts to US GAAP. `UsGaapTitles` has no account for goodwill, so a ledger with goodwill also needs your own account title type.
+
+Save this program as `Main.hs`.
+
+```haskell
+{{#include ../../code/jcci-to-us-gaap.hs}}
+```
+
+From your Stack project directory, compile and run the program.
+
+```bash
+stack exec -- ghc -Wall -Werror Main.hs -o jcci-to-us-gaap
+./jcci-to-us-gaap
+```
+
+Cash shows 750, which is 500 from `JcciGrade1.Cash` and 250 from `JcciGrade1.Deposits`. Cost of goods sold shows 360, which is the cost of 300 plus 60 of the depreciation. Operating expenses shows the other 40. The loss of 50 on the bond is a debit balance. The last line reports that the rule has no destination for `Goodwill`.
+
+```text
+{{#include ../../code/jcci-to-us-gaap.expected}}
+```
+
+Tested with exchangealgebra-0.8.1.0 on 2026-12-26.

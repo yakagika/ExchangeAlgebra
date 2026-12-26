@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: ExchangeAlgebra Manual\n"
-"POT-Creation-Date: 2026-12-24T16:58:40+09:00\n"
+"POT-Creation-Date: 2026-12-26T16:34:35+09:00\n"
 "PO-Revision-Date: 2026-11-19 00:00+0900\n"
 "Last-Translator: ExchangeAlgebra contributors\n"
 "Language-Team: Japanese\n"
@@ -2408,10 +2408,10 @@ msgstr "-- | 結果と, その結果を得た問い合わせまたは演算を�
 #: src/algebra/redundant.md:476 src/exchange/transfer.md:101
 #: src/journal/journal.md:167 src/journal/agents.md:124
 #: src/accounts/custom.md:372 src/accounts/custom.md:523
-#: src/bookkeeping/admission.md:126 src/bookkeeping/trial-balance.md:108
-#: src/bookkeeping/adjustment.md:109 src/bookkeeping/closing.md:110
-#: src/bookkeeping/statements.md:112 src/bookkeeping/consolidation.md:115
-#: src/io/output.md:116
+#: src/accounts/custom.md:749 src/bookkeeping/admission.md:126
+#: src/bookkeeping/trial-balance.md:108 src/bookkeeping/adjustment.md:109
+#: src/bookkeeping/closing.md:110 src/bookkeeping/statements.md:112
+#: src/bookkeeping/consolidation.md:115 src/io/output.md:116
 msgid "\": \""
 msgstr "\": \""
 
@@ -6100,6 +6100,7 @@ msgstr "-- ANCHOR_END: closing\n"
 
 #: src/accounts/custom.md:219 src/accounts/custom.md:272
 #: src/accounts/custom.md:378 src/accounts/custom.md:535
+#: src/accounts/custom.md:759
 msgid "From your Stack project directory, compile and run the program."
 msgstr ""
 "Stack プロジェクトのディレクトリで, プログラムをコンパイルして実行します."
@@ -6159,7 +6160,7 @@ msgstr ""
 "を使ってください."
 
 #: src/accounts/custom.md:246 src/accounts/custom.md:320
-#: src/accounts/custom.md:465
+#: src/accounts/custom.md:465 src/accounts/custom.md:655
 msgid "Save this program as `Main.hs`."
 msgstr "このプログラムを `Main.hs` として保存します."
 
@@ -6223,18 +6224,20 @@ msgstr ""
 "します."
 
 #: src/accounts/custom.md:345 src/accounts/custom.md:480
+#: src/accounts/custom.md:720
 msgid "-- ANCHOR: ledger\n"
 msgstr "-- ANCHOR: ledger\n"
 
 #: src/accounts/custom.md:357 src/accounts/custom.md:500
+#: src/accounts/custom.md:742
 msgid "-- ANCHOR_END: ledger\n"
 msgstr "-- ANCHOR_END: ledger\n"
 
-#: src/accounts/custom.md:359
+#: src/accounts/custom.md:359 src/accounts/custom.md:667
 msgid "-- ANCHOR: convert\n"
 msgstr "-- ANCHOR: convert\n"
 
-#: src/accounts/custom.md:365
+#: src/accounts/custom.md:365 src/accounts/custom.md:680
 msgid "-- ANCHOR_END: convert\n"
 msgstr "-- ANCHOR_END: convert\n"
 
@@ -6357,6 +6360,164 @@ msgstr ""
 "累計額の 20 は, 会社がまだ保有している債券の未実現利益です. `NoProblem` は, "
 "決算振替の後に残高があってはならない科目のすべてに残高がないことを示します. "
 "最後の行は, 振替を省いたときに残る 2 つの残高を報告します."
+
+#: src/accounts/custom.md:555
+msgid "Move a JCCI ledger to the US GAAP chart"
+msgstr "日商の元帳を米国会計基準の科目に変換する"
+
+#: src/accounts/custom.md:557
+msgid ""
+"The library has no built-in conversion between the JCCI and US GAAP charts, "
+"because an account name and an amount do not always determine the "
+"destination. For example, one part of depreciation can belong to cost of "
+"goods sold and the rest to operating expenses. Write a rule for the accounts "
+"in your own ledger, and apply it to each term."
+msgstr ""
+"日商と米国会計基準の科目を変換する関数は, ライブラリにありません. 科目名と金"
+"額だけでは, 変換先の科目が決まらないことがあるためです. 例えば減価償却費は, "
+"一部が売上原価に, 残りが営業費用に属することがあります. 自分の元帳にある科目"
+"について規則を書き, 各項に適用してください."
+
+#: src/accounts/custom.md:559
+msgid ""
+"The example converts a ledger from `JcciGrade1Titles` to `UsGaapTitles`. For "
+"each term, the rule returns the US GAAP terms that replace it, or `Nothing` "
+"if the account has no destination. If the rule covers every term, `convert` "
+"returns the new ledger in `Right`. Otherwise, it returns `Left` with a list "
+"of the accounts that have no destination. An account appears in the list "
+"once for each of its terms. `convert` does not apply `bar`, so terms on the "
+"same base stay separate."
+msgstr ""
+"この例では, `JcciGrade1Titles` の元帳を `UsGaapTitles` の元帳に変換します. 規"
+"則は, 各項について, 置き換え先となる米国会計基準の項を返します. 変換先のない"
+"科目には `Nothing` を返します. 規則がすべての項を扱えるとき, `convert` は新し"
+"い元帳を `Right` で返します. 扱えない項があるときは, 変換先のない科目のリスト"
+"を `Left` で返します. 同じ科目は, その科目の項の数だけリストに現れます. "
+"`convert` は `bar` を適用しないので, 基底が同じ項も別々に残ります."
+
+#: src/accounts/custom.md:576
+msgid ""
+"The rule in the example is `toUsGaap`. It assumes the following facts, which "
+"the ledger does not record. Check that these facts hold for your company "
+"before you reuse the rule."
+msgstr ""
+"例の規則は `toUsGaap` です. `toUsGaap` は次の事実を前提とします. これらの事実"
+"は元帳に記録されていません. 規則を再利用する前に, 自分の会社に当てはまること"
+"を確かめてください."
+
+#: src/accounts/custom.md:578
+msgid "The company can use its cash and deposits without restriction."
+msgstr "会社は, 現金と預金を制限なく使用できます."
+
+#: src/accounts/custom.md:579
+msgid ""
+"The company issued only common stock without par value, and share capital "
+"holds all of the proceeds."
+msgstr ""
+"会社が発行した株式は無額面の普通株式だけであり, 払込金の全額を資本金に計上し"
+"ています."
+
+#: src/accounts/custom.md:580
+msgid ""
+"The company uses its buildings, machinery, and fixtures and does not hold "
+"them for sale."
+msgstr "建物, 機械装置, 備品は会社が使用しており, 売却目的で保有していません."
+
+#: src/accounts/custom.md:581
+msgid ""
+"The securities that the company holds or sold are all noncurrent bonds that "
+"are available for sale."
+msgstr ""
+"会社が保有する有価証券と売却した有価証券は, すべて売却可能に分類した非流動の"
+"債券です."
+
+#: src/accounts/custom.md:582
+msgid "Interest expense comes from borrowings."
+msgstr "支払利息は借入金から生じています."
+
+#: src/accounts/custom.md:583
+msgid ""
+"The company reports 60% of its depreciation as cost of goods sold and the "
+"rest as operating expenses."
+msgstr "会社は, 減価償却費の 60% を売上原価に, 残りを営業費用に計上します."
+
+#: src/accounts/custom.md:585
+msgid ""
+"`toUsGaap` computes the second share of depreciation by subtraction, so the "
+"two shares always add up to the original amount."
+msgstr ""
+"`toUsGaap` は, 減価償却費の 2 つ目の配分額を引き算で求めます. そのため, 2 つ"
+"の配分額の合計は元の金額に必ず一致します."
+
+#: src/accounts/custom.md:587
+msgid ""
+"For a loss on the sale of securities, `toUsGaap` reverses `Hat` and `Not` "
+"with `revHat`. In `LossOnSalesOfInvestmentSecurities`, `Not` records a loss "
+"as a debit. In `RealizedGainOrLossOnDebtSecurities`, `Not` records a gain as "
+"a credit, and `Hat` records a loss as a debit. The reversal therefore keeps "
+"the loss a debit."
+msgstr ""
+"有価証券の売却損では, `toUsGaap` は `revHat` で `Hat` と `Not` を入れ替えま"
+"す. `LossOnSalesOfInvestmentSecurities` の `Not` は, 損失を借方に記録します. "
+"`RealizedGainOrLossOnDebtSecurities` の `Not` は利益を貸方に, `Hat` は損失を"
+"借方に記録します. そのため, 入れ替えによって損失は借方のままになります."
+
+#: src/accounts/custom.md:627
+msgid ""
+"In the example, a company receives 1,000 for common stock and pays 700 for a "
+"building and goods. It sells the goods, which cost 300, for 500 in cash and "
+"records depreciation of 100. The company also buys a bond for 200 and sells "
+"that bond for 150. The separate `goodwill` ledger uses an account that the "
+"rule does not cover."
+msgstr ""
+"この例では, 会社が普通株式の発行で 1,000 を受け取り, 建物と商品に 700 を支払"
+"います. 原価 300 の商品を現金 500 で販売し, 減価償却費 100 を計上します. ま"
+"た, 債券を 200 で購入し, その債券を 150 で売却します. 別の元帳 `goodwill` "
+"は, 規則が扱わない科目を使います."
+
+#: src/accounts/custom.md:653
+msgid ""
+"**Caution:** `convert` changes accounts, not accounting policies. For "
+"example, companies [amortize goodwill](https://www.asb-j.jp/jp/"
+"accounting_standards_system/details.html?topics_id=123) over 20 years or "
+"less under Japanese GAAP. Under US GAAP, public companies do not amortize "
+"goodwill and instead [test it for impairment](https://storage.fasb.org/"
+"ASU2017-04.pdf). Before you add an account with such a difference to the "
+"rule, adjust its amounts to US GAAP. `UsGaapTitles` has no account for "
+"goodwill, so a ledger with goodwill also needs your own account title type."
+msgstr ""
+"**注意:** `convert` が変えるのは科目であり, 会計方針ではありません. 例えば日"
+"本の会計基準では, 会社は 20 年以内の期間で[のれんを償却](https://www.asb-"
+"j.jp/jp/accounting_standards_system/details.html?topics_id=123)します. 米国会"
+"計基準では, 公開会社はのれんを償却せず, [減損テスト](https://"
+"storage.fasb.org/ASU2017-04.pdf)を行います. このような違いのある科目を規則に"
+"加える前に, 金額を米国会計基準に合わせて修正してください. `UsGaapTitles` には"
+"のれんの科目がないので, のれんを含む元帳には独自の勘定科目の型も必要です."
+
+#: src/accounts/custom.md:682
+msgid "-- ANCHOR: rule\n"
+msgstr "-- ANCHOR: rule\n"
+
+#: src/accounts/custom.md:718
+msgid "-- ANCHOR_END: rule\n"
+msgstr "-- ANCHOR_END: rule\n"
+
+#: src/accounts/custom.md:766
+msgid ""
+"Cash shows 750, which is 500 from `JcciGrade1.Cash` and 250 from "
+"`JcciGrade1.Deposits`. Cost of goods sold shows 360, which is the cost of "
+"300 plus 60 of the depreciation. Operating expenses shows the other 40. The "
+"loss of 50 on the bond is a debit balance. The last line reports that the "
+"rule has no destination for `Goodwill`."
+msgstr ""
+"現金の 750 は, `JcciGrade1.Cash` の 500 と `JcciGrade1.Deposits` の 250 の合"
+"計です. 売上原価の 360 は, 商品の原価 300 に減価償却費の 60 を加えた金額で"
+"す. 減価償却費の残りの 40 は, 営業費用に表示されます. 債券の売却損 50 は借方"
+"残高です. 最後の行は, `Goodwill` の変換先が規則にないことを示します."
+
+#: src/accounts/custom.md:776
+msgid "Tested with exchangealgebra-0.8.1.0 on 2026-12-26."
+msgstr "2026-12-26 に exchangealgebra-0.8.1.0 で検証しました."
 
 #: src/bookkeeping/admission.md:3
 msgid ""
