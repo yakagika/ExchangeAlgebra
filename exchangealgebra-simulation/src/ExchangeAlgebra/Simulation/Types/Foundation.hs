@@ -495,7 +495,7 @@ data SpecError
     -- event, and the offending field names in declaration order.
     UndeclaredStageWrite StageIx Text [FieldName]
   | -- | A field whose rule is "written by a stage" occurs in no active stage's record patch (an
-    -- 'Off' event may remove its only writer).
+    -- 'ExchangeAlgebra.Simulation.Internal.Off' event may remove its only writer).
     UnwrittenStageField FieldName
   | -- | Extension for construction checks in small user models; never returned by the library.
     -- Use a model-specific error type when callers need to distinguish failure kinds.

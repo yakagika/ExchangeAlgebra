@@ -283,7 +283,9 @@ class ModelSig m where
   -- parameters of the model (@param@) and of the agent (@own@), the first
   -- term (@now@), the generator of the agent's coordinate (@generator@), and the view after the
   -- opening entries; not the input, and not a state (@self@ does not type-check in 'Initial').
-  -- Failure: 'failWith' or 'checked', located by the evaluator at the agent and the first term.
+  -- Failure: 'ExchangeAlgebra.Simulation.Context.failWith' or
+  -- 'ExchangeAlgebra.Simulation.Context.checked', located by the evaluator at the agent and the
+  -- first term.
   --
   -- The default is @pure NoRecord@ under @RecordT m ~ NoRecord@, so a model with state that
   -- leaves it out stops at compile time.
@@ -553,8 +555,9 @@ noSettlement = SettlementSpec
 ------------------------------------------------------------------
 
 -- | Execution settings that are not part of the model: the inclusive term range and the root seed
--- for coordinate-derived generators (Definition 2.2). The same 'Spec' may be run under many
--- t'Run' values; each between-term boundary carries the t'Run' it belongs to.
+-- for coordinate-derived generators (Definition 2.2). The same
+-- t'ExchangeAlgebra.Simulation.Eval.Spec' may be run under many t'Run' values; each between-term
+-- boundary carries the t'Run' it belongs to.
 data Run t = Run
   { runTerms :: !(t, t) -- ^ Inclusive first and last absolute terms (Definition 2.2).
   , runSeed  :: !Int    -- ^ Root seed for coordinate-derived random generators (Definition 2.2).
@@ -696,10 +699,10 @@ data TermStop x
 data Agent k p r = Agent k p r AgentIx StdGen
 
 -- | What an action sees at one coordinate: the frozen index readouts of both ledgers, the shared
--- state, the parameters, the policy bundle, the population, the term, the agent's environment,
+-- state, the parameters, the population, the term, the agent's environment,
 -- and the focus @s@. Built only by the adapters of "ExchangeAlgebra.Simulation.Context" from what
 -- the evaluator passes to its callbacks; the state it reads is owned by the evaluator (ledgers,
--- records, environments, shared state) or by the model value (parameters, policies, population).
+-- records, environments, shared state) or by the model value (parameters, population).
 data Frame s m = Frame
   { frameAccounts  :: Readers (NoteT m) (BaseT m)  -- ^ Accounting readouts of the frozen view.
   , frameContracts :: Readers (NoteT m) (CBaseT m) -- ^ Contract readouts of the frozen view.
@@ -715,18 +718,20 @@ data Frame s m = Frame
 
 -- | A pure computation at one coordinate with focus @s@: it reads the coordinate, accumulates an
 -- output @o@ in order, and may fail with an 'EvalError'. The evaluator fills the coordinates the
--- error lacks (term, stage, and agent) and keeps the ones it carries ('fromEval'). The evaluator
--- runs a simultaneous stage against a frozen view, so nothing posted in that stage is visible
--- to any agent before the commit. In a stage in turn, entrance readers (@accounts@, @contracts@,
--- @shared@) still return the entrance values; only @latest@ and @latestContracts@ include earlier
--- turns' postings. The current turn's postings are not visible through any reader.
+-- error lacks (term, stage, and agent) and keeps the ones it carries
+-- ('ExchangeAlgebra.Simulation.Context.fromEval'). The evaluator runs a simultaneous stage against
+-- a frozen view, so nothing posted in that stage is visible to any agent before the commit. In a
+-- stage in turn, entrance readers (@accounts@, @contracts@, @shared@) still return the entrance
+-- values; only @latest@ and @latestContracts@ include earlier turns' postings. The current turn's
+-- postings are not visible through any reader.
 --
 -- Laws (for every focus, output monoid, and model; exact equality, no numeric tolerance): the
 -- 'Functor', 'Applicative', and 'Monad' laws, observed through the result, the output, and the
 -- first failure. They hold exactly for the output because t'Books' keeps the postings of every
--- 'post' as an ordered sequence; the association of the postings themselves is fixed only when
--- the adapter hands them to the evaluator ('stage'). A reader returns the same value wherever
--- it occurs in one run of an action.
+-- 'ExchangeAlgebra.Simulation.Context.post' as an ordered sequence; the association of the postings
+-- themselves is fixed only when the adapter hands them to the evaluator
+-- ('ExchangeAlgebra.Simulation.Context.stage'). A reader returns the same value wherever it occurs
+-- in one run of an action.
 newtype Ctx s o m a = Ctx (Frame s m -> Either EvalError (a, o))
 
 -- | Maps the result; the output and the failure are unchanged.
@@ -753,8 +758,8 @@ instance Monoid o => Monad (Ctx s o m) where
     pure (result, first <> second)
 
 -- | The checked postings of one agent in one stage, one sequence per ledger, in the order of the
--- 'post' and 'postContract' calls that produced them. Nothing in it is committed until the
--- evaluator commits the stage.
+-- 'ExchangeAlgebra.Simulation.Context.post' and 'ExchangeAlgebra.Simulation.Context.postContract'
+-- calls that produced them. Nothing in it is committed until the evaluator commits the stage.
 newtype Books m = Books (Seq (Posting Double (BaseT m)), Seq (Posting Double (CBaseT m)))
 
 -- | Appends the sequences of both ledgers, left then right.
@@ -775,23 +780,30 @@ type Act m = Ctx (Agent (KeyT m) (AgentParamsT m) (RecordT m Val)) (Books m) m
 type Look m = Ctx (Agent (KeyT m) (AgentParamsT m) (RecordT m Val)) () m
 
 -- | A read-only computation of one agent whose record does not exist yet: the initial record. It
--- reads 'me', 'now', 'param', 'policies', 'shared', 'population', 'accounts', and 'generator';
--- 'self' does not type-check here.
+-- reads 'ExchangeAlgebra.Simulation.Context.me', 'ExchangeAlgebra.Simulation.Context.now',
+-- 'ExchangeAlgebra.Simulation.Context.param', 'ExchangeAlgebra.Simulation.Context.own',
+-- 'ExchangeAlgebra.Simulation.Context.shared', 'ExchangeAlgebra.Simulation.Context.population',
+-- 'ExchangeAlgebra.Simulation.Context.accounts', and
+-- 'ExchangeAlgebra.Simulation.Context.generator'; 'ExchangeAlgebra.Simulation.Context.self' does
+-- not type-check here.
 type Initial m = Ctx (Agent (KeyT m) (AgentParamsT m) ()) () m
 
 -- | A read-only computation at the whole-model boundary, with no agent. Opening entries use
--- this context. 'me', 'self', 'env', and 'generator' do not type-check here.
+-- this context. 'ExchangeAlgebra.Simulation.Context.me', 'ExchangeAlgebra.Simulation.Context.self',
+-- 'ExchangeAlgebra.Simulation.Context.env', and 'ExchangeAlgebra.Simulation.Context.generator' do
+-- not type-check here.
 type Whole m = Ctx () () m
 
 -- | Entries written with ExchangeAlgebra operators, unchecked until posted. The representation
 -- (a binary tree of the concatenations as written) is private. The public API does not depend
 -- on it.
 -- Concatenation must not be quadratic in any nesting (left, right, balanced, or through
--- 'sigma').
+-- 'ExchangeAlgebra.Simulation.Context.sigma').
 --
--- Laws: the 'Semigroup' and 'Monoid' laws hold as equality of posting multisets after 'post'
--- (ExchangeAlgebra's @sameMultiset@), exactly and for every base. 'post' checks the entries
--- in written order, and the posting lists them in that order.
+-- Laws: the 'Semigroup' and 'Monoid' laws hold as equality of posting multisets after
+-- 'ExchangeAlgebra.Simulation.Context.post' (ExchangeAlgebra's @sameMultiset@), exactly and for
+-- every base. 'ExchangeAlgebra.Simulation.Context.post' checks the entries in written order, and
+-- the posting lists them in that order.
 data Entries b
   = NoEntries                       -- ^ No entry.
   | Entry PostSide Double (BasePart b) -- ^ Side, unchecked value, and base.

@@ -82,7 +82,7 @@ data CapitalError
 type DepreciationRate = Double
 
 -- | Validated stock per unit of user-sector output (Definition 6.13.1). The constructor is not
--- exported and the type has no 'Generic' instance, so every value passed
+-- exported and the type has no t'GHC.Generics.Generic' instance, so every value passed
 -- 'mkCapitalCoefficients'.
 newtype CapitalCoefficients = CapitalCoefficients (Map (Good, SectorId) Double)
   deriving stock (Eq, Show)
@@ -124,8 +124,8 @@ capitalSupport :: CapitalCoefficients -> [(Good, SectorId)]
 capitalSupport (CapitalCoefficients table) = Map.keys table
 
 -- | Validated depreciation fractions, indexed by capital good (Definition 6.13.1). The
--- constructor is not exported and the type has no 'Generic' instance, so every value passed
--- 'mkDepreciationRates'.
+-- constructor is not exported and the type has no t'GHC.Generics.Generic' instance, so every value
+-- passed 'mkDepreciationRates'.
 newtype DepreciationRates = DepreciationRates (Map Good DepreciationRate)
   deriving stock (Eq, Show)
 

@@ -43,8 +43,9 @@
 --   slot of the stage.
 -- * A derivation ('stageThen'): the view after the stage committed, the records after its
 --   patches, the environment the stage read; generator slot after the stage.
--- * 'recompute' at 'AtTermStart': the term-start view (current flows cleared); at 'AtTermEnd':
---   the view after settlement and before carryover. The record read by 'self' has the fields
+-- * 'recompute' at 'ExchangeAlgebra.Simulation.Types.AtTermStart': the term-start view (current
+--   flows cleared); at 'ExchangeAlgebra.Simulation.Types.AtTermEnd': the view after settlement
+--   and before carryover. The record read by 'self' has the fields
 --   declared before this one already recomputed at the same boundary.
 -- * 'updateEach': the view after settlement and before carryover, with the shared state of the
 --   term that ends (before the shared update); every field reads the same record, as it was
@@ -255,9 +256,10 @@ shared = readFrame frameShared
 -- | The library's part of the run setting: the term range and the root seed
 -- ('ExchangeAlgebra.Simulation.Eval.Run'). The same value in every context of one run (initial
 -- state, opening entries, term start, stage, turn order, term end), and in every step of a run cut
--- into steps. A model whose own sequence of draws starts from the run's seed reads 'runSeed' here;
--- a model that acts differently in its last term reads the last term of 'runTerms'. Two callbacks
--- are not contexts and do not read the run setting: the term-end shared update (the type
+-- into steps. A model whose own sequence of draws starts from the run's seed reads
+-- 'ExchangeAlgebra.Simulation.Eval.runSeed' here; a model that acts differently in its last term
+-- reads the last term of 'ExchangeAlgebra.Simulation.Eval.runTerms'. Two callbacks are not contexts
+-- and do not read the run setting: the term-end shared update (the type
 -- t'ExchangeAlgebra.Simulation.Eval.SharedUpdate', a plain function) and an observation (it reads a
 -- t'ExchangeAlgebra.Simulation.Model.Snapshot').
 thisRun :: Monoid o => Ctx s o m (Run (TermT m))
@@ -773,10 +775,11 @@ recompute at action = Recompute at blank $ \view term gen record ->
                                          record)
 
 -- | The field is written by stages: only a stage's record patch changes it. 'Keep' carries its
--- value into the next term, 'Blank' installs 'ExchangeAlgebra.Simulation.Record.blank' at term
--- start. The rule does not list its writers: they are the active stages whose patch type contains
--- the field. Model construction rejects a patch field whose rule is not this one
--- ('ExchangeAlgebra.Simulation.Types.UndeclaredStageWrite') and a field of this rule that no active
+-- value into the next term, 'ExchangeAlgebra.Simulation.Record.Blank' installs
+-- 'ExchangeAlgebra.Simulation.Record.blank' at term start. The rule does not list its writers: they
+-- are the active stages whose patch type contains the field. Model construction rejects a patch
+-- field whose rule is not this one ('ExchangeAlgebra.Simulation.Types.UndeclaredStageWrite') and a
+-- field of this rule that no active
 -- stage writes ('ExchangeAlgebra.Simulation.Types.UnwrittenStageField').
 stageWritten :: TermField x => Keep -> RuleOf m x
 stageWritten keep = StageWritten keep blank
@@ -788,8 +791,8 @@ type AllStageWritten m =
   , GStageWritten (Rep (RecordT m (RuleT (AgentView m) (TermT m) (RecordT m Val)))) )
 
 -- | The rules of a record whose every field is written by stages, all with the same 'Keep':
--- @records = stageWrittenAll Keep@. It is not the default of 'records': a model states that its
--- record has no derived field.
+-- @records = stageWrittenAll Keep@. It is not the default of
+-- 'ExchangeAlgebra.Simulation.Model.records': a model states that its record has no derived field.
 --
 -- Law (exact): the value equals the rule record that writes @'stageWritten' keep@ in every
 -- field, so model construction accepts and rejects the same models

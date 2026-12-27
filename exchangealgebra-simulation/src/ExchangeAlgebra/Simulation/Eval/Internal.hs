@@ -494,8 +494,8 @@ data ReadyToEnd m = ReadyToEnd
   !(Spec m) !(RunOf m) !(TermT m) !TermIx
   !(Ledgers m) !(CommonT m) !(Map (KeyT m) (RecordT m Val)) !(ObsEnvT m)
 
--- | The view callbacks see: index readouts of both ledgers, shared state, immutable policies,
--- the population, and parameters.
+-- | The view callbacks see: index readouts of both ledgers, shared state, the population, and
+-- parameters.
 viewOf :: Sig m => Spec m -> RunOf m -> Ledgers m -> CommonT m -> StageView m
 viewOf (Spec input) run ledgers common = StageView
   { viewLedger    = readersOf (accountLedger ledgers)

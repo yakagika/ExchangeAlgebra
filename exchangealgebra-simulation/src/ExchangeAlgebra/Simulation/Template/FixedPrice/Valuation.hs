@@ -62,8 +62,8 @@ data ValuationError
 ------------------------------------------------------------------
 
 -- | Validated map from goods to strictly positive Dollar-per-Amount prices (Definition 6.5.1).
--- The constructor is not exported and the type has no 'Generic' instance, so every value passed
--- 'mkPriceTable'.
+-- The constructor is not exported and the type has no t'GHC.Generics.Generic' instance, so every
+-- value passed 'mkPriceTable'.
 newtype PriceTable = PriceTable (Map Good Price)
   deriving stock (Eq, Show)
 
@@ -122,8 +122,8 @@ toAmountTable table key quantity = case axes key of
 ------------------------------------------------------------------
 
 -- | Fixed material unit costs by producing sector (Definition 6.5.5). The constructor is not
--- exported and the type has no 'Generic' instance: a table is built by 'mkCostTable', or
--- restored unchecked by the 'Binary' instance below.
+-- exported and the type has no t'GHC.Generics.Generic' instance: a table is built by 'mkCostTable',
+-- or restored unchecked by the 'Binary' instance below.
 newtype CostTable = CostTable (Map SectorId Price)
   deriving stock (Eq, Show)
 

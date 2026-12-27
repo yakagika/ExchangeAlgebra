@@ -254,6 +254,12 @@ modelSetup = builtSetup
 -- Starting parallel work takes time. When the agents of a stage have little to do, for example in a
 -- model with few agents, a run can take longer than with the sequential evaluation.
 --
+-- On Apple silicon, a program that runs on several cores can, in rare cases, crash with a
+-- segmentation fault, usually soon after it starts. The cause is a defect in the runtime system of
+-- GHC, which also affects programs that do not use this package. It is still present in GHC 9.14.2
+-- (see <https://gitlab.haskell.org/ghc/ghc/-/issues/28001 GHC issue 28001>). If this happens, run
+-- the program again.
+--
 -- This setting and 'withParallel' replace each other: the one applied last takes effect. Neither
 -- changes stages in turn ('ExchangeAlgebra.Simulation.Context.stageInTurn'), which evaluate one
 -- turn at a time.

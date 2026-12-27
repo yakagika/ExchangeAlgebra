@@ -82,6 +82,17 @@
   instead of `Par`. If your code sets the field, replace `msPar = strategy`
   with `msPar = EvaluateBy strategy`. `Model.withParallel` still takes a `Par`.
 
+### Documentation
+
+- The API documentation now links to functions and constructors that other
+  modules define, such as `Context.post` and `Types.AtTermStart`. The
+  description of `Context.Initial` no longer lists `policies`, a function that
+  does not exist, and lists `Context.own`, which it omitted.
+
+- The description of `Model.withParallelAgents` now explains a rare crash of
+  programs that run on several cores on Apple silicon. A defect in the runtime
+  system of GHC causes it.
+
 ## 0.1.0.0 - 2026-12-22
 
 ### Added
