@@ -253,12 +253,12 @@ library
     , base >=4.19 && <5
     , binary ==0.8.*
     , bytestring >=0.11 && <0.13
-    , containers >=0.6 && <0.8
+    , containers >=0.6 && <0.9
     , deepseq >=1.4 && <1.6
     , hashable >=1.4 && <1.6
     , scientific >=0.3.7 && <0.4
     , text >=2.0 && <2.2
-    , time >=1.12 && <1.15
+    , time >=1.12 && <1.17
     , unordered-containers >=0.2.19 && <0.3
     , vector ==0.13.*
   default-language: Haskell2010
@@ -316,13 +316,13 @@ test-suite ExchangeAlgebra-columnar
     , base >=4.19 && <5
     , binary ==0.8.*
     , bytestring >=0.11 && <0.13
-    , containers >=0.6 && <0.8
+    , containers >=0.6 && <0.9
     , deepseq >=1.4 && <1.6
     , directory ==1.3.*
     , hashable >=1.4 && <1.6
     , scientific >=0.3.7 && <0.4
     , text >=2.0 && <2.2
-    , time >=1.12 && <1.15
+    , time >=1.12 && <1.17
     , unordered-containers >=0.2.19 && <0.3
     , vector ==0.13.*
   default-language: Haskell2010
@@ -338,14 +338,14 @@ test-suite ExchangeAlgebra-doctest
     , base >=4.19 && <5
     , binary ==0.8.*
     , bytestring >=0.11 && <0.13
-    , containers >=0.6 && <0.8
+    , containers >=0.6 && <0.9
     , deepseq >=1.4 && <1.6
     , doctest
     , exchangealgebra
     , hashable >=1.4 && <1.6
     , scientific >=0.3.7 && <0.4
     , text >=2.0 && <2.2
-    , time >=1.12 && <1.15
+    , time >=1.12 && <1.17
     , unordered-containers >=0.2.19 && <0.3
     , vector ==0.13.*
   default-language: Haskell2010
@@ -369,14 +369,14 @@ test-suite ExchangeAlgebra-surface
     , base
     , binary ==0.8.*
     , bytestring >=0.11 && <0.13
-    , containers >=0.6 && <0.8
+    , containers >=0.6 && <0.9
     , deepseq >=1.4 && <1.6
     , exchangealgebra
     , hashable
     , process
     , scientific >=0.3.7 && <0.4
     , text >=2.0 && <2.2
-    , time >=1.12 && <1.15
+    , time >=1.12 && <1.17
     , unordered-containers >=0.2.19 && <0.3
     , vector ==0.13.*
   default-language: Haskell2010
@@ -439,14 +439,14 @@ test-suite ExchangeAlgebra-test
     , base >=4.19 && <5
     , binary ==0.8.*
     , bytestring >=0.11 && <0.13
-    , containers >=0.6 && <0.8
+    , containers >=0.6 && <0.9
     , deepseq >=1.4 && <1.6
     , directory ==1.3.*
     , exchangealgebra
     , hashable >=1.4 && <1.6
     , scientific >=0.3.7 && <0.4
     , text >=2.0 && <2.2
-    , time >=1.12 && <1.15
+    , time >=1.12 && <1.17
     , unordered-containers >=0.2.19 && <0.3
     , vector ==0.13.*
   default-language: Haskell2010
