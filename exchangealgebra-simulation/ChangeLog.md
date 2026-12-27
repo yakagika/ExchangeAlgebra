@@ -60,6 +60,23 @@
   - A ledger can hold at most 2^30 bases, and a note fewer than 2^31 amounts.
     Beyond these limits, the library raises an error.
 
+- `Model.runModel` and `Model.streamModel` now evaluate every observed row at
+  its observation point, after all checks at that point have succeeded. The rows
+  that `runModel` collects therefore no longer keep the ledgers of past terms in
+  memory. In the contract economy with 128 firms, with a ledger that keeps one
+  past term and one observed value per firm and term, this change alone lowered
+  the peak live memory from 15.7 MB to 2.4 MB for a run of 100 terms, and from
+  45.3 MB to 5.0 MB for 300 terms.
+
+  - If the computation of a row raises an exception, the run now raises it at
+    the observation point, even if you never read the row. Previously, the
+    exception could be deferred until you read the field.
+  - When every row was read, the measured runs took about the same time or less.
+    When no row was read, a model with 1,000 agents and three observed values
+    per agent and term took about 10% longer. It also held 81 MB instead of
+    62 MB from the operating system, although its peak live memory fell from
+    42.5 MB to 36.9 MB.
+
 - Some operations of `Ledger.Indexed` take longer than in 0.1.0.0:
 
   - `componentsOf` takes 160 to 170 ns per call instead of 29 ns.

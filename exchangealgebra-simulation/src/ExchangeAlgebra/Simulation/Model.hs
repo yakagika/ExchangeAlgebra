@@ -109,6 +109,7 @@ module ExchangeAlgebra.Simulation.Model
   , streamModelWithOf
   ) where
 
+import Control.DeepSeq (rnf)
 import qualified Data.Text as Text
 import Data.Binary (Binary)
 import Data.Bifunctor (first)
@@ -528,6 +529,10 @@ type ObservableRecord m = GObsFields (Rep (RecordT m Val))
 -- t'Report' and t'TermChunk'. Whether a chunk carries its term's entries is an argument of
 -- 'streamModel' ('ChunkContent'), since only a stream has chunks.
 --
+-- At each observation point, the standard runs check the readings first. If a check fails, the run
+-- stops there. Otherwise it evaluates every row, even if you never read it. If the computation of a
+-- row raises an exception, the run therefore raises it at the observation point.
+--
 -- Laws. Object: the rows and the choice of an observation. Premise: none. Relations: the 'Monoid'
 -- laws; the choice of @a <> b@ is that of @a@ or of @b@ (so composition is idempotent on it); the
 -- rows of @a <> b@ at a snapshot fail with the first failure of @a@, else of @b@. Row order over a
@@ -780,8 +785,9 @@ deriving stock instance ( Show (SetupErrorT m)
 -- the rows of the observation (and the last journals when chosen). Pure. A model writes no run
 -- function: @runModel \@Leontief input run observation@. The checks come in the order of the module
 -- header; the first failure wins, and a failed checked row stops the run there (no later point or
--- term is evaluated). Rows are accumulated in a t'Data.Sequence.Seq', so the cost is linear in the
--- rows.
+-- term is evaluated). Rows are accumulated in a t'Data.Sequence.Seq', so collecting them takes time
+-- linear in their number. They are evaluated at their observation points (type t'Observation'), so
+-- no unevaluated reading keeps the ledger of a past term in memory.
 runModel :: forall m. Sig m
          => InputT m
          -> Run (TermT m)
@@ -821,7 +827,22 @@ observedRun built run observation = do
         Just (nextRows, next) -> nextRows `seq` go nextRows next
 
     observe :: Seq.Seq (Obs m) -> Snapshot m -> Either (ObsFailure m) (Seq.Seq (Obs m))
-    observe rows snapshot = (rows Seq.><) . Seq.fromList <$> observeRows observation snapshot
+    observe rows snapshot = (rows Seq.><) . Seq.fromList <$> evaluatedRows observation snapshot
+
+-- | The rows of a snapshot, or the first failed checked row. The fields of the rows are evaluated,
+-- because an unevaluated field can keep the ledgers of the snapshot in memory. For an agent,
+-- evaluating the constructor is not enough: a key from @turnsBy@ can contain unevaluated parts.
+evaluatedRows :: forall m. Sig m
+              => Observation m
+              -> Snapshot m
+              -> Either (ObsFailure m) [Obs m]
+evaluatedRows observation snapshot = do
+  rows <- observeRows observation snapshot
+  foldr (seq . evaluated) () rows `seq` pure rows
+  where
+    evaluated :: Obs m -> ()
+    evaluated (Obs point term agent name value) =
+      point `seq` name `seq` rnf (term, agent, value)
 
 -- | The checked evaluator's two failure classes at the standard entrance.
 termFailure :: Eval.TermStop (ObsFailure m) -> RunError m
@@ -870,15 +891,16 @@ deriving anyclass instance (Binary (TermT m), Binary (Obs m), Binary (Journals m
                            => Binary (TermChunk m)
 
 -- | The standard run with sequential output: as 'runModel', but after each term
--- the term's chunk goes to the sink, in term order, and no row stays in memory. Evaluation stays
+-- the term's chunk goes to the sink, in term order, and the run keeps no row. Evaluation stays
 -- pure (the chunks come from the evaluator's per-term entrance); the sink is the only IO. With
 -- 'ExchangeAlgebra.Simulation.Ledger.CarryoverAfter' retention (through 'streamModelWith'), memory
 -- holds the recent window only, the chunks hold every entry ('RowsAndEntries'), and balances stay
 -- exact through the carryover. Returns the last journals when 'finalJournals' is chosen. A rejected
 -- input or run writes no chunk; a failed term or checked row returns 'Left' after the chunks of the
--- completed terms (no chunk of the failed term). With KeepAll and RowsAndEntries, scanning retained
--- journals costs quadratic time in the number of terms for a bounded number of entries per term;
--- CarryoverAfter bounds that scan.
+-- completed terms (no chunk of the failed term). The sink receives only evaluated rows, so an
+-- exception in the computation of a row is raised before the chunk of its term reaches the sink.
+-- With KeepAll and RowsAndEntries, scanning retained journals costs quadratic time in the number of
+-- terms for a bounded number of entries per term; CarryoverAfter bounds that scan.
 --
 -- Contract with the driver: an exception of the sink propagates as an IO exception and ends the
 -- run; the chunks of the terms before it were handed over complete, and what the failing call
@@ -938,7 +960,7 @@ streamModelWithOf change input setting observation content sink = case mkModel @
     observe :: Bool -> Boundary m -> (Seq.Seq (Obs m), Maybe (Journals m))
             -> Snapshot m -> Either (ObsFailure m) (Seq.Seq (Obs m), Maybe (Journals m))
     observe firstTerm world (rows, journals) snapshot = do
-      added <- observeRows observation snapshot
+      added <- evaluatedRows observation snapshot
       let nextRows :: Seq.Seq (Obs m)
           nextRows = rows Seq.>< Seq.fromList added
 

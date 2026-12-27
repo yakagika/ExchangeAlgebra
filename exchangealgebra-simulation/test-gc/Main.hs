@@ -21,6 +21,7 @@ import qualified Data.HashMap.Strict as HashMap
 import Data.Foldable (foldl')
 #endif
 import Data.Hashable (Hashable(hashWithSalt))
+import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.List (sortOn)
 import qualified Data.Map.Strict as Map
 import GHC.Float (castDoubleToWord64)
@@ -29,7 +30,11 @@ import System.Environment (getArgs)
 import System.Exit (die)
 import System.IO (IOMode(WriteMode), withBinaryFile)
 
-import ContractEconomy (ContractEconomy, Input, closedInput, openInput)
+import ContractEconomy ( ContractEconomy
+                       , Input
+                       , closedInput
+                       , firmSeries
+                       , openInput )
 import ExecutionBits (boundaryBits, observationBits)
 import TreeCommitModel ( Amounts(Rounded)
                        , Schedule(AllStages)
@@ -548,10 +553,48 @@ simulationCases = fmap concat $ forM inputs $ \(name, input) ->
         model :: Model.Model ContractEconomy
         model = checked "model" (Model.mkModel @ContractEconomy input)
 
+-- | The retention policies of the contract economies.
+policies :: [(String, LedgerPolicy)]
+policies = [("keep-all", KeepAll), ("carryover", CarryoverEvery interval singleTermWindow)]
+  where
     interval = checked "carryover interval" (mkWindowLength 2)
 
-    policies :: [(String, LedgerPolicy)]
-    policies = [("keep-all", KeepAll), ("carryover", CarryoverEvery interval singleTermWindow)]
+-- | Encode the rows that 'Model.streamModelWith' hands to its sink for both contract economies
+-- under each retention policy. Before writing them, compare them with the rows that
+-- 'Model.runModelWith' returns, with sequential and with parallel evaluation.
+rowCases :: IO [Result]
+rowCases = fmap concat $ forM [("closed", closedInput), ("open", openInput)] $ \(name, input) ->
+    forM policies $ \(policy, retention) -> do
+        let label :: String
+            label = "rows-" <> name <> "-" <> policy
+
+            changed :: Model.Model ContractEconomy -> Model.Model ContractEconomy
+            changed = Model.withRetention retention
+
+            collected :: (Model.Model ContractEconomy -> Model.Model ContractEconomy) -> Result
+            collected evaluation = (label, rowBits (Model.reportRows report))
+              where
+                report = checked label
+                       $ Model.runModelWith (evaluation . changed) input run firmSeries
+        chunks  <- newIORef []
+        outcome <- Model.streamModelWith changed input run firmSeries Model.RowsOnly $ \chunk ->
+            modifyIORef' chunks (Model.chunkRows chunk :)
+        streamed <- checked label outcome `seq` concat . reverse <$> readIORef chunks
+        let result :: Result
+            result = (label, rowBits streamed)
+        compareResults (label <> " collected") [result] [collected id]
+        compareResults (label <> " in parallel") [result] [collected Model.withParallelAgents]
+        pure result
+  where
+    run :: Eval.Run Term
+    run = Eval.Run (toTerm 0, toTerm 3) 1729
+
+    rowBits :: [Model.Obs ContractEconomy] -> Bytes.ByteString
+    rowBits rows = encode [ ( show (Model.obsWhen row, Model.obsAgent row)
+                            , Model.obsTerm row
+                            , Model.obsName row
+                            , castDoubleToWord64 (Model.obsValue row) )
+                          | row <- rows ]
 
 -- | Compare the sequential evaluation with the automatic parallel evaluation before writing either
 -- result to the GC probe. The model has more agents than either setting has groups.
@@ -628,6 +671,7 @@ main = do
     decimals   <- ledgerCases "decimal" fromInteger (id @MoneyDecimal)
     opaque     <- wholeBaseCases
     simulation <- simulationCases
+    rows       <- rowCases
     tree       <- treeSimulationCases
     split      <- splitCases
     transfers  <- transferCases
@@ -637,7 +681,7 @@ main = do
     unless (length (toList settled) == 128) (die "expected 128 distinct residuals")
     let results = [("map-notes-bar", encode (toList settled))]
                <> carryCases <> indexedCases <> transfers <> split
-               <> doubles <> decimals <> opaque <> simulation <> tree
+               <> doubles <> decimals <> opaque <> simulation <> rows <> tree
     case args of
         [] -> mapM_ (\(name, bytes) -> putStrLn (name <> " " <> show (Bytes.length bytes))) results
         [path] -> withBinaryFile path WriteMode $ \handle ->
