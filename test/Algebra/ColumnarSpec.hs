@@ -1506,32 +1506,37 @@ checkLabelDependentBaseTransform = do
         updated = (1 .@ Hat :< red) .+ (joined .+ (1 .@ Not :< blue))
     forM_ [("Small", row entries), ("Packed", packed), ("Joined", joined), ("Updated", updated)] $ \(name, input) -> do
         let reference = Core.materialize input
-            old = EA.mapBasePart relabel reference :: Alg Double (HatBase (AccountTitles, Int))
+            materialized = EA.mapBasePart relabel reference :: Alg Double (HatBase (AccountTitles, Int))
             actual = EA.mapBasePart relabel input
-        check ("label-dependent " ++ name ++ " legacy chooses one target base") 1 $
-            length (List.nub (map (EA.base . snd) (listPostings old)))
+        check ("label-dependent " ++ name ++ " materialized input has one target base") 1 $
+            length (List.nub (map (EA.base . snd) (listPostings materialized)))
         check ("label-dependent " ++ name ++ " sends the whole net to one target") [0, 9] $
             sort [EA.projNetNorm [HatNot :< queryBase] actual | queryBase <- queryBases]
-        checkBaseObservations ("label-dependent " ++ name ++ " vs materialized input")
-            queryBases old actual
-        case List.nub (map (sourceLabel . EA.base . snd) (listPostings reference)) of
-            [chosen] -> do
-                check ("label-dependent " ++ name ++ " materialized label comes from the input")
-                    True (chosen `elem` map sourceLabel keys)
-                let onlyChosen basis
-                        | sourceLabel basis == chosen = relabel basis
-                        | otherwise = error "mapBasePart evaluated a discarded label"
+        check ("equal source bases give the same signed balance in " ++ name)
+            (EA.balanceMapBy sourceKey reference) (EA.balanceMapBy sourceKey input)
+        -- Equal bases can differ in their label, and which label the ledger keeps is
+        -- unspecified: it depends on how the hash map treats an equal key. Read the chosen
+        -- target from the result, and compare with a map that ignores the label.
+        case List.nub (map (EA.base . snd) (listPostings actual)) of
+            [target] -> do
+                check ("label-dependent " ++ name ++ " target comes from an input label")
+                    True (target `elem` map relabel keys)
+                let expected = EA.mapBasePart (const target) reference
+                checkBaseObservations ("label-dependent " ++ name ++ " vs constant target")
+                    queryBases expected actual
                 checkBaseObservations ("label-dependent " ++ name ++ " discarded label is unused")
-                    queryBases (EA.mapBasePart onlyChosen reference)
-                    (EA.mapBasePart onlyChosen input)
-                let group (_, Tagged k _, _, _) = Just k
-                check ("equal source bases give the same signed balance in " ++ name)
-                    (EA.balanceMapBy group reference) (EA.balanceMapBy group input)
+                    queryBases expected (EA.mapBasePart (only target) input)
+            targets -> fail (labelled
+                ("expected one target base in " ++ name ++ ", saw " ++ show targets))
+        case Map.keys (EA.netPairMapBy (Just . relabel) input) of
+            [target] -> do
+                check ("label-dependent " ++ name ++ " pair bucket comes from an input label")
+                    True (target `elem` map relabel keys)
                 check ("label-dependent " ++ name ++ " pair bucket uses only the chosen label")
-                    (Binary.encode (EA.netPairMapBy (Just . onlyChosen) reference))
-                    (Binary.encode (EA.netPairMapBy (Just . onlyChosen) input))
-            observedLabels -> fail (labelled
-                ("expected one materialized label in " ++ name ++ ", saw " ++ show observedLabels))
+                    (Binary.encode (EA.netPairMapBy (const (Just target)) reference))
+                    (Binary.encode (EA.netPairMapBy (Just . only target) input))
+            targets -> fail (labelled
+                ("expected one pair bucket in " ++ name ++ ", saw " ++ show targets))
   where
     red = (Cash, Tagged 1 "red", 1, Yen)
     blue = (Cash, Tagged 1 "blue", 1, Yen)
@@ -1540,9 +1545,12 @@ checkLabelDependentBaseTransform = do
     keys = map (EA.base . snd) entries
     packed = EA.sigma rows row
     queryBases = [(Cash, 1), (Cash, 2)]
-    sourceLabel (_, Tagged _ label, _, _) = label
+    sourceKey (_, Tagged key _, _, _) = Just key
     relabel :: Coordinates -> (AccountTitles, Int)
     relabel (title, Tagged _ label, _, _) = (title, if label == "red" then 1 else 2)
+    only target basis
+        | relabel basis == target = target
+        | otherwise = error "the ledger evaluated a discarded label"
 
 checkDisjointBatchFallback :: IO ()
 checkDisjointBatchFallback = do
