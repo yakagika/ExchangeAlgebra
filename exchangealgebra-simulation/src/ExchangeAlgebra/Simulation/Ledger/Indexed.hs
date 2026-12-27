@@ -11,8 +11,7 @@
 -- source of truth. This layer builds on "ExchangeAlgebra.Algebra.Posting",
 -- "ExchangeAlgebra.Accounting.Closing" and "ExchangeAlgebra.Journal" for evaluators
 -- that read one component at a time.
--- Define a 'Partition', start with 'emptyLedger', and append with 'post', or with 'postGroups' to
--- append many postings with a fixed addition tree.
+-- Define a 'Partition', start with 'emptyLedger', and append with 'post'.
 -- Read balances and flows through the indexes, or inspect 'journal' for its
 -- current entries and notes, including explicit carryover and settlement.
 --
@@ -22,14 +21,17 @@
 -- exact journal readouts. For each base, the E1 absolute error bound is
 -- @n * u * sum (abs x)@, where @u = 2 ** (-53)@ and @n@ counts the nonzero
 -- scalar entries for that base. The sums and exact readouts must remain finite.
--- 'post' adds the entries one at a time, in posting order and, within each
--- posting, @foldEntries@ order. 'postGroups' adds them in the order of IX-12.
--- E1 holds for both, because the error of @n - 1@ rounded additions is at most
--- @(n - 1) * u * sum (abs x)@ in any order (Lange and Rump, BIT Numerical
--- Mathematics 57, 2017, pp. 927-941, <https://doi.org/10.1007/s10543-017-0658-9>).
+-- 'post' adds the entries one at a time, in posting order and, within each posting, @foldEntries@
+-- order. E1 holds because the error of @n - 1@ rounded additions is at most
+-- @(n - 1) * u * sum (abs x)@ in any order (Lange and Rump, BIT Numerical Mathematics 57, 2017,
+-- pp. 927-941, <https://doi.org/10.1007/s10543-017-0658-9>).
 -- No cancellation or compression is implicit. List readouts sort their keys;
 -- callers folding a 'component' or 'sidesIn' map must likewise sort its keys
 -- when floating-point reproducibility matters.
+--
+-- When equal bases differ in a field that @(==)@ ignores, the ledger uses one representative
+-- across all notes and indexes. The choice of representative is unspecified, also for equal
+-- notes and equal component keys.
 --
 -- These laws apply to every lawful 'Partition' and 'Note' instance. Let
 -- @b(p, beta)@ be the Not-minus-Hat amount of base @beta@ in @p@.
@@ -59,23 +61,6 @@
 --   group, in ascending order. Cancellation and carryover never remove one.
 -- * IX-11: 'settle' cancels selected source flows and transfers their signed
 --   nets to retained earnings; its integer-input law is stated at 'settle'.
--- * IX-12: @postGroups k note ps l@ has the journal of
---   @foldl' (flip (post note)) l ps@, with the entries in the same order, and its
---   indexes hold the same components and bases. Each net, side total, and flow
---   that the postings add to becomes @e + t@. Here @e@ is the value in @l@, zero
---   if absent, and @t@ is the sum of the group sums @g0, ..., g(k-1)@ along a
---   fixed binary tree: each level adds neighbors in pairs, @(g0 + g1)@,
---   @(g2 + g3)@, and so on, and an unpaired last value moves up unchanged. Group
---   @j@ holds the postings at positions @j@, @j + k@, @j + 2k@, and so on in
---   @ps@, counted from zero; a @k@ below one counts as one. A group sum starts
---   from zero and follows the order of 'post'. A group without an entry for the
---   base keeps its place in the tree and adds nothing. The amounts equal those of
---   'post' when every partial sum is exact, for example under the condition of
---   IX-1. Otherwise they depend on @k@ and on the positions of the postings, which
---   the journal does not record. When equal bases differ in a field that @(==)@
---   ignores, the ledger uses one representative across all notes and indexes.
---   The choice of representative is unspecified, also for equal notes and equal
---   component keys.
 --
 -- 'journal' preserves posted entries until explicit carryover replaces them;
 -- compare each note's algebra with @toASCList@, rather than structural equality.
@@ -96,7 +81,6 @@ module ExchangeAlgebra.Simulation.Ledger.Indexed ( -- * Partition and ledger
                              , journal
                              , clearFlows
                              , post
-                             , postGroups
                              , carryBefore
                              , carryBeforeClosing
                              , settle
@@ -230,7 +214,7 @@ queryIn (Ledger ledger) key query
 -- first read of any component after a rebuild also visits every component once.
 -- Pending updates replace only affected bases in the previous map. Further reads
 -- of the same version take expected O(1) time.
--- Between carryovers, 'post' and 'postGroups' add to the totals in 'Double'.
+-- Between carryovers, 'post' adds to the totals in 'Double'.
 -- 'carryBefore' rebuilds every component from exact side sums, rounded once per
 -- side and base (IX-9).
 sidesIn :: (Note n, Partition b)
@@ -299,28 +283,10 @@ clearFlows (Ledger ledger) = Ledger (C.forgetFlows ledger)
 -- pay for the same rebuild. More than 2^30 bases raises an error.
 -- Laws IX-1, IX-2, IX-3, IX-4, and IX-10.
 post :: (Note n, Partition b) => n -> Posting Double b -> Ledger n b -> Ledger n b
-post note posting (Ledger ledger) = Ledger (C.appendChunk note chunk new ledger)
+post note posting (Ledger ledger) = Ledger (C.appendChunk note rows new ledger)
   where
     E.OnePosting rows new = E.encodeOne (C.knownBases ledger) (C.idOf ledger)
                           $ Posting.postingAlg posting
-    chunk = E.Sequential rows
-
--- | Append postings under one note. Assign them round-robin, including empty
--- postings, and add the group sums along the fixed tree of IX-12. The journal
--- receives the terms in the same order as 'post' (Definition 3.3). Only index
--- rounding depends on the grouping. A count below one selects one group.
--- For p postings, s terms, and g groups, allow O(p + s log(g + 1)) work in
--- addition to the rebuild costs of 'post'. Small batches group only touched bases.
--- More than 2^30 bases raises an error. Laws IX-2, IX-3, IX-4, IX-10, and IX-12.
-postGroups :: forall n b. (Note n, Partition b)
-           => Int
-           -> n
-           -> [Posting Double b]
-           -> Ledger n b
-           -> Ledger n b
-postGroups count note postings (Ledger ledger) = Ledger (C.appendTree count note encoded ledger)
-  where
-    encoded = C.encode ledger (map Posting.postingAlg postings)
 
 -- | Test the rounded expired totals before filtering closed bases.
 carry :: (Note n, Partition b)

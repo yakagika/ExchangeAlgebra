@@ -126,7 +126,7 @@ test-suite simulation-gc-bits
   other-modules:
       ContractEconomy
       ExecutionBits
-      TreeCommitModel
+      SharedSalesModel
   hs-source-dirs:
       test-gc
       test-model
@@ -168,16 +168,16 @@ test-suite simulation-model
       ObservedRowsSpec
       Oracle
       OrderSpec
+      ParallelAgentsSpec
       ReferenceLedger
       SampleModelSpec
+      SharedSalesModel
       SpillSpec
       SubRecordCompileFailures
       SubRecordSpec
       TemplatePolySpec
       TermPurposeSpec
       TradersSpec
-      TreeCommitModel
-      TreeCommitSpec
       U14TemplateSpec
       Paths_exchangealgebra_simulation
   hs-source-dirs:

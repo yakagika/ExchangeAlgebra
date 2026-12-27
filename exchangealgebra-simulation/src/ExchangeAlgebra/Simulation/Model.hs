@@ -20,8 +20,8 @@
 -- assembly methods ('setup', 'checkRun', 'stageOf', 'initialState', 'records', 'settlement',
 -- 'sharedUpdate', 'retention'), so a module that writes an instance imports it.
 -- 'mkModel', the only public way to build a t'Model', runs the instance's 'setup' and fills the
--- rest from its methods; 'withParallelAgents', 'withParallel', 'withTreeCommit', and
--- 'withRetention' change how to run on the model value.
+-- rest from its methods; 'withParallelAgents', 'withParallel', and 'withRetention' change how to
+-- run on the model value.
 -- Observations are values composed with '<>' ('observeAgents', 'observeTotal', 'observeFields',
 -- the checked 'observeAgentsChecked', and the choice 'finalJournals'), written as rows of a fixed
 -- long format (type t'Obs'). 'runModel' builds and runs any model from its input;
@@ -55,7 +55,6 @@ module ExchangeAlgebra.Simulation.Model
   , modelSetup
   , withParallelAgents
   , withParallel
-  , withTreeCommit
   , withRetention
     -- * Evaluator entrances of a model value
   , specOf
@@ -189,8 +188,8 @@ import ExchangeAlgebra.Simulation.Types ( EvalError(..)
 
 -- | A model as data, built from one 'ModelSig' instance. Abstract: the constructor and the fields
 -- are not exported, so 'mkModel' is the only way to build one and no field is replaced from
--- outside except through 'withParallelAgents', 'withParallel', 'withTreeCommit', and
--- 'withRetention'. Every other field holds the result of one method; the input itself is not kept.
+-- outside except through 'withParallelAgents', 'withParallel', and 'withRetention'. Every other
+-- field holds the result of one method; the input itself is not kept.
 data Model m = Model
   { builtSetup      :: Setup m                    -- ^ What the model's 'setup' returned.
   , builtBehavior   :: EventT m -> Behavior m     -- ^ 'stageOf' of the setup's parameters.
@@ -201,7 +200,6 @@ data Model m = Model
   , builtRunCheck   :: RunOf m -> Either (SetupErrorT m) () -- ^ 'checkRunWith' of the input.
   , builtRetention  :: LedgerPolicy               -- ^ 'retention', or 'withRetention'.
   , builtParallel   :: Eval.Evaluation            -- ^ 'withParallelAgents' or 'withParallel'.
-  , builtCommit     :: Eval.Commit                -- ^ How stages commit ('withTreeCommit').
   }
 
 -- | Builds a model from its raw input: runs the model's 'setup', then fills every field from the
@@ -227,8 +225,7 @@ mkModel input = do
     , builtShared     = sharedUpdate proxy
     , builtRunCheck   = checkRunWith proxy input
     , builtRetention  = retention proxy
-    , builtParallel   = Eval.EvaluateBy Sequential
-    , builtCommit     = Eval.CommitSequential }
+    , builtParallel   = Eval.EvaluateBy Sequential }
 
 -- | The setup the model was built from (its endogenous parameters, agents, shared state, and
 -- opening entries), for drivers and observations. A reader only.
@@ -244,9 +241,9 @@ modelSetup = builtSetup
 -- the banks among many households, can therefore be evaluated on several cores. A later version may
 -- divide the agents in another way.
 --
--- For the same model, run, and commit setting, the results are bit-for-bit identical to those of
--- the sequential evaluation, for every number of cores. When several agents of a stage fail, the
--- run reports the failure with the smallest key, as the sequential evaluation does.
+-- For the same model and run, the results are bit-for-bit identical to those of the sequential
+-- evaluation, for every number of cores. When several agents of a stage fail, the run reports the
+-- failure with the smallest key, as the sequential evaluation does.
 --
 -- This holds when the computations of the model terminate, raise no exception, and signal a failure
 -- as a 'Left'. A parallel stage evaluates the whole value of
@@ -269,41 +266,6 @@ withParallelAgents built = built { builtParallel = Eval.EvaluateInGroups }
 -- the library divide the agents.
 withParallel :: Par -> Model m -> Model m
 withParallel strategy built = built { builtParallel = Eval.EvaluateBy strategy }
-
--- | Adds the postings of simultaneous stages along a fixed tree, for example
--- @runModelWith (withTreeCommit . withParallelAgents)@. By default the evaluator adds the postings
--- of a stage to the ledgers one agent at a time. With this setting it assigns the agents, in key
--- order, round-robin to 61 groups, sums the entries of each group, adds neighboring groups in
--- pairs, level by level, and adds the total to the ledgers. Both ways add the postings on one core;
--- 'withParallelAgents' and 'withParallel' choose how the agents are evaluated.
---
--- The group of an agent depends only on its position in key order. For the same build, model, and
--- run, the results are therefore bit-for-bit identical for every number of cores (@+RTS -N@) and
--- for every way of evaluating the agents: one at a time, with 'withParallelAgents', or with a valid
--- 'withParallel' strategy. The computations of the model must meet the condition in
--- 'withParallelAgents'. A later version that groups the agents differently could change the
--- rounding of the results, and the ChangeLog would say so.
---
--- They can differ from the results of the default commit, because the rounding of floating-point
--- sums depends on the order of addition (law IX-12 of "ExchangeAlgebra.Simulation.Ledger.Indexed"):
---
--- * If the agents make the same postings under both commits, the journals receive the same entries
---   in the same order. Net balances, side totals, and flows can round differently. Both commits
---   satisfy the same error bound (IX-2 and IX-8b), which grows with the sum of the absolute
---   entries. After large entries cancel, the difference can therefore be large relative to the
---   balance that remains, and one commit can leave zero where the other does not.
--- * The difference can change the amounts of the closing entries, which are read from the flows,
---   and which balances a carryover drops as exactly zero. Through the balances that the agents
---   read, it can also change their later decisions.
--- * The amounts are equal when every partial sum is exact. For a base, this holds, for example,
---   when all of its entries, including earlier ones, are integers whose absolute values sum to less
---   than @2^53@.
---
--- This setting does not change stages in turn
--- ('ExchangeAlgebra.Simulation.Context.stageInTurn'), which commit one turn at a time, or the
--- carryover at the end of a term.
-withTreeCommit :: Model m -> Model m
-withTreeCommit built = built { builtCommit = Eval.CommitTree Eval.treeGroups }
 
 -- | Changes how much ledger history the run keeps. As 'withParallel', a choice of how to run: the
 -- readouts and the observed rows do not depend on it as long as the retained window covers every
@@ -329,8 +291,7 @@ specOf built = Eval.mkSpec description
                                   (builtBehavior built) (builtSettlement built))
       { Eval.msCommonBoundary = builtShared built
       , Eval.msLedgerPolicy   = builtRetention built
-      , Eval.msPar            = builtParallel built
-      , Eval.msCommit         = builtCommit built }
+      , Eval.msPar            = builtParallel built }
 
     record :: RecordSpec (AgentView m) (TermT m) (KeyT m) (RecordT m)
     record = case builtRecords built of

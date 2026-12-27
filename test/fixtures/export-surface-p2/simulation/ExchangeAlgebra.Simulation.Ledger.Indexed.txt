@@ -20,7 +20,6 @@ journal
 netAt
 partKey
 post
-postGroups
 queryIn
 settle
 sidesIn

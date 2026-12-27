@@ -100,7 +100,7 @@ import ExchangeAlgebra.Simulation.Types ( EvalError(..)
                                         , toTerm )
 import KitFixture (requireRight, runOf)
 import qualified ReferenceLedger as R
-import TreeCommitModel (Event(..), roundRobin)
+import SharedSalesModel (Event(..), roundRobin)
 
 -- * Partition fixtures
 
@@ -366,7 +366,6 @@ verify missing seen book ledger = do
 -- | Each fork runs two independent continuations and resumes the original version.
 data Action h
     = Post Int [Input h]
-    | Groups Int Int [[Input h]]
     | Clear
     | Carry Bool Int Int
     | Close Int Int [Key h]
@@ -387,7 +386,6 @@ type LedgerAt h = Ledger Int (Base h)
 -- | Interpret one update using the laws. A fork leaves its starting book untouched.
 reference :: Mode h => Action h -> Book h -> Book h
 reference (Post n xs)       = R.post n (posting xs)
-reference (Groups g n xs)   = R.postGroups g n (map posting xs)
 reference Clear             = R.clear
 reference (Carry end t n)   = R.carry end (< t) n
 reference (Close t n keys)  = R.settle (< t) (Set.fromList keys) n
@@ -398,7 +396,6 @@ reference (Fork _ _)        = id
 apply :: forall h. Mode h => Action h -> LedgerAt h -> Either String (LedgerAt h)
 apply action ledger = case action of
     Post n xs      -> Right $ L.post n (posting xs) ledger
-    Groups g n xs  -> Right $ L.postGroups g n (map posting xs) ledger
     Clear          -> Right (L.clearFlows ledger)
     Carry end t n  -> either (Left . show) Right (carry end (< t) n ledger)
     Close t n keys -> either (Left . show) Right
@@ -463,7 +460,6 @@ shrinkTrace = Q.shrinkList smaller
     smaller :: Step h -> [Step h]
     smaller (Step now action) = map (Step now) $ case action of
         Post n xs      -> map (Post n) (shrinkBatch xs)
-        Groups g n xs  -> map (Groups g n) (Q.shrinkList shrinkBatch xs)
         Close t n keys -> map (Close t n) (Q.shrinkList noKey keys)
         Fork a b       -> [Fork x b | x <- shrinkTrace a] ++ [Fork a y | y <- shrinkTrace b]
         _              -> []
@@ -502,7 +498,6 @@ update = do
     t <- Q.chooseInt (0, 7)
     Q.frequency
         [ (5, Post n <$> batch)
-        , (2, Groups <$> Q.chooseInt (-1, 9) <*> pure n <*> Q.vectorOf t batch)
         , (2, Carry <$> Q.arbitrary <*> pure t <*> pure n)
         , (2, Close t n <$> Q.vectorOf 5 randomKey)
         , (1, pure Clear)
@@ -527,11 +522,15 @@ cancellations v =
     a = key Sales 1 2 3
     b = key Sales 2 3 2
 
--- | Empty postings take turns. The last base is new and has an exactly zero group net.
-grouped :: Int -> [Action h]
-grouped g =
+-- | Keep an empty posting and request settlement for a base whose postings cancel.
+emptyAndCancellingPosts :: [Action h]
+emptyAndCancellingPosts =
     [ Post 0 [(NotSide, large, a)]
-    , Groups g 0 [[(NotSide, 1, a)], [], [(NotSide, 1, a)], [(NotSide, 1, b)], [(HatSide, 1, b)]]
+    , Post 0 [(NotSide, 1, a)]
+    , Post 0 []
+    , Post 0 [(NotSide, 1, a)]
+    , Post 0 [(NotSide, 1, b)]
+    , Post 0 [(HatSide, 1, b)]
     , Post 0 [(NotSide, 1, a), (NotSide, 1, a)]
     , Close 1 0 [a, b, absent] ]
   where
@@ -565,32 +564,30 @@ shortUpdates = do
     updates <- traverse smallPost [1 .. count]
     pure (Post 1 [(NotSide, 1, k) | k <- keys] : concat updates)
 
--- | Keep an empty posting between nonempty ones and share a sales base across groups.
-treeUpdates :: forall h. Q.Gen [Action h]
-treeUpdates = do
+-- | Repeat the sales base in each posting, then fork with both postings in the same flow.
+largeUpdates :: forall h. Q.Gen [Action h]
+largeUpdates = do
     medium <- Q.oneof [Q.chooseInt (64, 68), Q.chooseInt (69, 299)]
     big    <- Q.chooseInt (300, 340)
-    groups <- Q.chooseInt (3, 8)
     let sale = key Sales 1 1 1
-        tree :: Int -> Action h
-        tree count = Groups groups 4 (first : [] : rest)
+        sharedPosting :: Int -> Action h
+        sharedPosting count = Post 4 (first : rest)
           where
-            first = [(NotSide, large, sale)]
-            rest  = [[(NotSide, 1, sale), (HatSide, 0.1, key Cash (i `mod` 9) 1 1)]
-                    | i <- [1 .. (count - 1) `div` 2]]
-                 ++ [[(NotSide, 1, sale)] | even count]
+            first = (NotSide, large, sale)
+            rest  = concat
+                [ [(NotSide, 1, sale), (HatSide, 0.1, key Cash (i `mod` 9) 1 1)]
+                | i <- [1 .. (count - 1) `div` 2] ]
+                ++ [(NotSide, 1, sale) | even count]
 
         branch :: Action h
         branch = Fork [Step False Clear, Step True (Post 4 (wide big 1))]
                       [Step True (Close 5 5 [sale])]
-    -- Fork after the smaller tree while the large tree already contributes to its flows.
-    pure [Clear, Clear, tree big, tree medium, branch, Post 4 (wide 305 1)]
+    pure [Clear, Clear, sharedPosting big, sharedPosting medium, branch, Post 4 (wide 305 1)]
 
--- | Extend a history with short updates and trees or choose random updates for the tail.
+-- | Extend a history with short and large postings or choose random updates for the tail.
 traceGen :: forall h. Bool -> Q.Gen [Step h]
 traceGen extended = do
     v      <- Q.elements [0.1, 0.5, 1, 1.25, 2.5]
-    g      <- Q.chooseInt (3, 7)
     size   <- Q.chooseInt (301, 325)
     count  <- Q.chooseInt (40, 48)
     extra  <- Q.chooseInt (3, 9)
@@ -606,21 +603,21 @@ traceGen extended = do
         rounding = [Post 4 [(NotSide, x, a)] | x <- [large, 1, 2]]
         fork     = Fork [Step False long] [Step True (one 1)]
     start <- Q.elements
-        [ cancellations v ++ grouped g ++ [Restore, one 1, Carry True 3 0]
+        [ cancellations v ++ emptyAndCancellingPosts ++ [Restore, one 1, Carry True 3 0]
         , switched ++ [long, Restore, one 1, Carry False 2 1]
         , [one 1, Clear, fork, long]
         , map one [1 .. count]
-        , replicate count (one 1) ++ grouped g
+        , replicate count (one 1) ++ emptyAndCancellingPosts
         , cancellations v ++ switched ++ [fork]
-        , grouped g ++ [Restore, one 1, Carry True 3 1] ]
+        , emptyAndCancellingPosts ++ [Restore, one 1, Carry True 3 1] ]
     let warmup :: [Action h]
-        warmup = cancellations v ++ grouped g ++ rounding ++ map one [1 .. count]
+        warmup = cancellations v ++ emptyAndCancellingPosts ++ rounding ++ map one [1 .. count]
               ++ [Carry False (count + 1) 0, Clear]
     actions <- if extended
         then do
-            updates <- shortUpdates
-            trees   <- treeUpdates
-            pure (warmup ++ updates ++ trees)
+            updates    <- shortUpdates
+            largePosts <- largeUpdates
+            pure (warmup ++ updates ++ largePosts)
         else pure (start ++ rounding ++ suffix)
     readsNow <- Q.frequency
         [ (1, pure (repeat True))
@@ -635,7 +632,6 @@ termsOf :: Mode h => Action h -> [R.Row Int (Base h)]
 termsOf (Post n xs)     = R.rows n
                         $ postingAlg
                         $ posting xs
-termsOf (Groups _ n ps) = concatMap (termsOf . Post n) ps
 termsOf _               = []
 
 -- | These observations count actual generated actions, without relying on scenario labels.
@@ -656,18 +652,15 @@ features steps =
     , or [n >= t && hasNote n old | (t, n, old, _, _, _) <- carries]
     , or [allZero t old && not (hasNote n new) | (t, n, old, new, _, _) <- carries]
     , or [lost old new | (_, _, old, new, _, _) <- carries]
-    , or [nonempty g ps >= 3 | (g, ps) <- groups]
-    , or [gap ps | (_, ps) <- groups]
-    , or [newZero old p new | (old, p@Groups {}, new) <- transitions]
     , Set.size (notes actions) >= 40
     , any ((>= 3) . length . filter isClear) (runs small actions)
     , or [afterRestore rest | Restore : rest <- tails actions]
     , or [zeroRequest t keys old | (old, Close t _ keys, _) <- transitions]
     , or [width left >= 300 && width right == 1 | Fork left right <- actions]
     , any interrupted (runs shortOrEvent transitions)
-    , or [largeTree g ps | (g, ps) <- groups]
-    , or [size >= 64 && size < 300 | a@Groups {} <- actions, let size = length (termsOf a)]
-    , or [treeFork n ps l r | (Groups _ n ps, Fork l r) <- zip actions (drop 1 actions)]
+    , or [largeShared p | p@Post {} <- actions]
+    , or [size >= 64 && size < 300 | p@Post {} <- actions, let size = length (termsOf p)]
+    , or [postingFork n xs l r | (Post n xs, Fork l r) <- zip actions (drop 1 actions)]
     , any (uncurry consecutive) (zip actions (drop 1 actions)) ]
   where
     consecutive :: Action Plain -> Action Plain -> Bool
@@ -707,19 +700,17 @@ features steps =
         isClose Close {} = True
         isClose _        = False
 
-    largeTree :: Int -> [[Input Plain]] -> Bool
-    largeTree g ps = length rows >= 300 && length ps > g && gap ps
-                  && sum (map Set.size sets) > Set.size (Set.unions sets)
+    largeShared :: Action Plain -> Bool
+    largeShared p = length rows >= 300 && length rows > Set.size keys
       where
-        batchesOfTerms = [termsOf (Post 0 xs) | xs <- ps]
-        rows = concat batchesOfTerms
-        sets = [Set.fromList [k | (_, _, k, _) <- xs] | xs <- batchesOfTerms]
+        rows = termsOf p
+        keys = Set.fromList [k | (_, _, k, _) <- rows]
 
-    treeFork :: Int -> [[Input Plain]] -> [Step Plain] -> [Step Plain] -> Bool
-    treeFork n ps [Step _ Clear, Step _ p@Post {}] [Step _ (Close t _ keys)] =
-        n < t && length (termsOf p) >= 300 && or
-            [v > 0 && k `elem` keys | xs <- ps, (_, v, k) <- xs]
-    treeFork _ _ _ _ = False
+    postingFork :: Int -> [Input Plain] -> [Step Plain] -> [Step Plain] -> Bool
+    postingFork n xs [Step _ Clear, Step _ p@Post {}] [Step _ (Close t _ keys)] =
+        n < t && length (termsOf (Post n xs)) >= 64 && length (termsOf p) >= 300 && or
+            [v > 0 && k `elem` keys | (_, v, k) <- xs]
+    postingFork _ _ _ _ = False
 
     actions :: [Action Plain]
     actions = [a | Step _ a <- steps]
@@ -728,7 +719,6 @@ features steps =
     sizes   = map (Map.size . R.balances) books
     postings :: [[R.Row Int (Base Plain)]]
     postings = [termsOf p | p@Post {} <- actions]
-            ++ [termsOf (Post n xs) | Groups _ n ps <- actions, xs <- ps]
     batches = map termsOf actions
     adjacent = zip batches (drop 1 batches)
     transitions = zip3 books actions (drop 1 books)
@@ -741,16 +731,9 @@ features steps =
     clears =
         [ (takeWhile (not . isClear) (reverse before), takeWhile (not . isClear) after)
         | (before, Clear : after) <- zip (inits actions) (tails actions) ]
-    groups :: [(Int, [[Input Plain]])]
-    groups = [(max 1 (min g size), ps) | Groups g _ ps <- actions, let size = length ps]
 
     shared :: [Action Plain] -> [Action Plain] -> Bool
     shared before after = not $ Set.disjoint (notes before) (notes after)
-
-    nonempty :: Int -> [[Input Plain]] -> Int
-    nonempty g ps = length
-                  $ filter (any positive)
-                  $ roundRobin g ps
 
     single :: Action Plain -> Bool
     single p@Post {} = length (termsOf p) == 1
@@ -825,21 +808,6 @@ features steps =
         indexed  = Map.keysSet (R.balances book)
         recorded = Set.fromList [k | (_, _, k, _) <- R.history book]
 
-    positive :: [Input Plain] -> Bool
-    positive = any (\(_, v, _) -> v > 0)
-
-    gap :: [[Input Plain]] -> Bool
-    gap ps = or [null a && positive b && positive c | a : b : c : _ <- tails (drop 1 ps)]
-
-    newZero :: Book Plain -> Action Plain -> Book Plain -> Bool
-    newZero old action new = or
-        [ Set.notMember k (present old) && Map.lookup k (R.balances new) == Just 0
-        | (k, 0) <- Map.toList exact ]
-      where
-        exact :: Map.Map (Key Plain) Rational
-        exact = Map.fromListWith (+)
-            [(k, R.delta s (toRational v)) | (_, s, k, v) <- termsOf action]
-
     afterRestore :: [Action Plain] -> Bool
     afterRestore rest = or [any isCarry more | Post {} : more <- tails rest]
 
@@ -856,7 +824,7 @@ features steps =
             values = [R.delta s v | ((n, s, l), v) <- Map.toList (R.flows book), n < t, l == k]
 
 -- | Use the same seeds for coverage and both hashes. The last eight runs exercise long
--- sequences of small postings and forks after grouped updates.
+-- sequences of small postings and forks after large postings.
 samples :: Mode h => [[Step h]]
 samples = [unGen (traceGen (seed > 32)) (mkQCGen seed) 30 | seed <- [1 .. 40]]
 
@@ -885,18 +853,15 @@ coverage = do
             , ("existing carry destination", 25)
             , ("empty carry result", 20)
             , ("over a quarter removed", 40)
-            , ("three nonempty groups", 55)
-            , ("empty posting between others", 55)
-            , ("new zero in tree", 45)
             , ("forty notes", 20)
             , ("repeated small clears", 15)
             , ("post and carry after decoding", 50)
             , ("absent and zero settlement bases", 50)
             , ("unequal forks", 12)
             , ("interrupted short postings", 17)
-            , ("large tree with shared bases", 15)
-            , ("medium tree", 15)
-            , ("fork after tree", 15)
+            , ("large posting with repeated bases", 15)
+            , ("medium posting", 15)
+            , ("fork after posting", 15)
             , ("successive clears", 15) ]
     putStrLn ("ledger coverage /" ++ show size ++ " " ++ show counts)
     length counts `shouldBe` length limits
@@ -995,7 +960,7 @@ noEntries :: IO ()
 noEntries = forM_ [L.emptyLedger, populated] $ \ledger -> do
     let zeros :: Posting Double (Base Plain)
         zeros = posting [(NotSide, 0, absent), (HatSide, -0.0, absent)]
-    forM_ [L.post 1 mempty, L.post 1 zeros, L.postGroups 3 1 [mempty, zeros]] $ \change ->
+    forM_ [L.post 1 mempty, L.post 1 zeros] $ \change ->
         encode (change ledger) `shouldBe` encode ledger
   where
     populated :: LedgerAt Plain
@@ -1340,19 +1305,17 @@ data Workers
 
 -- | Execution choices for a single run.
 data Settings = Settings
-    { useTree :: Bool
-    , window  :: LedgerPolicy
+    { window  :: LedgerPolicy
     , workers :: Workers
     }
     deriving stock (Show)
 
--- | Run the same table under each choice of grouping, retention and parallelism.
+-- | Run the same table under each choice of retention and parallelism.
 settings :: IO [[Settings]]
 settings = do
     windows <- requireRight (traverse mkWindowLength [1, 2])
-    pure [ [Settings tree policy division | division <- divisions]
-         | tree <- [False, True]
-         , policy <- KeepAll : map CarryoverAfter windows ]
+    pure [ [Settings policy division | division <- divisions]
+         | policy <- KeepAll : map CarryoverAfter windows ]
   where
     divisions :: [Workers]
     divisions = Chosen Eval.Sequential
@@ -1377,18 +1340,12 @@ specification config failure population plans = do
     requireRight
         $ M.specOf
         $ divide
-        $ M.withRetention (window config)
-        $ commit model
+        $ M.withRetention (window config) model
   where
     divide :: M.Model Actors -> M.Model Actors
     divide = case workers config of
         Chosen par -> M.withParallel par
         Automatic  -> M.withParallelAgents
-
-    commit :: M.Model Actors -> M.Model Actors
-    commit
-        | useTree config = M.withTreeCommit
-        | otherwise      = id
 
     setupInput :: Eval.Setup Actors
     setupInput = Eval.Setup
@@ -1453,15 +1410,10 @@ observe config accounts (old, previous, seen) point = do
                        -> R.Book Note (Base Crowded)
                        -> R.Book Note (Base Crowded)
                 addOne = R.post note
-                tree    = useTree config && event /= Turn
                 public :: Ledger Note (Base Crowded)
-                public
-                    | tree      = L.postGroups 61 note ps start
-                    | otherwise = foldl' (flip commitOne) start ps
+                public = foldl' (flip commitOne) start ps
                 expected :: R.Book Note (Base Crowded)
-                expected
-                    | tree      = R.postGroups 61 note ps initial
-                    | otherwise = foldl' (flip addOne) initial ps
+                expected = foldl' (flip addOne) initial ps
             let recorded = pick pair
             assertReads $ same ("stage bytes " ++ label) (encode public) (encode recorded)
             pure expected
@@ -1571,6 +1523,7 @@ crowdTable = Map.fromList
     batches event agent
         | event == Turn || agent `mod` 5 == 0 = ([], [])
         | agent == 501                        = (map account [1 .. 1500], contracts)
+        | agent == 801                        = (map account [1 .. 900], contracts)
         | otherwise                           = (map account [1 .. agent `mod` 4], contracts)
       where
         account :: Int -> Input Crowded
@@ -1633,7 +1586,7 @@ crowdStarts = [("many bases", crowded), ("without indexes", bare)]
 otherKeys :: [Key Crowded]
 otherKeys =
     [ key title item owner region
-    | title <- [Cash, Sales], owner <- [7, 8], region <- [7, 8], item <- [1 .. 1500] ]
+    | title <- [Cash, Sales], owner <- [7, 8], region <- [7, 8], item <- [1 .. 2000] ]
 
 -- | The postings of the crowd to one ledger in a stage, in agent order.
 crowdPostings :: Bool -> Event -> [Posting Double (Base Crowded)]
@@ -1682,7 +1635,8 @@ crowdCases = do
         early, late :: [Written]
         (early, late) = span ((< 1024) . length . snd) first
 
-    -- Both stages have more than two thousand entries, most of them in the posting of one agent.
+    -- In each stage, agents 501 and 801 close the first two chunks. Later agents add more terms.
+    map (chunkCount . sizes) [first, second] `shouldSatisfy` all (>= 3)
     map (sum . sizes) [first, second] `shouldSatisfy` all (> 2 * 1024)
     maximum (sizes first) `shouldSatisfy` (> 1024)
 
@@ -1706,6 +1660,17 @@ crowdCases = do
   where
     sizes :: [Written] -> [Int]
     sizes = map (length . snd)
+
+    -- Close a chunk only at a posting boundary. Count a nonempty final chunk as well.
+    chunkCount :: [Int] -> Int
+    chunkCount widths = full + fromEnum (pending > 0)
+      where
+        (full, pending) = foldl' add (0, 0) widths
+
+        add :: (Int, Int) -> Int -> (Int, Int)
+        add (closed, count) width
+            | count + width >= 1024 = (closed + 1, 0)
+            | otherwise             = (closed, count + width)
 
     components :: [Written] -> Set.Set (Component Crowded)
     components agentsEntries = Set.fromList
@@ -1739,7 +1704,7 @@ manyAgents = forM_ cases $ \(config, (name, start)) -> do
 
         compareBook :: Bool -> Ledger Note (Base Crowded) -> IO ()
         compareBook accounts opening =
-            foldM_ (compareStage (name, config) (useTree config) accounts) opening stages
+            foldM_ (compareStage (name, config) accounts) opening stages
 
     map (M.snapWhen . snd) stages `shouldBe` map M.After [Collect, Respond]
     compareBook True start
@@ -1760,9 +1725,8 @@ manyAgents = forM_ cases $ \(config, (name, start)) -> do
 
     cases :: [(Settings, (String, Ledger Note (Base Crowded)))]
     cases =
-        [ (Settings tree KeepAll division, start)
-        | tree <- [False, True]
-        , (division, start) <- [(chosen, ("empty", L.emptyLedger)) | chosen <- divisions]
+        [ (Settings KeepAll division, start)
+        | (division, start) <- [(chosen, ("empty", L.emptyLedger)) | chosen <- divisions]
                             ++ [(Automatic, start) | start <- crowdStarts] ]
 
     divisions :: [Workers]
@@ -1771,11 +1735,10 @@ manyAgents = forM_ cases $ \(config, (name, start)) -> do
     compareStage :: Show name
                  => name
                  -> Bool
-                 -> Bool
                  -> Ledger Note (Base Crowded)
                  -> (Event, M.Snapshot Actors)
                  -> IO (Ledger Note (Base Crowded))
-    compareStage name tree accounts previous (event, point) = do
+    compareStage name accounts previous (event, point) = do
         assertReads $ same (show (name, accounts, event)) (encode expected) (encode actual)
         pure actual
       where
@@ -1792,9 +1755,7 @@ manyAgents = forM_ cases $ \(config, (name, start)) -> do
             | otherwise        = previous
 
         expected :: Ledger Note (Base Crowded)
-        expected
-            | tree      = L.postGroups 61 note postings entrance
-            | otherwise = foldl' (flip (L.post note)) entrance postings
+        expected = foldl' (flip (L.post note)) entrance postings
 
         actual :: Ledger Note (Base Crowded)
         actual

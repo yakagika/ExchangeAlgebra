@@ -20,7 +20,7 @@ import SpillSpec (spillSpec)
 import TemplatePolySpec (templatePolySpec)
 import qualified TermPurposeSpec
 import TradersSpec (tradersSpec)
-import TreeCommitSpec (parallelAgentsSpec, treeCommitSpec)
+import ParallelAgentsSpec (parallelAgentsSpec)
 import U14TemplateSpec (u14TemplateSpec)
 
 main :: IO ()
@@ -43,6 +43,5 @@ main = hspec $ do
   templatePolySpec
   TermPurposeSpec.spec
   tradersSpec
-  treeCommitSpec
   parallelAgentsSpec
   u14TemplateSpec

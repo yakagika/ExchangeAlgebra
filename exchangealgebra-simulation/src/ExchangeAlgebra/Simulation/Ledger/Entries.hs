@@ -17,7 +17,9 @@ module ExchangeAlgebra.Simulation.Ledger.Entries
   , Numbering(..)
   , numberKey
   , register
+  , Batch(..)
   , Encoded(..)
+  , batch
   , baseList
   , Builder(addAlgebra, finish)
   , newBuilder
@@ -27,11 +29,8 @@ module ExchangeAlgebra.Simulation.Ledger.Entries
   , postingRows
   , copyRows
   , joinEncoded
-  , Chunk(Sequential)
-  , chunkRows
   , pureAdds
   , forAdds
-  , grouped
   , algebraOf
   , exactSides
   ) where
@@ -49,8 +48,6 @@ import Data.Bits ( shiftL
 import Data.Functor.Identity (Identity(..))
 import Data.HashMap.Strict (HashMap)
 import qualified Data.HashMap.Strict as HashMap
-import qualified Data.IntMap.Strict as IntMap
-import qualified Data.IntSet as IntSet
 import Data.STRef ( newSTRef
                   , readSTRef
                   , writeSTRef
@@ -178,9 +175,16 @@ baseList :: Bases a -> [a]
 baseList (Remaining keys) = keys
 baseList (Block keys rest) = V.foldr (:) (baseList rest) keys
 
--- | Whole postings in order, the new bases in number order, and one count per
--- posting. An empty posting still occupies a position in the addition tree.
+-- | Chunks and new bases in encounter order, ready to append.
+data Batch b = Batch ![Rows] ![BasePart b]
+
+-- | Keep the counts until the postings are back in order or split by note.
+-- An empty posting still occupies a position.
 data Encoded b = Encoded ![Rows] !(Bases (BasePart b)) ![Run]
+
+-- | Drop the posting boundaries once the chunks are in order.
+batch :: Encoded b -> Batch b
+batch (Encoded rows bases _) = Batch rows (baseList bases)
 
 -- | Each addition consumes its algebra before returning. Finish once, after the last addition.
 data Builder s b = Builder
@@ -392,7 +396,7 @@ postingRows (Encoded chunks _ lengths) = go 0 0 chunks (positions lengths)
 
 -- | Pair each posting's new keys with their slots in the group's translation
 -- table. The group keeps only the rows, lengths, and table after this pass.
-type Assignment s b = (Counts, UM.MVector s Word32, [BasePart b])
+type Assignment s b = (UM.MVector s Word32, [BasePart b])
 
 -- | Consume one group's keys in order, regardless of the order among groups.
 assignments :: forall s b. Int -> Encoded b -> ST s ([Assignment s b], ST s [Rows])
@@ -400,8 +404,8 @@ assignments known (Encoded chunks bases lengths) = do
     table <- UM.new total
     let pieces :: Int -> [BasePart b] -> [Counts] -> [Assignment s b]
         pieces _ _ [] = []
-        pieces offset keys (entry@(Counts _ _ n) : rest) =
-            (entry, UM.slice offset n table, here) : pieces (offset + n) later rest
+        pieces offset keys (Counts _ _ n : rest) =
+            (UM.slice offset n table, here) : pieces (offset + n) later rest
           where
             (here, later) = splitAt n keys
 
@@ -422,16 +426,12 @@ assignments known (Encoded chunks bases lengths) = do
     total :: Int
     total = foldl' (\n (Run k (Counts _ _ count)) -> n + k * count) 0 lengths
 
--- | Fill one posting's slots in agent order and count only globally new bases.
+-- | Fill one posting's slots in agent order.
 assign :: forall b s. Partition b
-       => (Numbering b, [Run])
+       => Numbering b
        -> Assignment s b
-       -> ST s (Numbering b, [Run])
-assign (before@(Numbering _ start _), done) (Counts n m _, slots, keys) = do
-    after@(Numbering _ end _) <- go before 0 keys
-    let !entry = Counts n m (end - start)
-    let !updated = remember entry done
-    pure (after, updated)
+       -> ST s (Numbering b)
+assign before (slots, keys) = go before 0 keys
   where
     go :: Numbering b -> Int -> [BasePart b] -> ST s (Numbering b)
     go names _ [] = pure names
@@ -446,26 +446,21 @@ joinEncoded :: forall b. Partition b
             => Int
             -> (forall a. [[a]] -> [a])
             -> [Encoded b]
-            -> Encoded b
-joinEncoded _ _ [one] = one
+            -> Batch b
+joinEncoded _ _ [one] = batch one
 joinEncoded known order groups
     | all noNew groups =
-        pack (map postingRows groups) [] ordered
+        pack (map postingRows groups) []
     | otherwise = runST $ do
         split <- mapM (assignments known) groups
         -- Separate the references eagerly so outputs cannot retain the old keys.
         let (!inputs, !outputs) = foldl' separate ([], []) split
-        (Numbering _ _ keys, sizes) <- foldM assign (start, [])
-                                     $ order
-                                     $ reverse inputs
+        Numbering _ _ keys <- foldM assign start
+                            $ order
+                            $ reverse inputs
         rows <- sequence (reverse outputs)
-        pure $! pack rows (reverse keys) (reverse sizes)
+        pure $! pack rows (reverse keys)
   where
-    ordered :: [Run]
-    ordered = reverse
-            $ foldl' (flip remember) []
-            $ order [positions sizes | Encoded _ _ sizes <- groups]
-
     start :: Numbering b
     start = Numbering HashMap.empty known []
 
@@ -476,9 +471,8 @@ joinEncoded known order groups
     noNew (Encoded _ (Remaining []) _) = True
     noNew _ = False
 
-    pack :: [[Rows]] -> [BasePart b] -> [Run] -> Encoded b
-    pack slices fresh sizes =
-        forceList rows `seq` forceList sizes `seq` Encoded rows (Remaining fresh) sizes
+    pack :: [[Rows]] -> [BasePart b] -> Batch b
+    pack slices fresh = forceList rows `seq` Batch rows fresh
       where
         rows = packRows copyRows
              $ filter ((> 0) . rowCount)
@@ -489,30 +483,14 @@ joinEncoded known order groups
 
 -- * Index additions
 
--- | One number and three increments per touched base, in ascending number order.
--- Invariant: each touched id occurs once, with its three tree sums at the same position.
-data Sums = Sums !(U.Vector Int) !(U.Vector Double) !(U.Vector Double) !(U.Vector Double)
-
--- | Keep the tree result only until the next rebuild.
-data Chunk
-    = Sequential {-# UNPACK #-} !Rows
-    | Grouped {-# UNPACK #-} !Rows !Sums
-
--- | The journal always receives the original terms.
-chunkRows :: Chunk -> Rows
-chunkRows (Sequential rows) = rows
-chunkRows (Grouped rows _)  = rows
-
--- | Apply net, Not, and Hat increments in the order prescribed for these postings.
--- Invariant: a touched base contributes even when its net increment is zero.
+-- | Apply net, Not, and Hat increments in posting order.
+-- Invariant: each term contributes to the net and its own side.
 foldAdds :: forall m a. Monad m
          => (a -> Int -> Double -> Double -> Double -> m a)
          -> a
-         -> Chunk
+         -> Rows
          -> m a
-foldAdds step initial chunk = case chunk of
-    Sequential rows -> foldRows single initial rows
-    Grouped _ sums  -> summed sums
+foldAdds step initial rows = foldRows single initial rows
   where
     single :: a
            -> Int
@@ -521,21 +499,15 @@ foldAdds step initial chunk = case chunk of
            -> m a
     single acc i True  value = step acc i (negate value) 0 value
     single acc i False value = step acc i value value 0
-
-    summed :: Sums -> m a
-    summed (Sums ids net left right) = U.ifoldM' apply initial ids
-      where
-        apply :: a -> Int -> Int -> m a
-        apply acc at i = step acc i (net U.! at) (left U.! at) (right U.! at)
 {-# INLINE foldAdds #-}
 
 -- | Sequence index writes in the same order as the deferred readouts.
-forAdds :: Chunk -> (Int -> Double -> Double -> Double -> ST s ()) -> ST s ()
+forAdds :: Rows -> (Int -> Double -> Double -> Double -> ST s ()) -> ST s ()
 forAdds chunk visit = foldAdds (const visit) () chunk
 {-# INLINE forAdds #-}
 
 -- | Use the same traversal for pure updates to the pending indexes.
-pureAdds :: (a -> Int -> Double -> Double -> Double -> a) -> a -> Chunk -> a
+pureAdds :: (a -> Int -> Double -> Double -> Double -> a) -> a -> Rows -> a
 pureAdds step initial chunk = runIdentity
                             $ foldAdds (\a i n l r -> Identity (step a i n l r)) initial chunk
 {-# INLINE pureAdds #-}
@@ -545,16 +517,14 @@ pureAdds step initial chunk = runIdentity
 -- | Count terms per base and scatter their amount positions in posting order.
 -- Invariant: the first pass stores counts one slot to the right. The prefix
 -- sums become cursors, then exclusive ends. Each term packs a position and side.
-byBase :: Int -> (Int -> Int) -> [Rows] -> (U.Vector Int, U.Vector Word32)
-byBase size number chunks = runST fill
+byBase :: Int -> [Rows] -> (U.Vector Int, U.Vector Word32)
+byBase size chunks = runST fill
   where
     fill :: forall s. ST s (U.Vector Int, U.Vector Word32)
     fill = do
         starts <- UM.replicate (size + 1) 0
         let index :: Word32 -> Int
-            index code = number
-                       $ fromIntegral
-                       $ code `shiftR` 2
+            index code = fromIntegral (code `shiftR` 2)
             count :: Word32 -> ST s ()
             count code = UM.modify starts (+ 1) (index code + 1)
             accumulate :: Int -> Int -> ST s ()
@@ -588,7 +558,6 @@ byBase size number chunks = runST fill
                 place (offset + U.length values) rest
         place 0 chunks
         (,) <$> U.unsafeFreeze starts <*> U.unsafeFreeze terms
-{-# INLINE byBase #-}
 
 -- | Extract a base's consecutive terms from a stable grouping.
 termsAt :: (U.Vector Int, U.Vector Word32) -> Int -> U.Vector Word32
@@ -603,149 +572,6 @@ checkAmounts chunks result
     | sum (map (U.length . rowAmounts) chunks) `shiftR` 31 /= 0 =
         error "Ledger: too many amounts in one note"
     | otherwise = result
-
--- * Fixed tree
-
--- | One batch needs one set of group totals, reused across bases.
--- Invariant: the groups start at zero. After summing a base, copy only the
--- occupied positions to the front in ascending order and clear the rest.
--- A level reads pairs before overwriting them. The output never overtakes
--- the input. Clear the last sum before starting the next base. Each pass
--- overwrites the active prefix of the key buffer before reading it.
-treeSums :: Int
-         -> Int
-         -> U.Vector Int
-         -> U.Vector Double
-         -> (Int -> U.Vector Word32)
-         -> U.Vector (Double, Double, Double)
-treeSums baseCount width groups amounts terms = U.create build
-  where
-    build :: forall s. ST s (UM.MVector s (Double, Double, Double))
-    build = do
-        let zero = (0, 0, 0) :: (Double, Double, Double)
-        sums <- UM.replicate width zero
-        keys <- UM.new width
-        let add :: IntSet.IntSet -> Word32 -> ST s IntSet.IntSet
-            add seen term = do
-                let at    = fromIntegral (term `shiftR` 1)
-                    i     = groups U.! at
-                    value = amounts U.! at
-                (net, l, r) <- UM.read sums i
-                if testBit term 0
-                    then UM.write sums i (net - value, l, r + value)
-                    else UM.write sums i (net + value, l + value, r)
-                pure $! IntSet.insert i seen
-
-            compact :: Int -> [Int] -> ST s Int
-            compact at [] = pure at
-            compact at (i : more) = do
-                value <- UM.read sums i
-                UM.write sums i zero
-                UM.write sums at value
-                UM.write keys at i
-                compact (at + 1) more
-
-            level :: Int -> Int -> Int -> ST s (Double, Double, Double)
-            level 1 _ _ = UM.read sums 0
-            level n at out
-                | at >= n = level out 0 0
-                | otherwise = do
-                    i         <- UM.read keys at
-                    (x, y, z) <- UM.read sums at
-                    let parent = i `div` 2
-                    paired <- if at + 1 == n then pure False else do
-                        next <- UM.read keys (at + 1)
-                        pure (next `div` 2 == parent)
-                    UM.write keys out parent
-                    if paired then do
-                        (a, b, c) <- UM.read sums (at + 1)
-                        UM.write sums out (x + a, y + b, z + c)
-                        UM.write sums (at + 1) zero
-                    else UM.write sums out (x, y, z)
-                    when (out /= at) $ UM.write sums at zero
-                    level n (if paired then at + 2 else at + 1) (out + 1)
-
-            sumBase :: Int -> ST s (Double, Double, Double)
-            sumBase pos = do
-                touched <- U.foldM' add IntSet.empty (terms pos)
-                count   <- compact 0 (IntSet.toAscList touched)
-                value   <- level count 0 0
-                UM.write sums 0 zero
-                pure value
-        UM.generateM baseCount sumBase
-
--- | A posting starts a new amount, so the position identifies its group.
--- Invariant: the intervals write each amount's group exactly once.
--- Empty postings advance the group without consuming an amount.
-postingGroups :: Int -> [Counts] -> U.Vector Int
-postingGroups width lengths = U.create build
-  where
-    build :: forall s. ST s (UM.MVector s Int)
-    build = do
-        groups <- UM.new total
-        let fill :: Int -> Int -> [Counts] -> ST s ()
-            fill _ _ [] = pure ()
-            fill p start (Counts _ n _ : rest) = do
-                UM.set (UM.slice start n groups) (p `mod` width)
-                fill (p + 1) (start + n) rest
-        fill 0 0 lengths
-        pure groups
-    total :: Int
-    total = foldl' (\acc (Counts _ n _) -> acc + n) 0 lengths
-
--- | A short batch can prove that every sum is a single term without
--- allocating buckets. Bound the pairwise check by the initial buffer size.
-distinctNumbers :: U.Vector Word32 -> Bool
-distinctNumbers codes = size <= 8 && visit 1
-  where
-    size = U.length codes
-    visit :: Int -> Bool
-    visit i
-        | i >= size = True
-        | otherwise = unseen 0 && visit (i + 1)
-      where
-        current = (codes U.! i) `shiftR` 2
-        unseen :: Int -> Bool
-        unseen j
-            | j == i = True
-            | (codes U.! j) `shiftR` 2 == current = False
-            | otherwise = unseen (j + 1)
-
--- | Compute IX-12 once per base. Small batches number only the bases they touch.
-grouped :: Int -> Int -> Encoded b -> Chunk
-grouped count size (Encoded chunks _ runs)
-    | distinctNumbers codes = Sequential rows
-    | otherwise = checkAmounts [rows] $ Grouped rows (Sums ids nets lefts rights)
-  where
-    lengths = positions runs
-    rows@(Rows codes amounts) = combine chunks
-    width = max 1
-          $ min count
-          $ length lengths
-    groups = postingGroups width lengths
-    sparse = 8 * U.length codes < size
-    touched :: IntSet.IntSet
-    touched = U.foldl' include IntSet.empty codes
-    include :: IntSet.IntSet -> Word32 -> IntSet.IntSet
-    include seen c = IntSet.insert ident seen
-      where ident = fromIntegral (c `shiftR` 2)
-    small = U.fromList (IntSet.toAscList touched)
-    ranks :: IntMap.IntMap Int
-    ranks = IntMap.fromDistinctAscList (zip numbers [0 ..])
-    numbers = U.toList small
-    buckets :: (U.Vector Int, U.Vector Word32)
-    buckets | sparse    = byBase (U.length small) (ranks IntMap.!) [rows]
-            | otherwise = byBase size id [rows]
-    endsByBase = fst buckets
-    occupied = U.zipWith (-) endsByBase (U.cons 0 endsByBase)
-    ids | sparse    = small
-        | otherwise = U.findIndices (> 0) occupied
-    terms :: Int -> U.Vector Word32
-    terms pos
-        | sparse    = termsAt buckets pos
-        | otherwise = termsAt buckets (ids U.! pos)
-    (nets, lefts, rights) = U.unzip3
-                          $ treeSums (U.length ids) width groups amounts terms
 
 -- * Journal and carryover
 
@@ -784,29 +610,27 @@ restore size name chunks
             here   = if testBit code 1 then at else at + 1 :: Int
 
     buckets :: (U.Vector Int, U.Vector Word32)
-    buckets = byBase size id chunks
-    ends = fst buckets
-    termsBy = snd buckets
+    buckets = byBase size chunks
 
     go :: Int -> [Alg Double b]
     go i | i >= size = []
-         | from == to = go (i + 1)
-         | otherwise  = one (name i) from to (go (i + 1))
+         | U.null terms = go (i + 1)
+         | otherwise    = one (name i) terms (go (i + 1))
       where
-        from = if i == 0 then 0 else ends U.! (i - 1)
-        to   = ends U.! i
+        terms = termsAt buckets i
 
     -- For a pair, two inserts avoid constructing a separate map for one base.
-    one :: BasePart b -> Int -> Int -> [Alg Double b] -> [Alg Double b]
-    one coordinates from to rest
-        | from + 1 == to = scalar from : rest
-        | from + 2 == to = scalar from : scalar (from + 1) : rest
-        | otherwise      = Algebra.unionsMerge [scalar at | at <- [from .. to - 1]] : rest
+    one :: BasePart b -> U.Vector Word32 -> [Alg Double b] -> [Alg Double b]
+    one coordinates terms rest
+        | width == 1 = scalar 0 : rest
+        | width == 2 = scalar 0 : scalar 1 : rest
+        | otherwise  = Algebra.unionsMerge [scalar at | at <- [0 .. width - 1]] : rest
       where
+        width = U.length terms
         scalar :: Int -> Alg Double b
         scalar at = value Algebra..@ (if testBit term 0 then onHat else onNot)
           where
-            term   = termsBy U.! at
+            term   = terms U.! at
             !value = amounts V.! fromIntegral (term `shiftR` 1)
         onNot = merge Not coordinates
         onHat = merge Hat coordinates

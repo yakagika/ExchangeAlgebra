@@ -40,8 +40,6 @@ module ExchangeAlgebra.Simulation.Eval.Internal
   , Par(..)
   , Evaluation(..)
   , evaluationGroups
-  , Commit(..)
-  , treeGroups
   , settleTerm
   , wrapLedgerError
   , StageFn
@@ -195,23 +193,6 @@ data Evaluation
 evaluationGroups :: Int
 evaluationGroups = 244
 
--- | How the postings of a simultaneous stage enter the ledgers. A stage in turn commits one turn
--- at a time, regardless of this setting.
-data Commit
-  = CommitSequential -- ^ One agent at a time, in ascending key order.
-  | CommitTree Int   -- ^ All agents together, in ascending key order, along the tree of
-                     --   'Indexed.postGroups'. The number is the number of groups, which must be
-                     --   positive.
-  deriving stock (Eq, Show)
-
--- | The number of groups of 'ExchangeAlgebra.Simulation.Model.withTreeCommit'. It does not depend
--- on the number of cores, so neither does the rounding of a run. It is prime, so agents at a
--- regular interval in key order, such as one bank after every eight firms, cycle through all 61
--- groups unless the interval is a multiple of 61. Changing it can change the rounding of every
--- model that uses the setting.
-treeGroups :: Int
-treeGroups = 61
-
 -- | Active event names in execution order, followed by mandatory settlement.
 scheduleIdentities :: Sig m => ModelSpec m -> [Text]
 scheduleIdentities input = map (Text.pack . show . activeEvent) (activeEvents (msBehavior input))
@@ -259,14 +240,12 @@ data ModelSpec m = ModelSpec
     msAgents :: !(Map (KeyT m) (AgentParamsT m))
   , -- | How agents are evaluated; 'modelSpec' evaluates one agent at a time. The commit order is
     -- independent of this setting.
-    msPar :: !Evaluation
-  , -- | How simultaneous stages commit; 'modelSpec' commits one agent at a time.
-    msCommit :: !Commit }
+    msPar :: !Evaluation }
 
 -- | Builds a model description from the six parts without defaults: parameters, initial shared
 -- state, agents, record lifecycle, event behavior, and settlement (Definition 2.2). Defaults are
--- shared state unchanged at term end, 'KeepAll' retention, sequential evaluation and commit, and
--- empty initial journals; override any of them by record update.
+-- shared state unchanged at term end, 'KeepAll' retention, sequential evaluation, and empty
+-- initial journals; override any of them by record update.
 modelSpec :: forall m. Sig m
           => Setup m
           -> RecordSpec (AgentView m) (TermT m) (KeyT m) (RecordT m)
@@ -284,8 +263,7 @@ modelSpec setup record behavior settlement = ModelSpec
   , msInitCommon     = setupShared setup
   , msParams         = setupParams setup
   , msAgents         = setupAgents setup
-  , msPar            = EvaluateBy Sequential
-  , msCommit         = CommitSequential }
+  , msPar            = EvaluateBy Sequential }
 
 -- | Rejects a run whose bounds, or the successor sentinel of its last term, leave the term domain,
 -- or whose inclusive length does not fit a t'TermIx' (Definitions 1.3 and 2.2). Every entry point
@@ -427,7 +405,6 @@ mkSpec input
   | Just name <- duplicateStage = Left (DuplicateStage name)
   | name : _ <- reservedNames = Left (ReservedStageEvent name)
   | EvaluateBy (ParChunk size) <- msPar input, size <= 0 = Left (InvalidParallelChunk size)
-  | CommitTree count <- msCommit input, count <= 0 = Left (InvalidParallelChunk count)
   | otherwise = do
       validateSchedule writtenFields rules
       mapM_ validateBehavior (zip [1..] events)
@@ -1416,7 +1393,7 @@ evaluateStage :: forall m e w. (Sig m, NFData w)
               -> Map (KeyT m) e
               -> StageFn m e w
               -> Either EvalError
-                   (Entries.Encoded (BaseT m), Entries.Encoded (CBaseT m), Map (KeyT m) w)
+                   (Entries.Batch (BaseT m), Entries.Batch (CBaseT m), Map (KeyT m) w)
 evaluateStage context@(Execution (Spec input) _ _ _ common) ix ledgers records env callback =
   prepare strategy ledgers common `pseq` case strategy of
     EvaluateBy Sequential       -> collect concat [evaluate agents]
@@ -1447,7 +1424,7 @@ evaluateStage context@(Execution (Spec input) _ _ _ common) ix ledgers records e
     collect :: (forall a. [[a]] -> [a])
             -> [GroupResult m w]
             -> Either EvalError
-                 (Entries.Encoded (BaseT m), Entries.Encoded (CBaseT m), Map (KeyT m) w)
+                 (Entries.Batch (BaseT m), Entries.Batch (CBaseT m), Map (KeyT m) w)
     collect order results = case firstFailure results of
       Just (_, problem) -> Left problem
       Nothing ->
@@ -1461,23 +1438,16 @@ evaluateStage context@(Execution (Spec input) _ _ _ common) ix ledgers records e
             !contracts = Entries.joinEncoded contractStart order (reverse right)
         in Right (accounts, contracts, written)
 
--- | Adds the postings of a stage to a ledger: term by term, or along the fixed tree.
-commitColumns :: forall n b. (Note n, Partition b)
-              => Commit
-              -> n
-              -> Entries.Encoded b
+-- | Adds a stage's postings in agent order.
+commitColumns :: (Note n, Partition b)
+              => n
+              -> Entries.Batch b
               -> Ledger n b
               -> Ledger n b
-commitColumns method note encoded (Ledger ledger) = Ledger (apply ledger)
-  where
-    apply :: Columns.Ledger n b -> Columns.Ledger n b
-    apply = case method of
-      CommitSequential -> Columns.append note encoded
-      CommitTree count -> Columns.appendTree count note encoded
+commitColumns note batch (Ledger ledger) = Ledger (Columns.append note batch ledger)
 
 -- | Commits the agents' postings in ascending key order, then patches the permitted record fields
--- (Definitions 4.5--4.6). By default the terms are added one at a time, preserving sequential index
--- rounding; under 'CommitTree' the index updates of groups of agents are added along a fixed tree.
+-- (Definitions 4.5--4.6). The terms are added one at a time, preserving sequential index rounding.
 -- Both ledgers are evaluated before the stage returns, so that nothing else refers to the stage's
 -- postings. A derivation after the stage, when the behavior has one, runs on the returned ledgers
 -- and records.
@@ -1511,7 +1481,7 @@ commitStage context@(Execution spec@(Spec input) run term _ common) ix event
                            env
                            ledgers
                            records
-commitStage context@(Execution (Spec input) _ term _ _) ix event
+commitStage context@(Execution _ _ term _ _) ix event
             (Stage (callback :: StageFn m e w)) env ledgers records = do
   (accounts, contracts, written) <- evaluateStage context ix ledgers records env callback
   let note :: NoteT m
@@ -1519,8 +1489,8 @@ commitStage context@(Execution (Spec input) _ term _ _) ix event
 
       committed :: Ledgers m
       committed = Ledgers
-        { accountLedger  = commitColumns (msCommit input) note accounts (accountLedger ledgers)
-        , contractLedger = commitColumns (msCommit input) note contracts (contractLedger ledgers) }
+        { accountLedger  = commitColumns note accounts (accountLedger ledgers)
+        , contractLedger = commitColumns note contracts (contractLedger ledgers) }
 
       -- Apply only the statically permitted fields; the record is forced before it is shared.
       patched :: Map (KeyT m) (RecordT m Val)

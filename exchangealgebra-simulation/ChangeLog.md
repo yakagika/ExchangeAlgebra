@@ -7,24 +7,11 @@
 - Apply `Model.withParallelAgents` to a model to evaluate the agents of its
   simultaneous stages in parallel. The library divides the agents into groups,
   so you choose only the number of cores (`+RTS -N`). Sequential evaluation
-  remains the default. With the same commit setting, both give bit-for-bit
-  identical results, as long as the computations of the model terminate and
-  raise no exception. In a benchmark with 16,000 firms, a run on 6 cores took
-  51% less time than with sequential evaluation (`+RTS -A256m` for both). When
-  the agents of a stage have little to do, a run can take longer: it did in the
-  contract economy with 8 firms.
-
-- Apply `Model.withTreeCommit` to a model to add the postings of its
-  simultaneous stages along a fixed tree. The evaluator assigns the agents, in
-  key order, round-robin to 61 groups, sums the entries of each group, and adds
-  the sums along a binary tree. The results do not depend on the number of
-  cores, but the balances can round differently from those of the default
-  commit, which adds the postings one agent at a time. In the benchmark with
-  16,000 firms, both commits took about the same time on 6 cores.
-
-- Use `Ledger.Indexed.postGroups` to append a list of postings to a ledger along
-  the same kind of tree. It assigns the postings, in list order, round-robin to
-  the number of groups that you choose.
+  remains the default. Both give bit-for-bit identical results, as long as the
+  computations of the model terminate and raise no exception. In a benchmark
+  with 16,000 firms, a run on 6 cores took 51% less time than with sequential
+  evaluation (`+RTS -A256m` for both). When the agents of a stage have little
+  to do, a run can take longer: it did in the contract economy with 8 firms.
 
 ### Changed
 

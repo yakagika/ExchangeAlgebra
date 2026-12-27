@@ -5,7 +5,7 @@
 {-# LANGUAGE TypeFamilies #-}
 
 -- | Compute the indexed ledger laws from an ordered journal and four flat collections.
--- Read checked postings with 'rows', choose 'post' or 'postGroups' for index rounding,
+-- Read checked postings with 'rows', use 'post' for index rounding,
 -- and use 'carry' to replace expired entries. No update reads the evaluator's ledger.
 module ReferenceLedger where
 
@@ -29,7 +29,6 @@ import ExchangeAlgebra.Algebra.Posting ( PostSide(..)
                                        , sideHat )
 import qualified ExchangeAlgebra.Journal as J
 import ExchangeAlgebra.Simulation.Ledger.Indexed (Partition(..))
-import TreeCommitModel (roundRobin, treeSum)
 
 -- * Entries and index updates
 
@@ -98,50 +97,6 @@ post :: (Ord n, Partition b)
      -> Book n b
      -> Book n b
 post note = append . rows note . postingAlg
-
--- | IX-12 keeps empty groups in the tree for each key. Each leaf sums its own sequence.
-totals :: forall k. Ord k => [[(k, Double)]] -> Map.Map k Double
-totals groups = Map.fromSet sumKey keys
-  where
-    tables :: [Map.Map k [Double]]
-    tables = map groupTable groups
-    keys   = Set.unions (map Map.keysSet tables)
-
-    groupTable :: [(k, Double)] -> Map.Map k [Double]
-    groupTable = Map.fromListWith (flip (++)) . map (fmap pure)
-
-    sumKey :: k -> Double
-    sumKey key = treeSum [Map.findWithDefault [] key table | table <- tables]
-
--- | Commit the three tree sums once to the old indexes. Keep the original journal order.
-postGroups :: forall n b. (Ord n, Partition b)
-           => Int
-           -> n
-           -> [Posting Double b]
-           -> Book n b
-           -> Book n b
-postGroups count note postings old = Book
-    { history  = history old ++ concat batches
-    , balances = Map.unionWith (+) (balances old) changes
-    , sides    = Map.unionWith plus (sides old) bySide
-    , flows    = Map.unionWith (+) (flows old) amounts
-    , members  = Set.union (members old) added
-    }
-  where
-    batches :: [[Row n b]]
-    batches = map (rows note . postingAlg) postings
-    size    = length batches
-    width   = max 1 (min count size)
-    groups  = map concat (roundRobin width batches)
-    changes :: Map.Map (BasePart b) Double
-    changes = totals [[(k, delta s v) | (_, s, k, v) <- group] | group <- groups]
-    amounts :: Map.Map (n, PostSide, BasePart b) Double
-    amounts = totals [[((n, s, k), v) | (n, s, k, v) <- group] | group <- groups]
-    bySide :: Map.Map (BasePart b) (Double, Double)
-    bySide  = Map.fromListWith plus [(k, split s v) | ((_, s, k), v) <- Map.toList amounts]
-    added :: Set.Set (PartKey b)
-    added = Set.map (partKey proxy) (Map.keysSet changes)
-    proxy = Proxy @b
 
 -- | Start a new flow interval without changing any other observation.
 clear :: Book n b -> Book n b

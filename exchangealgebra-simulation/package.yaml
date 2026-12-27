@@ -140,7 +140,7 @@ tests:
     other-modules:
     - ContractEconomy
     - ExecutionBits
-    - TreeCommitModel
+    - SharedSalesModel
     ghc-options: [-threaded, -rtsopts]
     dependencies:
     - exchangealgebra-simulation

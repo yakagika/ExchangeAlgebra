@@ -48,8 +48,7 @@ import qualified ExchangeAlgebra.Simulation.Ledger.Entries as E
 -- The ledger buffers postings between column rebuilds. Earlier versions remain usable.
 -- The first index read after updates also builds the pending changes, once per version.
 --
--- Invariant: 'ExchangeAlgebra.Simulation.Ledger.Indexed.post',
--- 'ExchangeAlgebra.Simulation.Ledger.Indexed.postGroups', and
+-- Invariant: 'ExchangeAlgebra.Simulation.Ledger.Indexed.post' and
 -- 'ExchangeAlgebra.Simulation.Ledger.Indexed.settle' update the journal and indexes
 -- together. Only 'ExchangeAlgebra.Simulation.Ledger.Indexed.clearFlows' resets flows.
 -- Carryover drops zero balances, retains group membership, and rebuilds the side totals
@@ -95,7 +94,7 @@ instance ( NFData n
         forceIndexes whole `seq` forceKeys (C.books cols)
         `seq` forceNotes (C.recentRows pending) `seq` forceNotes (C.recentCleared pending)
       where
-        forceNotes :: NFData key => [(key, E.Chunk)] -> ()
+        forceNotes :: NFData key => [(key, E.Rows)] -> ()
         forceNotes = foldr (\(key, chunk) rest -> rnf key `seq` chunk `seq` rest) ()
 
 -- * Stored indexes

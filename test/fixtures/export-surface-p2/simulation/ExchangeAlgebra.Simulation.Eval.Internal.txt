@@ -1,8 +1,5 @@
 Behavior
 Boundary
-Commit
-CommitSequential
-CommitTree
 EvaluateBy
 EvaluateInGroups
 Evaluation
@@ -53,7 +50,6 @@ mkSpec
 modelSpec
 msAgents
 msBehavior
-msCommit
 msCommonBoundary
 msInitCommon
 msInitContracts
@@ -91,7 +87,6 @@ ssRule
 ssSelect
 stRun
 startTerm
-treeGroups
 upObs
 upRun
 validateRun

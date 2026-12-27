@@ -31,15 +31,13 @@ import System.Exit (die)
 import System.IO (IOMode(WriteMode), withBinaryFile)
 
 import ContractEconomy ( ContractEconomy
-                       , Input
                        , closedInput
                        , firmSeries
                        , openInput )
 import ExecutionBits (boundaryBits, observationBits)
-import TreeCommitModel ( Amounts(Rounded)
-                       , Schedule(AllStages)
-                       , TreeModel
-                       , fixture )
+import SharedSalesModel ( Amounts(Rounded)
+                        , SharedSales
+                        , fixture )
 import ExchangeAlgebra.Accounting.Account
     (AccountTitles(Cash, PrepaidExpenses, RentExpense, RetainedEarnings, Sales))
 import ExchangeAlgebra.Accounting.Closing (closingEntries)
@@ -425,7 +423,7 @@ carryCases = concatMap observe inputs
 -- Use the same collision and rounding cases as the tagged posting prefix test.
 indexedCases :: [Result]
 indexedCases =
-    treeCases ++ concat
+    concat
         [ ("indexed-prefix-" <> show i, encode book) :
           [ ("indexed-carry-" <> show (i, cut, dest, closing), encode result)
           | cut <- [1, 2, 3]
@@ -437,30 +435,6 @@ indexedCases =
         | (i, book) <- zip [0 :: Int ..] (scanl apply Indexed.emptyLedger rows)
         ]
   where
-    -- Keep different tags on equal keys across groups and across the entrance.
-    treeCases :: [Result]
-    treeCases =
-        [ ("indexed-tree-" <> show (groups, prefix), encode result)
-        | groups <- [2, 3, length postings]
-        , prefix <- [0, 2]
-        , let entrance :: Indexed.Ledger Int MarkedBase
-              entrance = foldl' apply Indexed.emptyLedger (take prefix rows)
-
-              result :: Indexed.Ledger Int MarkedBase
-              result = Indexed.postGroups groups 1 postings entrance
-        ]
-
-    postings :: [Posting Double MarkedBase]
-    postings =
-        [ term NotSide (2 ^ (53 :: Int)) a
-        , term NotSide 1 (Mark 1 30, Mark 1 31)
-        , term HatSide 2 b
-        , term NotSide 1 (Mark 1 40, Mark 1 41)
-        , term NotSide 3 c
-        , term NotSide 1 (Mark 1 50, Mark 1 51)
-        , term HatSide 1 (Mark 2 60, Mark 1 61)
-        ]
-
     a :: (Mark, Mark)
     a = (Mark 1 10, Mark 1 11)
 
@@ -493,7 +467,7 @@ indexedCases =
           -> Indexed.Ledger Int MarkedBase
     apply book (n, items) = Indexed.post n items book
 
--- | Encode whole runs of the contract economy and the fixed-tree fixture.
+-- | Encode whole runs of the contract economy and the shared sales fixture.
 simulationResults :: forall m. ( Eval.Sig m
                                , Binary (Model.ObsEnvT m)
                                , Model.CommonT m ~ ()
@@ -521,7 +495,7 @@ simulationResults model retention evaluation =
     (snapshots, final) = checked "run"
                        $ Eval.runAll spec run (flip (:)) []
 
--- | Run both contract economies with the default and the tree commit under each retention policy.
+-- | Run both contract economies under each retention policy.
 simulationCases :: IO [Result]
 simulationCases = fmap concat $ forM inputs $ \(name, input) ->
     fmap concat $ forM policies $ \(policy, retention) -> do
@@ -544,14 +518,8 @@ simulationCases = fmap concat $ forM inputs $ \(name, input) ->
         pure (named "sequential" sequential <> named "par-chunk" parallel)
   where
     inputs :: [(String, Model.Model ContractEconomy)]
-    inputs = concatMap versions [("closed", closedInput), ("open", openInput)]
-
-    versions :: (String, Input) -> [(String, Model.Model ContractEconomy)]
-    versions (name, input) =
-        [ (name, model), (name <> "-tree", Model.withTreeCommit model) ]
-      where
-        model :: Model.Model ContractEconomy
-        model = checked "model" (Model.mkModel @ContractEconomy input)
+    inputs = [(name, checked "model" (Model.mkModel @ContractEconomy input))
+             | (name, input) <- [("closed", closedInput), ("open", openInput)]]
 
 -- | The retention policies of the contract economies.
 policies :: [(String, LedgerPolicy)]
@@ -597,11 +565,11 @@ rowCases = fmap concat $ forM [("closed", closedInput), ("open", openInput)] $ \
                           | row <- rows ]
 
 -- | Compare the sequential evaluation with the automatic parallel evaluation before writing either
--- result to the GC probe. The model has more agents than either setting has groups.
-treeSimulationCases :: IO [Result]
-treeSimulationCases = do
-    let model :: Model.Model TreeModel
-        model = Model.withTreeCommit (fixture 300 Rounded AllStages)
+-- result to the GC probe. The model has more agents than the 244 evaluation groups.
+sharedSalesCases :: IO [Result]
+sharedSalesCases = do
+    let model :: Model.Model SharedSales
+        model = fixture 300 Rounded
 
         sequential :: [Result]
         sequential = simulationResults model KeepAll id
@@ -609,9 +577,9 @@ treeSimulationCases = do
         parallel :: [Result]
         parallel = simulationResults model KeepAll Model.withParallelAgents
 
-    compareResults "tree fixture" sequential parallel
-    pure $ [("tree-serial-" <> name, payload) | (name, payload) <- sequential]
-        <> [("tree-parallel-" <> name, payload) | (name, payload) <- parallel]
+    compareResults "shared sales fixture" sequential parallel
+    pure $ [("sales-serial-" <> name, payload) | (name, payload) <- sequential]
+        <> [("sales-parallel-" <> name, payload) | (name, payload) <- parallel]
 
 -- | Compare shared and fresh elements across a late split in two varying columns.
 splitCases :: IO [Result]
@@ -672,7 +640,7 @@ main = do
     opaque     <- wholeBaseCases
     simulation <- simulationCases
     rows       <- rowCases
-    tree       <- treeSimulationCases
+    sales      <- sharedSalesCases
     split      <- splitCases
     transfers  <- transferCases
     let note n = fromList [fromIntegral (n + i) .@ Not :< (Cash, Owner i, Yen)
@@ -681,7 +649,7 @@ main = do
     unless (length (toList settled) == 128) (die "expected 128 distinct residuals")
     let results = [("map-notes-bar", encode (toList settled))]
                <> carryCases <> indexedCases <> transfers <> split
-               <> doubles <> decimals <> opaque <> simulation <> rows <> tree
+               <> doubles <> decimals <> opaque <> simulation <> rows <> sales
     case args of
         [] -> mapM_ (\(name, bytes) -> putStrLn (name <> " " <> show (Bytes.length bytes))) results
         [path] -> withBinaryFile path WriteMode $ \handle ->

@@ -38,7 +38,6 @@ module ExchangeAlgebra.Simulation.Ledger.Columns
   , encode
   , append
   , appendChunk
-  , appendTree
   , forgetFlows
   , settledLedger
   , tidied
@@ -78,8 +77,7 @@ import ExchangeAlgebra.Algebra.Value (HatVal(..))
 import ExchangeAlgebra.Journal (Journal, Note)
 import qualified ExchangeAlgebra.Journal as Journal
 import ExchangeAlgebra.Simulation.Ledger.Dictionary
-import ExchangeAlgebra.Simulation.Ledger.Entries hiding (grouped)
-import qualified ExchangeAlgebra.Simulation.Ledger.Entries as Entries
+import ExchangeAlgebra.Simulation.Ledger.Entries
 
 -- * Ledger
 
@@ -131,8 +129,8 @@ data Recent n b = Recent
     , recentNew     :: !Int                                        -- bases the dictionary lacks
     , recentNotes   :: !(HashSet n)
     , recentFlows   :: !Int
-    , recentCleared :: ![(n, Chunk)]  -- Before the last flow reset, newest first.
-    , recentRows    :: ![(n, Chunk)]                                -- since then, newest first
+    , recentCleared :: ![(n, Rows)]  -- Before the last flow reset, newest first.
+    , recentRows    :: ![(n, Rows)]                                -- since then, newest first
     , recentIds     :: !(HashMap (BasePart b) Int)                 -- bases the dictionary lacks
     , recentBases   :: !(IntMap (BasePart b))
     , recentChanges :: Changes n b }                               -- built when a balance is read
@@ -486,7 +484,7 @@ change :: forall n b. (Note n, Partition b)
        -> IntMap (BasePart b)
        -> Changes n b
        -> n
-       -> Chunk
+       -> Rows
        -> Changes n b
 change cols@Columns { names = dict, netMaps = netViews, sideMaps = sideViews } basesNow
        (Changes totals moved parts groups) note rows =
@@ -559,7 +557,7 @@ change cols@Columns { names = dict, netMaps = netViews, sideMaps = sideViews } b
 -- * Rebuilding columns
 
 -- | Chunks of each note in posting order, from newest first.
-rowsByNote :: Note n => [(n, Chunk)] -> [(n, [Chunk])]
+rowsByNote :: Note n => [(n, Rows)] -> [(n, [Rows])]
 rowsByNote [] = []
 rowsByNote found@((note, _) : _)
     | all ((== note) . fst) found = [(note, reverse (map snd found))]
@@ -584,23 +582,23 @@ journalOf ledger@(Ledger cols new)
     !size    = knownBases ledger
     !dict    = names cols
     !fresh   = recentBases new
-    add :: HashMap n (Alg Double b) -> (n, [Chunk]) -> HashMap n (Alg Double b)
+    add :: HashMap n (Alg Double b) -> (n, [Rows]) -> HashMap n (Alg Double b)
     add found (note, chunks) = LazyMap.insert note (algebraOf size (nameIn dict fresh) rows) found
       where
         old  = maybe [] (reverse . bookRows) (HashMap.lookup note settled)
-        rows = old ++ map chunkRows chunks
+        rows = old ++ chunks
 
 -- | Add entries to the flows of their notes. The notes share one column of sums, so that a note
 -- costs what it holds and not the size of the dictionary.
 -- Invariant: sums holds one side of one note. Reset every touched cell to zero
 -- before starting another side or note. Only positive amounts enter the sparse vector.
-extendFlows :: forall n b. Note n => Dict b -> HashMap n Flow -> [(n, [Chunk])] -> HashMap n Flow
+extendFlows :: forall n b. Note n => Dict b -> HashMap n Flow -> [(n, [Rows])] -> HashMap n Flow
 extendFlows _ settled [] = settled
 extendFlows dict settled added = runST $ do
     sums <- UM.replicate (dictSize dict) 0
     foldM (extend sums) settled added
   where
-    extend :: UM.MVector s Double -> HashMap n Flow -> (n, [Chunk]) -> ST s (HashMap n Flow)
+    extend :: UM.MVector s Double -> HashMap n Flow -> (n, [Rows]) -> ST s (HashMap n Flow)
     extend sums done (note, rows) = do
         let Flow left right = HashMap.lookupDefault noFlow note done
         !flow <- Flow <$> side sums False left rows <*> side sums True right rows
@@ -609,7 +607,7 @@ extendFlows dict settled added = runST $ do
     side :: UM.MVector s Double
          -> Bool
          -> Sparse
-         -> [Chunk]
+         -> [Rows]
          -> ST s Sparse
     side sums isHat' (Sparse ids amounts) rows = do
         U.zipWithM_ (\i amount -> UM.write sums (fromIntegral i) amount) ids amounts
@@ -653,7 +651,7 @@ extendFlows dict settled added = runST $ do
 
 -- | Move the recent entries and these ones into the columns.
 rebuild :: forall n b. (Note n, Partition b)
-        => [(n, Chunk)]
+        => [(n, Rows)]
         -> [BasePart b]
         -> Ledger n b
         -> Ledger n b
@@ -675,13 +673,13 @@ rebuild added new (Ledger ledger before) = Ledger (withMaps ledger
     entered   = rowsByNote pending
     shelved   = foldl' shelve kept entered
     noteCount = notes ledger + length [n | (n, _) <- entered, not (HashMap.member n kept)]
-    shelve :: HashMap n (Book b) -> (n, [Chunk]) -> HashMap n (Book b)
+    shelve :: HashMap n (Book b) -> (n, [Rows]) -> HashMap n (Book b)
     shelve shelf (n, chunks) = HashMap.insert n book shelf
       where
         earlier = maybe [] bookRows (HashMap.lookup n shelf)
         book    = bookOf bases
                 $ foldl' prepend earlier
-                $ joinRows (map chunkRows chunks)
+                $ joinRows chunks
         prepend :: [Rows] -> Rows -> [Rows]
         prepend rest !row = row : rest
 
@@ -723,16 +721,16 @@ tidied ledger@(Ledger _ new)
     | otherwise = ledger
 
 -- | Encode a batch against the immutable dictionary and the recent numbers.
-encode :: Partition b => Ledger n b -> [Alg Double b] -> Encoded b
-encode ledger = encodeAlgebras (knownBases ledger) (idOf ledger)
+encode :: Partition b => Ledger n b -> [Alg Double b] -> Batch b
+encode ledger = batch . encodeAlgebras (knownBases ledger) (idOf ledger)
 
 -- | Restore membership on a new posting, including before a rebuild.
 -- Invariant: both exclusion sets are empty on ledgers built by posting alone.
 restoreParts :: forall n b. Partition b
              => Ledger n b
              -> [BasePart b]
-             -> Chunk
-             -> [Chunk]
+             -> Rows
+             -> [Rows]
              -> Ledger n b
 restoreParts ledger@(Ledger cols before) new chunk more
     | Set.null absent && Set.null hidden = ledger
@@ -760,13 +758,13 @@ restoreParts ledger@(Ledger cols before) new chunk more
 -- | Keep the previous changes and the new chunk without retaining the previous ledger.
 appendRecent :: forall n b. (Note n, Partition b)
              => n
-             -> Chunk
+             -> Rows
              -> [BasePart b]
              -> Ledger n b
              -> Ledger n b
 appendRecent !note chunk new (Ledger cols before@Recent { recentChanges = previous }) =
     Ledger cols before
-    { recentCount   = recentCount before + rowCount (chunkRows chunk)
+    { recentCount   = recentCount before + rowCount chunk
     , recentNew     = recentNew before + length new
     , recentRows    = (note, chunk) : recentRows before
     , recentIds     = foldl' (\ids (i, key) -> HashMap.insert key i ids) (recentIds before) numbered
@@ -788,10 +786,10 @@ enterNote note ledger@(Ledger cols before) = case HashMap.lookup note (flows col
     count :: Sparse -> Int
     count = U.length . sparseIds
 
--- | Charge rebuilds to the accumulated terms, including every term in a tree batch.
+-- | Charge rebuilds to the accumulated terms.
 appendChunk :: (Note n, Partition b)
             => n
-            -> Chunk
+            -> Rows
             -> [BasePart b]
             -> Ledger n b
             -> Ledger n b
@@ -800,42 +798,25 @@ appendChunk note chunk new original
     | 4 * pending < cost        = appendRecent note chunk new ledger
     | otherwise                 = rebuild [(note, chunk)] new ledger
   where
-    count   = rowCount (chunkRows chunk)
+    count   = rowCount chunk
     ledger  = enterNote note (restoreParts original new chunk [])
     pending = recentCount (recent ledger) + count
     cost    = rebuildCost ledger (length new)
 
 -- | Append the original terms in order. Test the rebuild threshold once
 -- for the whole batch, so each new number has a term when the dictionary grows.
-append :: forall n b. (Note n, Partition b) => n -> Encoded b -> Ledger n b -> Ledger n b
-append _ (Encoded [] _ _) ledger = ledger
-append note (Encoded [rows] bases _) ledger =
-    appendChunk note (Sequential rows) (baseList bases) ledger
-append note (Encoded rows@(front : rest) bases _) original
-    | 4 * pending >= cost = rebuild [(note, chunk) | chunk <- first : more] new restored
+append :: forall n b. (Note n, Partition b) => n -> Batch b -> Ledger n b -> Ledger n b
+append _ (Batch [] _) ledger = ledger
+append note (Batch [rows] new) ledger = appendChunk note rows new ledger
+append note (Batch rows@(first : more) new) original
+    | 4 * pending >= cost = rebuild [(note, chunk) | chunk <- rows] new restored
     | otherwise = foldl' add (appendRecent note first new restored) more
   where
-    new      = baseList bases
-    first    = Sequential front
-    more     = map Sequential rest
     restored = enterNote note (restoreParts original new first more)
     pending  = recentCount (recent original) + sum (map rowCount rows)
     cost     = rebuildCost restored (length new)
-    add :: Ledger n b -> Chunk -> Ledger n b
+    add :: Ledger n b -> Rows -> Ledger n b
     add ledger chunk = appendRecent note chunk [] ledger
-
--- | Compute a single fixed tree over all posting positions, including empty ones.
-appendTree :: (Note n, Partition b)
-           => Int
-           -> n
-           -> Encoded b
-           -> Ledger n b
-           -> Ledger n b
-appendTree _ _ (Encoded [] _ _) ledger = ledger
-appendTree count note encoded@(Encoded _ bases _) ledger = appendChunk note chunk new ledger
-  where
-    new = baseList bases
-    chunk = Entries.grouped count (knownBases ledger + length new) encoded
 
 -- | Forget flows without replaying the earlier chunks into a later period. Unread changes refer
 -- to the columns with those flows, so the changes are evaluated here.
