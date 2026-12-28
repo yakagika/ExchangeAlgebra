@@ -16,8 +16,9 @@ data AccountSpec = AccountSpec
     { asDivision    :: AccountDivision
     , asClosing     :: ClosingRule
       -- ^ Automatic closing policy. @NetIncome@ and @NetLoss@ are explicit
-      -- 'NoClose' overrides: their division describes the P\/L presentation
-      -- side, so division-derived closing would reverse their intended side.
+      -- 'ExchangeAlgebra.Accounting.Account.NoClose' overrides: their division
+      -- describes the P\/L presentation side, so division-derived closing would
+      -- reverse their intended side.
       -- GrossProfit and OrdinaryProfit retain CloseByDivision for staged
       -- closing. Statement metrics live in
       -- "ExchangeAlgebra.Accounting.Statements.Metric".

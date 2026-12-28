@@ -96,8 +96,9 @@ of at most @1e-9 * max (abs x) (abs y)@, treating absent bases as zero.
   this relation, because 'closingSide' follows the account's PIMO direction.
 * Observation: @norm (decL entries)@ and @norm (decR entries)@.
 * Tolerance: relative @1e-9@ for 'Double'; exact for @MoneyDecimal@.
-* Instances: 'Double' and @MoneyDecimal@ with 'StandardBase' bases, and
-  with 'ExBaseClass' bases that keep the 'whatDiv' and 'isContra' defaults.
+* Instances: 'Double' and @MoneyDecimal@ with
+  t'ExchangeAlgebra.Accounting.Exchange.StandardBase' bases, and with
+  'ExBaseClass' bases that keep the 'whatDiv' and 'isContra' defaults.
 
 A rule from @Not :< Cash@ to @Not :< Sales@ violates L3's side
 precondition: its cancellation and destination are both credits.
