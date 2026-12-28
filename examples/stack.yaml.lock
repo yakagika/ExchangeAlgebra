@@ -5,19 +5,19 @@
 
 packages:
 - completed:
-    hackage: exchangealgebra-0.8.1.0@sha256:bec33bb18b276883f8d091666b8024d685d6cfb15a33fc42fbd699f96fa5f55d,20056
+    hackage: exchangealgebra-0.8.1.1@sha256:a75fab30c611c1378492cf818e8251a601dc7b0fb61b51dc3ddb08bc2ed0b3b1,20056
     pantry-tree:
-      sha256: 6159c5e190c461278e8ad04d485157e1f97480181710d8c2656d7a1ed29a5bc2
-      size: 24719
+      sha256: 152099aa8b0ce77bfb0a75b1b0bbd678b77555be903ce31179367a825d3712e1
+      size: 24720
   original:
-    hackage: exchangealgebra-0.8.1.0
+    hackage: exchangealgebra-0.8.1.1
 - completed:
-    hackage: exchangealgebra-simulation-0.1.0.0@sha256:4992708a2c9f9081bc5a144127b0602d600867d923973cbbc0153ea80b56dff0,7337
+    hackage: exchangealgebra-simulation-0.1.1.0@sha256:0e3a7215de27c95930d1a2e1a15ce22c73b23c39b170d8f02ec473211c02fe5a,7746
     pantry-tree:
-      sha256: 2cef83dbe67a3b027bb467c47dfa2676f6e8ca4b55261b88a2e6a16fc93ab64e
-      size: 6791
+      sha256: b72c13d41bc5ac7b0dc904b20e8c80f765eb3488b7a36c29797cb06db73c5472
+      size: 7666
   original:
-    hackage: exchangealgebra-simulation-0.1.0.0
+    hackage: exchangealgebra-simulation-0.1.1.0
 snapshots:
 - completed:
     sha256: 352c486bea279c068c5ec9f7afde5b84e594ba47b85cda186ed3811df1cc7994
