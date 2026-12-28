@@ -1,6 +1,6 @@
 # Changelog for ExchangeAlgebra
 
-## Unreleased
+## 0.8.1.1 - 2026-12-28
 
 ### Changed
 
@@ -41,8 +41,8 @@
 
 - The upper bounds on two dependencies are higher: `containers < 0.9` and
   `time < 1.17`. The library was built and tested on GHC 9.10 with `containers`
-  0.8.1 and, separately, with `time` 1.16.0.1. The examples in the API
-  documentation were not run with these versions.
+  0.8.1 and `time` 1.16.0.1. The examples in the API documentation were not run
+  with these versions.
 
 ## 0.8.1.0 - 2026-12-24
 

@@ -1,6 +1,6 @@
 # Changelog for exchangealgebra-simulation
 
-## Unreleased
+## 0.1.1.0 - 2026-12-28
 
 ### Added
 
@@ -84,10 +84,10 @@
 
 - The upper bounds on two dependencies are higher: `containers < 0.9` and
   `parallel < 3.4`. The package was built and tested on GHC 9.10 with
-  `containers` 0.8.1 and, separately, with `parallel` 3.3.0.0. The examples in
-  the API documentation were not run with these versions. The upper bound on
-  `random` stays `< 1.3`: with `random` 1.3 the same seed yields different
-  simulation numbers.
+  `containers` 0.8.1 and `parallel` 3.3.0.0. The examples in the API
+  documentation were not run with these versions. The upper bound on `random`
+  stays `< 1.3`: with `random` 1.3 the same seed yields different simulation
+  numbers.
 
 ### Documentation
 

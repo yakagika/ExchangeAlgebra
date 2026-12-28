@@ -18,8 +18,8 @@ to `stack.yaml` under `extra-deps`.
 
 ```yaml
 extra-deps:
-- exchangealgebra-0.8.0.0
-- exchangealgebra-simulation-0.1.0.0
+- exchangealgebra-0.8.1.1
+- exchangealgebra-simulation-0.1.1.0
 ```
 
 Add both packages to `package.yaml` in the component that imports them.
