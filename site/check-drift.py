@@ -14,7 +14,7 @@ from manual_examples import (
     API_COLUMNS,
     API_MAP,
     BOOK,
-    GHC_PACKAGE_FLAGS,
+    LIBRARIES,
     PROGRAMS,
     ROOT,
     StackProject,
@@ -22,9 +22,10 @@ from manual_examples import (
     compile_program,
     hackage_project,
     included_programs,
+    package_flags,
     run_program,
 )
-from manual_version import checked_version, mentions
+from manual_version import checked_versions, mentions
 
 MARKER = "=== "
 MODULE = r"[A-Z][A-Za-z_0-9']*"
@@ -69,15 +70,18 @@ def browse_entries(lines):
 
 
 def public_api(project):
-    modules = project.package("exposed-modules")
-    if not modules or len(modules) != len(set(modules)):
-        raise ValueError(f"Could not identify one exchangealgebra package in {project.config}")
+    modules = []
+    for name in LIBRARIES:
+        exposed = project.package(name, "exposed-modules")
+        if not exposed or len(exposed) != len(set(exposed)):
+            raise ValueError(f"Could not identify one {name} package in {project.config}")
+        modules.extend(exposed)
     commands = "".join(
         f'Prelude.putStrLn "{MARKER}{module}"\n:browse! {module}\n' for module in modules
     )
     result = project.stack(
         "exec", "--", "ghci", "-ignore-dot-ghci", "-v0", "-hide-all-packages",
-        *GHC_PACKAGE_FLAGS, input=commands,
+        *package_flags(("base", *LIBRARIES, "time")), input=commands,
         capture_output=True, text=True, check=True,
     )
     # GHCi can return zero even when an individual command failed.
@@ -168,8 +172,10 @@ def format_names(names):
     )
 
 
-def report(version, local_version, removed, changed, results):
-    print(f"# Manual drift from Hackage {version} to the working tree ({local_version})")
+def report(versions, local_versions, removed, changed, results):
+    released = ", ".join(f"{name}-{version}" for name, version in zip(LIBRARIES, versions))
+    local = ", ".join(f"{name}-{version}" for name, version in zip(LIBRARIES, local_versions))
+    print(f"# Manual drift from Hackage ({released}) to the working tree ({local})")
     compiled = sum(status != "compile failed" for status, _ in results.values())
     matched = sum(status == "output matches" for status, _ in results.values())
     warnings = sum(count for _, count in results.values())
@@ -210,15 +216,15 @@ def report(version, local_version, removed, changed, results):
 
 
 def main():
-    version = checked_version()
-    released = hackage_project(version)
+    versions = checked_versions()
+    released = hackage_project(*versions)
     local = StackProject(ROOT / "stack.yaml")
-    # Stack rebuilds the local library only when its inputs have changed.
-    local.build("exchangealgebra:lib")
+    # Stack rebuilds each local library only when its inputs have changed.
+    local.build(*(f"{name}:lib" for name in LIBRARIES))
     local.query("ghc", "--numeric-version")
-    local_version, = local.package("version")
+    local_versions = [local.package(name, "version")[0] for name in LIBRARIES]
     removed, changed = chapter_changes(public_api(released), public_api(local))
-    report(version, local_version, removed, changed, program_results(local))
+    report(versions, local_versions, removed, changed, program_results(local))
 
 
 if __name__ == "__main__":

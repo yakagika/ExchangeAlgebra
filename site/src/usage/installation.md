@@ -1,6 +1,6 @@
 # Installation and modules
 
-This manual uses **exchangealgebra-0.8.1.0** from Hackage. The examples assume that you can write Haskell programs and have Stack installed. They use GHC 9.10.3 with the Stackage snapshot `lts-24.65`.
+This manual uses **exchangealgebra-0.8.1.1** from Hackage. The examples assume that you can write Haskell programs and have Stack installed. They use GHC 9.10.3 with the Stackage snapshot `lts-24.65`.
 
 The Algebra layer provides types for elements, bases, amounts, and finite sequences of terms. Its operations implement the [redundant algebra](../algebra/definitions.md#redundant-algebra-and-linear-combinations). Accounting adds the interpretation of account titles and the debit and credit sides.
 
@@ -13,7 +13,7 @@ resolver: lts-24.65
 packages:
 - .
 extra-deps:
-- exchangealgebra-0.8.1.0
+- exchangealgebra-0.8.1.1
 ```
 
 Add the library to your `package.yaml` dependencies. Preserve any other dependencies your program needs:
@@ -21,10 +21,10 @@ Add the library to your `package.yaml` dependencies. Preserve any other dependen
 ```yaml
 dependencies:
 - base
-- exchangealgebra == 0.8.1.0
+- exchangealgebra == 0.8.1.1
 ```
 
-`extra-deps` selects the package source for Stack; the dependency in `package.yaml` makes the library available to your program. Run `stack build` in the project directory to build the project and its dependencies. For a Cabal project, put `exchangealgebra == 0.8.1.0` in the component's `build-depends` instead.
+`extra-deps` selects the package source for Stack; the dependency in `package.yaml` makes the library available to your program. Run `stack build` in the project directory to build the project and its dependencies. For a Cabal project, put `exchangealgebra == 0.8.1.1` in the component's `build-depends` instead.
 
 ## Choose imports by layer {#choose-imports-by-layer}
 
@@ -44,7 +44,7 @@ Import a specific module to restrict the imported names to that part of the libr
 | Accounting | `ExchangeAlgebra.Accounting.TrialBalance`, `.Entries`, `.Closing`, `.Statements`, `.Consolidation`, `.Audit` | Bookkeeping procedures and audits. These abbreviated names share the prefix `ExchangeAlgebra.Accounting`. |
 | IO | `ExchangeAlgebra.IO.Input`, `ExchangeAlgebra.IO.Input.Admission`, `ExchangeAlgebra.IO.Output` | External input, journal checks, and output. |
 
-The separate [exchangealgebra-simulation package](https://hackage.haskell.org/package/exchangealgebra-simulation) provides simulation and is outside the scope of this manual.
+To run a model over several periods, use the separate [exchangealgebra-simulation package](https://hackage.haskell.org/package/exchangealgebra-simulation). [Simulating withdrawals over several periods](../simulation/model.md) shows how to add it to your project and write a model.
 
 For the [account divisions and side decompositions](../algebra/definitions.md#account-classes-and-sides), `ExchangeAlgebra.Accounting.Exchange` provides `ExBaseClass` with `whatDiv` and `whichSide`, and `Exchange` with `decL`, `decR`, and `balance`. `decL` selects debit terms and `decR` selects credit terms. `balance` compares their exact totals before rounding. The [journal example](../overview.md#recover-the-debit-and-credit-columns) uses these functions through `ExchangeAlgebra`.
 

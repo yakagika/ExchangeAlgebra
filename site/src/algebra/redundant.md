@@ -191,7 +191,7 @@ Complete program
 
 </details>
 
-Tested with exchangealgebra-0.8.1.0 on 2026-12-24.
+Tested with exchangealgebra-0.8.1.1 on 2026-12-28.
 
 ## Reference {#reference}
 

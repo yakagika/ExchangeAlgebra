@@ -974,6 +974,97 @@ overview.md	program	ExchangeAlgebra	decL
 overview.md	program	ExchangeAlgebra	decR
 overview.md	program	ExchangeAlgebra	norm
 overview.md	program	ExchangeAlgebra	projByAccountTitle
+simulation/model.md	program	ExchangeAlgebra	.#
+simulation/model.md	program	ExchangeAlgebra	:<
+simulation/model.md	program	ExchangeAlgebra	AccountTitles
+simulation/model.md	program	ExchangeAlgebra	Alg
+simulation/model.md	program	ExchangeAlgebra	CapitalStock
+simulation/model.md	program	ExchangeAlgebra	Cash
+simulation/model.md	program	ExchangeAlgebra	DepositPayable
+simulation/model.md	program	ExchangeAlgebra	Deposits
+simulation/model.md	program	ExchangeAlgebra	Element
+simulation/model.md	program	ExchangeAlgebra	ExBaseClass
+simulation/model.md	program	ExchangeAlgebra	Generic
+simulation/model.md	program	ExchangeAlgebra	Hashable
+simulation/model.md	program	ExchangeAlgebra	Hat
+simulation/model.md	program	ExchangeAlgebra	HatBase
+simulation/model.md	program	ExchangeAlgebra	HatNot
+simulation/model.md	program	ExchangeAlgebra	WageExpenditure
+simulation/model.md	program	ExchangeAlgebra	decL
+simulation/model.md	program	ExchangeAlgebra	decR
+simulation/model.md	program	ExchangeAlgebra	norm
+simulation/model.md	program	ExchangeAlgebra	proj
+simulation/model.md	program	ExchangeAlgebra	wildcard
+simulation/model.md	program	ExchangeAlgebra.Journal	toAlg
+simulation/model.md	program	ExchangeAlgebra.Journal	toMap
+simulation/model.md	program	ExchangeAlgebra.Simulation.Context	.+
+simulation/model.md	program	ExchangeAlgebra.Simulation.Context	.@
+simulation/model.md	program	ExchangeAlgebra.Simulation.Context	:<
+simulation/model.md	program	ExchangeAlgebra.Simulation.Context	Hat
+simulation/model.md	program	ExchangeAlgebra.Simulation.Context	Not
+simulation/model.md	program	ExchangeAlgebra.Simulation.Context	Side
+simulation/model.md	program	ExchangeAlgebra.Simulation.Context	Sided
+simulation/model.md	program	ExchangeAlgebra.Simulation.Context	accounts
+simulation/model.md	program	ExchangeAlgebra.Simulation.Context	atStart
+simulation/model.md	program	ExchangeAlgebra.Simulation.Context	balance
+simulation/model.md	program	ExchangeAlgebra.Simulation.Context	draw
+simulation/model.md	program	ExchangeAlgebra.Simulation.Context	me
+simulation/model.md	program	ExchangeAlgebra.Simulation.Context	post
+simulation/model.md	program	ExchangeAlgebra.Simulation.Context	stage
+simulation/model.md	program	ExchangeAlgebra.Simulation.Eval	Run
+simulation/model.md	program	ExchangeAlgebra.Simulation.Eval	Setup
+simulation/model.md	program	ExchangeAlgebra.Simulation.Eval	setupAccounts
+simulation/model.md	program	ExchangeAlgebra.Simulation.Eval	setupAgents
+simulation/model.md	program	ExchangeAlgebra.Simulation.Eval	setupContracts
+simulation/model.md	program	ExchangeAlgebra.Simulation.Eval	setupParams
+simulation/model.md	program	ExchangeAlgebra.Simulation.Eval	setupShared
+simulation/model.md	program	ExchangeAlgebra.Simulation.Ledger	CarryoverAfter
+simulation/model.md	program	ExchangeAlgebra.Simulation.Ledger	LedgerPolicy
+simulation/model.md	program	ExchangeAlgebra.Simulation.Ledger.Indexed	Group
+simulation/model.md	program	ExchangeAlgebra.Simulation.Ledger.Indexed	PartKey
+simulation/model.md	program	ExchangeAlgebra.Simulation.Ledger.Indexed	Partition
+simulation/model.md	program	ExchangeAlgebra.Simulation.Ledger.Indexed	groupOf
+simulation/model.md	program	ExchangeAlgebra.Simulation.Ledger.Indexed	partKey
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	BaseT
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	EventT
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	Journals
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	KeyT
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	ModelSig
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	Obs
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	Observation
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	Report
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	TermEnd
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	When
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	accountJournal
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	finalJournals
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	obsAgent
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	obsName
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	obsTerm
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	obsValue
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	observeAgents
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	observeTotal
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	reportJournals
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	reportRows
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	runModel
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	runModelWith
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	stageOf
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	withParallelAgents
+simulation/model.md	program	ExchangeAlgebra.Simulation.Model	withRetention
+simulation/model.md	program	ExchangeAlgebra.Simulation.Types	mkTerm
+simulation/model.md	program	ExchangeAlgebra.Simulation.Types	mkWindowLength
+simulation/model.md	program	ExchangeAlgebra.Simulation.Types	unTerm
+simulation/model.md	reference		ModelSig
+simulation/model.md	reference		Partition
+simulation/model.md	reference		Run
+simulation/model.md	reference		Setup
+simulation/model.md	reference		atStart
+simulation/model.md	reference		finalJournals
+simulation/model.md	reference		observeAgents
+simulation/model.md	reference		observeTotal
+simulation/model.md	reference		post
+simulation/model.md	reference		runModel
+simulation/model.md	reference		runModelWith
+simulation/model.md	reference		stage
 usage/withdrawal.md	program	ExchangeAlgebra	.+
 usage/withdrawal.md	program	ExchangeAlgebra	.@
 usage/withdrawal.md	program	ExchangeAlgebra	:<

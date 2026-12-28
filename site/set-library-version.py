@@ -11,6 +11,7 @@ from tempfile import NamedTemporaryFile
 
 from manual_version import (
     CATALOG,
+    SIMULATION_FILE,
     SITE,
     VERSION,
     VERSION_FILE,
@@ -22,13 +23,13 @@ from manual_version import (
 )
 
 
-def update_boilerplate(source, version, new_date, *, catalog):
+def update_boilerplate(source, version, simulation, new_date, *, catalog):
     edits = []
     dated_messages = 0
     for mention in mentions(source, catalog=catalog):
         if not mention.boilerplate:
             continue
-        edits.append((*mention.span, version))
+        edits.append((*mention.span, simulation if mention.simulation else version))
         if mention.date_span:
             edits.append((*mention.date_span, new_date))
             dated_messages += mention.field == "msgid"
@@ -90,32 +91,40 @@ def write_changes(updates):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", help="four-part Hackage version")
+    parser.add_argument("--simulation", help="four-part exchangealgebra-simulation version")
     parser.add_argument("--date", type=date.fromisoformat, default=date.today(),
                         help="test date (YYYY-MM-DD)")
     args = parser.parse_args()
     if not re.fullmatch(VERSION, args.version):
         parser.error("version must have four numeric components")
+    if args.simulation is not None and not re.fullmatch(VERSION, args.simulation):
+        parser.error("--simulation must have four numeric components")
 
     current = read_version()
+    current_simulation = read_version(SIMULATION_FILE)
+    simulation = args.simulation or current_simulation
     contents = versioned_text()
-    check_versions(current, contents)
-    if args.version == current:
+    check_versions(current, current_simulation, contents)
+    if args.version == current and simulation == current_simulation:
         return
 
     updates = {}
     for path, source in contents.items():
         updated = update_boilerplate(
-            source, args.version, args.date.isoformat(), catalog=path == CATALOG
+            source, args.version, simulation, args.date.isoformat(), catalog=path == CATALOG
         )
         if updated != source:
             updates[path] = updated
-    check_versions(args.version, contents | updates)
+    check_versions(args.version, simulation, contents | updates)
     review = []
     for path, source in (contents | updates).items():
         lines = {m.line for m in mentions(source, catalog=path == CATALOG)
                  if not m.boilerplate and version_key(m.version) < version_key(args.version)}
         review.extend(f"{path.relative_to(SITE.parent)}:{line}" for line in sorted(lines))
-    updates[VERSION_FILE] = args.version + "\n"
+    if args.version != current:
+        updates[VERSION_FILE] = args.version + "\n"
+    if simulation != current_simulation:
+        updates[SIMULATION_FILE] = simulation + "\n"
     write_changes(updates)
     if review:
         print(f"Review whether each line still applies to exchangealgebra-{args.version}. Update it as needed.")

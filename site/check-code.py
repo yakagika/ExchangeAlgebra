@@ -23,7 +23,7 @@ from manual_examples import (
     run_program,
     wildcard_imports,
 )
-from manual_version import checked_version
+from manual_version import checked_versions
 
 
 def check_examples(project, directory):
@@ -76,8 +76,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--update-api-map", action="store_true", help="rewrite site/api-map.tsv")
     args = parser.parse_args()
-    version = checked_version()
-    project = hackage_project(version)
+    version, simulation = checked_versions()
+    project = hackage_project(version, simulation)
     with TemporaryDirectory(dir=BOOK, prefix="code-build-") as temporary:
         rows = api_map(check_examples(project, Path(temporary)))
         if args.update_api_map:
@@ -90,7 +90,8 @@ def main():
             sys.stderr.writelines(difflib.unified_diff(expected, rows, "api-map.tsv", "generated"))
             raise ValueError("API map differs. Run bash site/check-code.sh --update-api-map")
     print(f"PASS {len(rows) - 1} API map rows")
-    print(f"PASS {len(PROGRAMS)} programs against exchangealgebra-{version}")
+    print(f"PASS {len(PROGRAMS)} programs against exchangealgebra-{version} "
+          f"and exchangealgebra-simulation-{simulation}")
 
 
 if __name__ == "__main__":

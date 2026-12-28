@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: ExchangeAlgebra Manual\n"
-"POT-Creation-Date: 2026-12-26T19:09:45+09:00\n"
+"POT-Creation-Date: 2026-12-28T15:35:32+09:00\n"
 "PO-Revision-Date: 2026-11-19 00:00+0900\n"
 "Last-Translator: ExchangeAlgebra contributors\n"
 "Language-Team: Japanese\n"
@@ -127,28 +127,40 @@ msgstr "CSV からの仕訳帳の読み込み"
 msgid "Writing books and statements"
 msgstr "帳簿と財務諸表の書き出し"
 
+#: src/SUMMARY.md:47 src/introduction.md:49
+msgid "Simulation"
+msgstr "シミュレーション"
+
+#: src/SUMMARY.md:49 src/simulation/model.md:1
+msgid "Simulating withdrawals over several periods"
+msgstr "複数の期にわたる預金の引き出しをシミュレーションする"
+
 #: src/introduction.md:1
 msgid "Introduction"
 msgstr "はじめに"
 
 #: src/introduction.md:3
 msgid ""
-"This manual describes exchangealgebra-0.8.1.0. With ExchangeAlgebra, you "
+"This manual describes exchangealgebra-0.8.1.1. With ExchangeAlgebra, you "
 "record transactions in Haskell as sums of exchange algebra terms, keep "
 "journals, carry out bookkeeping procedures, and prepare financial "
-"statements. It covers four layers of the library: Algebra, Journal, "
-"Accounting, and IO. Start with [From journal entries to exchange algebra]"
-"(overview.md) to see how a journal table corresponds to the algebraic "
-"notation. For module documentation and the full API, see the [Haddock "
-"reference on Hackage](https://hackage.haskell.org/package/exchangealgebra)."
+"statements. The manual covers four layers of the library: Algebra, Journal, "
+"Accounting, and IO. The final chapter uses the separate exchangealgebra-"
+"simulation package to run a model over several periods. Start with [From "
+"journal entries to exchange algebra](overview.md) to see how a journal table "
+"corresponds to the algebraic notation. For module documentation and the full "
+"API, see the [Haddock reference on Hackage](https://hackage.haskell.org/"
+"package/exchangealgebra)."
 msgstr ""
-"このマニュアルは exchangealgebra-0.8.1.0 を対象とします. ExchangeAlgebra を使"
+"このマニュアルは exchangealgebra-0.8.1.1 を対象とします. ExchangeAlgebra を使"
 "うと, Haskell で取引を交換代数の項の和として記録し, 仕訳帳を作り, 簿記の手続"
 "きを進めて財務諸表を作成できます. このマニュアルでは, ライブラリの Algebra, "
-"Journal, Accounting, IO の 4 層を扱います. まず[仕訳から交換代数へ]"
-"(overview.md)を読み, 仕訳帳の表と代数の記法がどう対応するかを確認してくださ"
-"い. モジュールの説明と API の詳細は, [Hackage の Haddock リファレンス]"
-"(https://hackage.haskell.org/package/exchangealgebra)を参照してください."
+"Journal, Accounting, IO の 4 層を扱います. 最後の章では, 別パッケージの "
+"exchangealgebra-simulation を使って複数の期にわたるモデルを実行します. まず"
+"[仕訳から交換代数へ](overview.md)を読み, 仕訳帳の表と代数の記法がどう対応する"
+"かを確認してください. モジュールの説明と API の詳細は, [Hackage の Haddock リ"
+"ファレンス](https://hackage.haskell.org/package/exchangealgebra)を参照してく"
+"ださい."
 
 #: src/introduction.md:5
 msgid "How this manual is organized"
@@ -321,6 +333,16 @@ msgid ""
 msgstr ""
 "[帳簿と財務諸表の書き出し](io/output.md)では, 仕訳帳, 総勘定元帳, 試算表, 精"
 "算表, 財務諸表を CSV の行に変換します."
+
+#: src/introduction.md:51
+msgid ""
+"In [Simulating withdrawals over several periods](simulation/model.md), let "
+"three businesses withdraw deposits from Bank A in each of four periods and "
+"check the debit and credit totals of each accounting entity."
+msgstr ""
+"[複数の期にわたる預金の引き出しをシミュレーションする](simulation/model.md)で"
+"は, 3 つの事業者が 4 期にわたって毎期 A 銀行から預金を引き出すモデルを実行し"
+"ます. 各会計主体の借方と貸方の合計を確認します."
 
 #: src/overview.md:1
 msgid "From journal entries to exchange algebra"
@@ -1615,11 +1637,11 @@ msgstr ""
 
 #: src/usage/installation.md:3
 msgid ""
-"This manual uses **exchangealgebra-0.8.1.0** from Hackage. The examples "
+"This manual uses **exchangealgebra-0.8.1.1** from Hackage. The examples "
 "assume that you can write Haskell programs and have Stack installed. They "
 "use GHC 9.10.3 with the Stackage snapshot `lts-24.65`."
 msgstr ""
-"このマニュアルでは, Hackage の **exchangealgebra-0.8.1.0** を使います. 例は, "
+"このマニュアルでは, Hackage の **exchangealgebra-0.8.1.1** を使います. 例は, "
 "Haskell のプログラムを書けることと Stack の導入が済んでいることを前提としま"
 "す. GHC 9.10.3 と Stackage snapshot `lts-24.65` を使います."
 
@@ -1660,13 +1682,13 @@ msgstr "lts-24.65"
 msgid "packages"
 msgstr "packages"
 
-#: src/usage/installation.md:14
+#: src/usage/installation.md:14 src/simulation/model.md:35
 msgid "extra-deps"
 msgstr "extra-deps"
 
-#: src/usage/installation.md:16
-msgid "exchangealgebra-0.8.1.0"
-msgstr "exchangealgebra-0.8.1.0"
+#: src/usage/installation.md:16 src/simulation/model.md:36
+msgid "exchangealgebra-0.8.1.1"
+msgstr "exchangealgebra-0.8.1.1"
 
 #: src/usage/installation.md:19
 msgid ""
@@ -1676,31 +1698,31 @@ msgstr ""
 "`package.yaml` の依存にライブラリを追加してください. プログラムが必要とする他"
 "の依存は残してください:"
 
-#: src/usage/installation.md:22
+#: src/usage/installation.md:22 src/simulation/model.md:43
 msgid "dependencies"
 msgstr "dependencies"
 
-#: src/usage/installation.md:23
+#: src/usage/installation.md:23 src/simulation/model.md:44
 msgid "base"
 msgstr "base"
 
-#: src/usage/installation.md:24
-msgid "exchangealgebra == 0.8.1.0"
-msgstr "exchangealgebra == 0.8.1.0"
+#: src/usage/installation.md:24 src/simulation/model.md:48
+msgid "exchangealgebra == 0.8.1.1"
+msgstr "exchangealgebra == 0.8.1.1"
 
 #: src/usage/installation.md:27
 msgid ""
 "`extra-deps` selects the package source for Stack; the dependency in "
 "`package.yaml` makes the library available to your program. Run `stack "
 "build` in the project directory to build the project and its dependencies. "
-"For a Cabal project, put `exchangealgebra == 0.8.1.0` in the component's "
+"For a Cabal project, put `exchangealgebra == 0.8.1.1` in the component's "
 "`build-depends` instead."
 msgstr ""
 "`extra-deps` は Stack が取得するパッケージのソースを選びます. `package.yaml` "
 "の依存指定は, プログラムからライブラリを使えるようにします. プロジェクトの"
 "ディレクトリで `stack build` を実行し, プロジェクトとその依存をビルドしてくだ"
 "さい. Cabal プロジェクトの場合は, 代わりにコンポーネントの `build-depends` "
-"に `exchangealgebra == 0.8.1.0` を指定してください."
+"に `exchangealgebra == 0.8.1.1` を指定してください."
 
 #: src/usage/installation.md:29
 msgid "Choose imports by layer"
@@ -1871,13 +1893,16 @@ msgstr "外部入力, 仕訳帳の検査, 出力."
 
 #: src/usage/installation.md:47
 msgid ""
-"The separate [exchangealgebra-simulation package](https://"
-"hackage.haskell.org/package/exchangealgebra-simulation) provides simulation "
-"and is outside the scope of this manual."
+"To run a model over several periods, use the separate [exchangealgebra-"
+"simulation package](https://hackage.haskell.org/package/exchangealgebra-"
+"simulation). [Simulating withdrawals over several periods](../simulation/"
+"model.md) shows how to add it to your project and write a model."
 msgstr ""
-"シミュレーションには別パッケージの [exchangealgebra-simulation](https://"
-"hackage.haskell.org/package/exchangealgebra-simulation) を使います. このマ"
-"ニュアルではシミュレーションは扱いません."
+"複数の期にわたるモデルを実行するには, 別パッケージの [exchangealgebra-"
+"simulation](https://hackage.haskell.org/package/exchangealgebra-simulation) "
+"を使います. プロジェクトにこのパッケージを加え, モデルを書く手順は[複数の期に"
+"わたる預金の引き出しをシミュレーションする](../simulation/model.md)を参照して"
+"ください."
 
 #: src/usage/installation.md:49
 msgid ""
@@ -1992,6 +2017,8 @@ msgid "Run these commands from the project directory:"
 msgstr "プロジェクトのディレクトリから次のコマンドを実行してください:"
 
 #: src/usage/withdrawal.md:59 src/algebra/redundant.md:253
+#: src/simulation/model.md:290 src/simulation/model.md:312
+#: src/simulation/model.md:340
 msgid "The program prints:"
 msgstr "プログラムは次のように出力します:"
 
@@ -2276,13 +2303,13 @@ msgstr ""
 #: src/journal/agents.md:160 src/accounts/attributes.md:83
 #: src/accounts/builtin.md:326 src/accounts/custom.md:226
 #: src/accounts/custom.md:276 src/accounts/custom.md:382
-#: src/accounts/custom.md:533 src/bookkeeping/admission.md:168
-#: src/bookkeeping/trial-balance.md:233 src/bookkeeping/adjustment.md:243
-#: src/bookkeeping/closing.md:259 src/bookkeeping/statements.md:287
-#: src/bookkeeping/consolidation.md:317 src/io/input.md:144
-#: src/io/output.md:364
-msgid "Tested with exchangealgebra-0.8.1.0 on 2026-12-24."
-msgstr "2026-12-24 に exchangealgebra-0.8.1.0 で検証しました."
+#: src/accounts/custom.md:533 src/accounts/custom.md:750
+#: src/bookkeeping/admission.md:168 src/bookkeeping/trial-balance.md:233
+#: src/bookkeeping/adjustment.md:243 src/bookkeeping/closing.md:259
+#: src/bookkeeping/statements.md:287 src/bookkeeping/consolidation.md:317
+#: src/io/input.md:144 src/io/output.md:364
+msgid "Tested with exchangealgebra-0.8.1.1 on 2026-12-28."
+msgstr "2026-12-28 に exchangealgebra-0.8.1.1 で検証しました."
 
 #: src/algebra/elements.md:3
 msgid ""
@@ -2401,6 +2428,7 @@ msgstr "完全なプログラム"
 #: src/algebra/elements.md:114 src/algebra/bases.md:127
 #: src/algebra/redundant.md:473 src/exchange/transfer.md:99
 #: src/journal/journal.md:165 src/journal/agents.md:122
+#: src/simulation/model.md:259
 msgid "-- | Print a result with the question or operation that produced it.\n"
 msgstr "-- | 結果と, その結果を得た問い合わせまたは演算を表示します.\n"
 
@@ -2412,6 +2440,7 @@ msgstr "-- | 結果と, その結果を得た問い合わせまたは演算を�
 #: src/bookkeeping/trial-balance.md:108 src/bookkeeping/adjustment.md:109
 #: src/bookkeeping/closing.md:110 src/bookkeeping/statements.md:112
 #: src/bookkeeping/consolidation.md:115 src/io/output.md:116
+#: src/simulation/model.md:262
 msgid "\": \""
 msgstr "\": \""
 
@@ -2500,7 +2529,7 @@ msgstr ""
 #: src/bookkeeping/admission.md:170 src/bookkeeping/trial-balance.md:235
 #: src/bookkeeping/adjustment.md:245 src/bookkeeping/closing.md:261
 #: src/bookkeeping/statements.md:289 src/bookkeeping/consolidation.md:319
-#: src/io/input.md:146 src/io/output.md:366
+#: src/io/input.md:146 src/io/output.md:366 src/simulation/model.md:353
 msgid "Reference"
 msgstr "リファレンス"
 
@@ -3970,7 +3999,7 @@ msgstr ""
 #: src/bookkeeping/trial-balance.md:237 src/bookkeeping/adjustment.md:247
 #: src/bookkeeping/closing.md:263 src/bookkeeping/statements.md:291
 #: src/bookkeeping/consolidation.md:321 src/io/input.md:148
-#: src/io/output.md:368
+#: src/io/output.md:368 src/simulation/model.md:355
 msgid "Inputs and result"
 msgstr "入力と結果"
 
@@ -4228,14 +4257,14 @@ msgstr ""
 
 #: src/exchange/transfer.md:5
 msgid ""
-"Use exchangealgebra-0.8.1.0 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.1.1 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "The example extends [Record the withdrawal](../usage/withdrawal.md) with the "
 "rent payment and its transfer entry. It uses the accounting transfer API "
 "from `ExchangeAlgebra.Accounting.Transfer`, re-exported by `ExchangeAlgebra`."
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.0 "
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.1 "
 "を使います. [引き出しを記録する](../usage/withdrawal.md)の例に, 家賃の支払い"
 "とその振替の仕訳を加えます. 会計用の振替 API は "
 "`ExchangeAlgebra.Accounting.Transfer` が提供し, `ExchangeAlgebra` からも利用"
@@ -4258,7 +4287,7 @@ msgid "Common setup"
 msgstr "共通の準備"
 
 #: src/exchange/transfer.md:26 src/journal/journal.md:43
-#: src/journal/agents.md:26
+#: src/journal/agents.md:26 src/simulation/model.md:92
 msgid "-- | Currency elements for the withdrawal and exchange records.\n"
 msgstr "-- | 引き出しと交換の記録に使う通貨の要素です.\n"
 
@@ -4267,6 +4296,7 @@ msgstr "-- | 引き出しと交換の記録に使う通貨の要素です.\n"
 #: src/bookkeeping/trial-balance.md:35 src/bookkeeping/adjustment.md:36
 #: src/bookkeeping/closing.md:37 src/bookkeeping/statements.md:39
 #: src/bookkeeping/consolidation.md:42 src/io/output.md:43
+#: src/simulation/model.md:94
 msgid "-- ^ Japanese yen.\n"
 msgstr "-- ^ 日本円です.\n"
 
@@ -4275,6 +4305,7 @@ msgstr "-- ^ 日本円です.\n"
 #: src/bookkeeping/trial-balance.md:36 src/bookkeeping/adjustment.md:37
 #: src/bookkeeping/closing.md:38 src/bookkeeping/statements.md:40
 #: src/bookkeeping/consolidation.md:43 src/io/output.md:44
+#: src/simulation/model.md:95
 msgid "-- ^ US dollars.\n"
 msgstr "-- ^ 米ドルです.\n"
 
@@ -4283,7 +4314,7 @@ msgstr "-- ^ 米ドルです.\n"
 #: src/bookkeeping/admission.md:35 src/bookkeeping/trial-balance.md:37
 #: src/bookkeeping/adjustment.md:38 src/bookkeeping/closing.md:39
 #: src/bookkeeping/statements.md:41 src/bookkeeping/consolidation.md:44
-#: src/io/output.md:45
+#: src/io/output.md:45 src/simulation/model.md:96 src/simulation/model.md:106
 msgid "-- ^ Inapplicable in an entry; unrestricted in a query.\n"
 msgstr "-- ^ 記録では該当なし, 問い合わせでは制限なしを表します.\n"
 
@@ -4586,7 +4617,7 @@ msgstr ""
 
 #: src/journal/journal.md:5
 msgid ""
-"Use exchangealgebra-0.8.1.0 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.1.1 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "The example attaches notes to the month's transactions from [Add the month's "
 "transactions](../algebra/redundant.md#add-the-months-transactions), adds a "
@@ -4595,7 +4626,7 @@ msgid ""
 "(../algebra/definitions.md#notes)."
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.0 "
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.1 "
 "を使います. [月内の取引を足す](../algebra/redundant.md#add-the-months-"
 "transactions)の取引に注記を付け, 2 月の購入を加えたうえで, 注記, 基底, 日付範"
 "囲で仕訳を抽出します. 注記の集合, 有限の仕訳帳, その演算は[定義 10〜12](../"
@@ -4995,7 +5026,7 @@ msgstr ""
 #: src/bookkeeping/trial-balance.md:237 src/bookkeeping/adjustment.md:247
 #: src/bookkeeping/closing.md:263 src/bookkeeping/statements.md:291
 #: src/bookkeeping/consolidation.md:321 src/io/input.md:148
-#: src/io/output.md:368
+#: src/io/output.md:368 src/simulation/model.md:355
 msgid "Type or operation"
 msgstr "型または演算"
 
@@ -5145,7 +5176,7 @@ msgstr ""
 
 #: src/journal/agents.md:5
 msgid ""
-"Use exchangealgebra-0.8.1.0 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.1.1 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "The example extends [Record the withdrawal](../usage/withdrawal.md) from "
 "`HatBase (AccountTitles, Unit)` to `HatBase (AccountTitles, Owner, Unit)`. "
@@ -5153,7 +5184,7 @@ msgid ""
 "entity."
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.0 "
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.1 "
 "を使います. [引き出しを記録する](../usage/withdrawal.md)の `HatBase "
 "(AccountTitles, Unit)` を `HatBase (AccountTitles, Owner, Unit)` に拡張しま"
 "す. 会計主体を識別する基底でも同じ代数演算が使えます."
@@ -5877,13 +5908,13 @@ msgstr ""
 
 #: src/accounts/custom.md:5
 msgid ""
-"Use exchangealgebra-0.8.1.0 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.1.1 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "The example starts with an adjusted ledger for a shop and ends with a credit "
 "balance of 600 in owner's capital."
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.0 "
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.1 "
 "を使います. この例では店舗の決算整理後の元帳から決算仕訳を作成し, 元入金に "
 "600 の貸方残高があることを確かめます."
 
@@ -6441,10 +6472,6 @@ msgstr ""
 "す. 減価償却費の残りの 40 は, 営業費用に表示されます. 債券の売却損 50 は借方"
 "残高です. 最後の行は, `Goodwill` の変換先が規則にないことを示します."
 
-#: src/accounts/custom.md:750
-msgid "Tested with exchangealgebra-0.8.1.0 on 2026-12-26."
-msgstr "2026-12-26 に exchangealgebra-0.8.1.0 で検証しました."
-
 #: src/bookkeeping/admission.md:3
 msgid ""
 "The shop closes its books for January. Start with the dated withdrawal, "
@@ -6461,11 +6488,11 @@ msgstr ""
 #: src/bookkeeping/admission.md:5 src/bookkeeping/trial-balance.md:5
 #: src/bookkeeping/adjustment.md:5 src/bookkeeping/closing.md:5
 msgid ""
-"Use exchangealgebra-0.8.1.0 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.1.1 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "Save the code blocks in their displayed order as `Main.hs`."
 msgstr ""
-"exchangealgebra-0.8.1.0 を, [Stack プロジェクトにパッケージを追加する](../"
+"exchangealgebra-0.8.1.1 を, [Stack プロジェクトにパッケージを追加する](../"
 "usage/installation.md#add-the-package-to-a-stack-project)で用意したプロジェク"
 "トで使ってください. コードブロックを表示順に並べ, `Main.hs` として保存してく"
 "ださい."
@@ -7458,12 +7485,12 @@ msgstr ""
 #: src/bookkeeping/statements.md:5 src/bookkeeping/consolidation.md:5
 #: src/io/input.md:5 src/io/output.md:5
 msgid ""
-"Use exchangealgebra-0.8.1.0 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.1.1 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "Save the Haskell blocks in their displayed order as `Main.hs`."
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.0 "
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.1 "
 "を使います. Haskell のコードブロックを表示順に `Main.hs` に保存してください."
 
 #: src/bookkeeping/statements.md:7
@@ -8697,3 +8724,806 @@ msgid ""
 msgstr ""
 "文字列の欄を並べた表をファイルに書き出します. すべての欄を引用符で囲み, 欄に"
 "含まれる引用符は 2 つ重ねます."
+
+#: src/simulation/model.md:3
+msgid ""
+"In [Multiple accounting entities](../journal/agents.md), a business and Bank "
+"A both record one withdrawal. Extend that example to three businesses that "
+"withdraw deposits in each of four periods and pay the cash as wages. In "
+"every period, each business decides the amount from a random draw and its "
+"own balance, and both sides of the withdrawal enter the journal."
+msgstr ""
+"[複数の会計主体](../journal/agents.md)では, 事業者と A 銀行が 1 回の引き出し"
+"をそれぞれ記録しました. この例を拡張して, 3 つの事業者が 4 期にわたって毎期預"
+"金を引き出し, その現金を賃金として支払うモデルを作ります. 各事業者は毎期, 乱"
+"数と自分の預金残高から引き出す金額を決めます. 事業者と A 銀行の双方の記録を仕"
+"訳帳に加えます."
+
+#: src/simulation/model.md:5
+msgid ""
+"The simulation functions are in a separate package, exchangealgebra-"
+"simulation. The program that you build in this chapter prints the deposits "
+"of each business and the deposit liability of Bank A at the end of each "
+"period:"
+msgstr ""
+"シミュレーションに使う関数は, 別パッケージの exchangealgebra-simulation にあ"
+"ります. この章で作るプログラムは, 期末ごとに各事業者の預金残高と A 銀行の預金"
+"負債を次のように表示します:"
+
+#: src/simulation/model.md:7
+msgid ""
+"```text\n"
+"period 1 \"deposits\" Business 1 9000.0\n"
+"period 1 \"deposits\" Business 2 9000.0\n"
+"period 1 \"deposits\" Business 3 5000.0\n"
+"period 1 \"liability\" BankA 23000.0\n"
+"period 2 \"deposits\" Business 1 6000.0\n"
+"period 2 \"deposits\" Business 2 7000.0\n"
+"period 2 \"deposits\" Business 3 1000.0\n"
+"period 2 \"liability\" BankA 14000.0\n"
+"period 3 \"deposits\" Business 1 1000.0\n"
+"period 3 \"deposits\" Business 2 4000.0\n"
+"period 3 \"deposits\" Business 3 0.0\n"
+"period 3 \"liability\" BankA 5000.0\n"
+"period 4 \"deposits\" Business 1 0.0\n"
+"period 4 \"deposits\" Business 2 1000.0\n"
+"period 4 \"deposits\" Business 3 0.0\n"
+"period 4 \"liability\" BankA 1000.0\n"
+"```"
+msgstr ""
+"```text\n"
+"period 1 \"deposits\" Business 1 9000.0\n"
+"period 1 \"deposits\" Business 2 9000.0\n"
+"period 1 \"deposits\" Business 3 5000.0\n"
+"period 1 \"liability\" BankA 23000.0\n"
+"period 2 \"deposits\" Business 1 6000.0\n"
+"period 2 \"deposits\" Business 2 7000.0\n"
+"period 2 \"deposits\" Business 3 1000.0\n"
+"period 2 \"liability\" BankA 14000.0\n"
+"period 3 \"deposits\" Business 1 1000.0\n"
+"period 3 \"deposits\" Business 2 4000.0\n"
+"period 3 \"deposits\" Business 3 0.0\n"
+"period 3 \"liability\" BankA 5000.0\n"
+"period 4 \"deposits\" Business 1 0.0\n"
+"period 4 \"deposits\" Business 2 1000.0\n"
+"period 4 \"deposits\" Business 3 0.0\n"
+"period 4 \"liability\" BankA 1000.0\n"
+"```"
+
+#: src/simulation/model.md:26
+msgid "In every period, the three deposits add up to the liability of Bank A."
+msgstr ""
+"どの期でも, 3 つの事業者について預金残高を合計すると A 銀行の預金負債と一致し"
+"ます."
+
+#: src/simulation/model.md:28
+msgid ""
+"A _period_ here is one step of simulated time. The simulation package calls "
+"it a `Term`, as in `mkTerm` and `TermEnd`. That name is unrelated to the "
+"terms of the algebra. This chapter uses _period_ for time and _term_ for the "
+"algebra."
+msgstr ""
+"この章では, シミュレーションで時間を進める 1 ステップを _期_ と呼びます. シ"
+"ミュレーション用のパッケージで使う `Term` は, `mkTerm` や `TermEnd` のよう"
+"に, 期を表す名前です. この名前は代数の _項_ とは関係ありません."
+
+#: src/simulation/model.md:30
+msgid "Add the simulation package"
+msgstr "シミュレーション用のパッケージを追加する"
+
+#: src/simulation/model.md:32
+msgid ""
+"Use exchangealgebra-0.8.1.1 and exchangealgebra-simulation-0.1.1.0 in the "
+"project prepared in [Add the package to a Stack project](../usage/"
+"installation.md#add-the-package-to-a-stack-project). In `stack.yaml`, list "
+"both packages under `extra-deps`:"
+msgstr ""
+"[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.1 "
+"と exchangealgebra-simulation-0.1.1.0 を使います. `stack.yaml` の `extra-"
+"deps` に両方のパッケージを列挙してください:"
+
+#: src/simulation/model.md:37
+msgid "exchangealgebra-simulation-0.1.1.0"
+msgstr "exchangealgebra-simulation-0.1.1.0"
+
+#: src/simulation/model.md:40
+msgid ""
+"In `package.yaml`, add the simulation package and the packages that the "
+"example imports:"
+msgstr ""
+"`package.yaml` にシミュレーション用のパッケージと, この例でインポートするパッ"
+"ケージを追加してください:"
+
+#: src/simulation/model.md:45
+msgid "binary"
+msgstr "binary"
+
+#: src/simulation/model.md:46
+msgid "containers"
+msgstr "containers"
+
+#: src/simulation/model.md:47
+msgid "deepseq"
+msgstr "deepseq"
+
+#: src/simulation/model.md:49
+msgid "exchangealgebra-simulation == 0.1.1.0"
+msgstr "exchangealgebra-simulation == 0.1.1.0"
+
+#: src/simulation/model.md:50
+msgid "random"
+msgstr "random"
+
+#: src/simulation/model.md:53
+msgid "Run `stack build` in the project directory to build the dependencies."
+msgstr ""
+"プロジェクトのディレクトリで `stack build` を実行し, 依存パッケージをビルドし"
+"てください."
+
+#: src/simulation/model.md:55
+msgid "Declare the base"
+msgstr "基底を宣言する"
+
+#: src/simulation/model.md:57
+msgid ""
+"Save the code blocks in their displayed order as `Main.hs`. Start with the "
+"language extensions and imports:"
+msgstr ""
+"コードブロックを表示順に `Main.hs` として保存してください. まず言語拡張とイン"
+"ポートを書いてください:"
+
+#: src/simulation/model.md:87
+msgid ""
+"`ExchangeAlgebra.Simulation.Context` exports its own `Hat`, `Not`, `:<`, "
+"`.@`, and `.+` for writing terms inside a model. They follow the notation of "
+"the earlier chapters. The qualified name `EA` refers to the constructors of "
+"`ExchangeAlgebra` when the program queries the finished journal."
+msgstr ""
+"モデル内で項を書くために, `ExchangeAlgebra.Simulation.Context` は独自の "
+"`Hat`, `Not`, `:<`, `.@`, `.+` をエクスポートします. 記法はこれまでの章と同じ"
+"です. 実行後の仕訳帳を調べるときは, 修飾名 `EA` を使って `ExchangeAlgebra` の"
+"構築子を参照します."
+
+#: src/simulation/model.md:89
+msgid ""
+"Number the businesses in the element type for accounting entities, then "
+"declare the base:"
+msgstr "会計主体の要素の型で事業者に番号を付け, 基底を宣言してください:"
+
+#: src/simulation/model.md:101
+msgid "-- | Owners of the accounting records.\n"
+msgstr "-- | 会計記録がどの会計主体に属するかを表します.\n"
+
+#: src/simulation/model.md:104
+msgid "-- ^ A numbered business that withdraws its own deposit.\n"
+msgstr "-- ^ 自分の預金を引き出す事業者です. 番号で識別します.\n"
+
+#: src/simulation/model.md:105
+msgid "-- ^ The bank paying out the withdrawals.\n"
+msgstr "-- ^ 引き出しに応じて現金を払い出す銀行です.\n"
+
+#: src/simulation/model.md:111
+msgid "-- | The base of every entry: account title, owner, and currency.\n"
+msgstr "-- | 各仕訳で使う基底は, 勘定科目, 会計主体, 通貨の組です.\n"
+
+#: src/simulation/model.md:118
+msgid ""
+"`Business 1`, `Business 2`, and `Business 3` identify separate accounting "
+"entities. The simulation also requires an `NFData` instance for each element "
+"type. GHC derives it from `Generic`."
+msgstr ""
+"`Business 1`, `Business 2`, `Business 3` はそれぞれ別の会計主体を表します. シ"
+"ミュレーションには, 要素の型ごとに `NFData` のインスタンスも必要です. GHC は "
+"`Generic` からこのインスタンスを導出します."
+
+#: src/simulation/model.md:120
+msgid ""
+"The simulation keeps one balance for each base and looks the balances up by "
+"key. Declare the key with a `Partition` instance:"
+msgstr ""
+"シミュレーションでは基底ごとに 1 つの残高を保持し, キーを使って残高を検索しま"
+"す. `Partition` のインスタンスでキーを宣言してください:"
+
+#: src/simulation/model.md:123
+msgid ""
+"-- | Group the balances by owner, so that a stage can read one owner's "
+"accounts directly.\n"
+msgstr ""
+"-- | 会計主体ごとに残高をまとめ, 各段階で 1 つの会計主体に属する勘定を直接参"
+"照できるようにします.\n"
+
+#: src/simulation/model.md:131
+msgid ""
+"`partKey` receives the elements of a base without its direction and returns "
+"the key. Here the key is the accounting entity, so the Cash and Deposits "
+"balances of Business 1 share a key but remain separate balances. `groupOf` "
+"can assign several keys to one larger group. This model needs no larger "
+"groups, so `groupOf` returns the key unchanged."
+msgstr ""
+"`partKey` は, 向きを除いた基底の要素を受け取り, キーを返します. この例では会"
+"計主体をキーにします. したがって, 事業者 1 の `Cash` と `Deposits` には同じ"
+"キーを使います. 残高は別々に保持します. `groupOf` を使うと, 複数のキーを 1 つ"
+"のグループにまとめられます. このモデルではその必要がないので, `groupOf` は"
+"キーをそのまま返します."
+
+#: src/simulation/model.md:133
+msgid "Define the stages of a period"
+msgstr "各期の段階を定義する"
+
+#: src/simulation/model.md:135
+msgid "Name the model and list what happens in each period:"
+msgstr "モデルに名前を付け, 各期に行う処理を列挙してください:"
+
+#: src/simulation/model.md:138
+msgid "-- | The name of the model. It has no values.\n"
+msgstr "-- | モデルの名前です. この型には値がありません.\n"
+
+#: src/simulation/model.md:140
+msgid "-- | The stages of each period, in the order in which they run.\n"
+msgstr "-- | 各期の段階を実行順に並べます.\n"
+
+#: src/simulation/model.md:143
+msgid "-- ^ Every business withdraws cash from Bank A.\n"
+msgstr "-- ^ 各事業者が A 銀行から現金を引き出します.\n"
+
+#: src/simulation/model.md:144
+msgid "-- ^ Every business pays all its cash as wages.\n"
+msgstr "-- ^ 各事業者が手持ちの現金を全額, 賃金として支払います.\n"
+
+#: src/simulation/model.md:148
+msgid ""
+"`Withdrawals` serves only as a type that identifies the model. The "
+"constructors of `Event` name the stages. In every period, the simulation "
+"runs the stages in the order of their declaration. The simulation requires "
+"both `Binary` and `NFData` instances for `Event`."
+msgstr ""
+"`Withdrawals` はモデルを識別するためだけに使う型です. `Event` の構築子で各段"
+"階に名前を付けます. シミュレーションでは毎期, 宣言した順に各段階を実行しま"
+"す. `Event` には `Binary` と `NFData` の両方のインスタンスが必要です."
+
+#: src/simulation/model.md:150
+msgid "Write what each business records in each stage:"
+msgstr "各事業者が各段階で何を記録するかを書いてください:"
+
+#: src/simulation/model.md:161
+msgid "\"bills\""
+msgstr "\"bills\""
+
+#: src/simulation/model.md:177
+msgid ""
+"In the `ModelSig` instance, `EventT` selects the stages, `KeyT` the keys of "
+"the agents, and `BaseT` the base. An _agent_ is a participant that acts in "
+"the stages. The businesses are the agents of this model, and their keys are "
+"the numbers 1 to 3. Bank A takes no action of its own. Its terms are part of "
+"the entries that the businesses post."
+msgstr ""
+"`ModelSig` のインスタンスでは, `EventT` で段階を, `KeyT` でエージェントのキー"
+"を, `BaseT` で基底を指定します. _エージェント_ は各段階で行動する参加者です. "
+"このモデルでは事業者がエージェントで, キーは 1 から 3 までの番号です. A 銀行"
+"は自ら行動しません. A 銀行の項は事業者が記録する仕訳に含めます."
+
+#: src/simulation/model.md:179
+msgid ""
+"The simulation runs the action of `stageOf` once for each agent. The action "
+"uses these operations:"
+msgstr ""
+"シミュレーションでは, エージェントごとに `stageOf` のアクションを 1 回実行し"
+"ます. このアクションでは次の操作を使います:"
+
+#: src/simulation/model.md:181
+msgid "`me` returns the key of the agent that is acting."
+msgstr "`me` は行動中のエージェントのキーを返します."
+
+#: src/simulation/model.md:182
+msgid ""
+"`accounts` returns the balances at the start of the stage. All agents of a "
+"stage read the same balances. After every agent has acted, the simulation "
+"adds their entries to the journal in ascending key order. In `PayWages`, "
+"each business therefore reads the cash that it received in `Withdraw`."
+msgstr ""
+"`accounts` は段階が始まる時点の残高を返します. 同じ段階では全エージェントが同"
+"じ残高を読み取ります. 全員が行動を終えると, 各エージェントの仕訳をキーの昇順"
+"に仕訳帳に加えます. したがって, `PayWages` では各事業者が `Withdraw` で受け"
+"取った現金の残高を読み取れます."
+
+#: src/simulation/model.md:183
+msgid ""
+"`balance book base` returns the `Not` total minus the `Hat` total for one "
+"base. It is a different function from `balance` in `ExchangeAlgebra`, which "
+"compares debit and credit totals."
+msgstr ""
+"`balance book base` は, 1 つの基底について `Not` の合計から `Hat` の合計を引"
+"いた値を返します. 借方と貸方の合計を比較する `ExchangeAlgebra` の `balance` "
+"とは別の関数です."
+
+#: src/simulation/model.md:184
+msgid ""
+"`draw` passes a random number generator to a function and returns the "
+"function's result. The generator depends on the random seed, the position of "
+"the period in the run, the stage, the agent's position in ascending key "
+"order, and the label, here `\"bills\"`. The same model, periods, and seed "
+"therefore give the same draws. Reusing a label in one action gives the same "
+"generator again, so give each independent draw its own label."
+msgstr ""
+"`draw` は乱数生成器を関数に渡し, その関数の結果を返します. 乱数生成器は, 乱数"
+"の種, 実行開始から数えた期の順番, 段階, キーの昇順に並べたときのエージェント"
+"の順番, ラベル (この例では `\"bills\"`) によって決まります. したがって, モデ"
+"ル, 期, 乱数の種が同じなら, 乱数を使って得る値も同じです. 1 つのアクションで"
+"同じラベルを再び使うと, 同じ乱数生成器が得られます. 独立に値を抽出するたびに"
+"別のラベルを付けてください."
+
+#: src/simulation/model.md:185
+msgid ""
+"`post` records an entry, which is a sum of terms. The simulation attaches a "
+"note that contains the stage and the period."
+msgstr ""
+"`post` は項の和を 1 つの仕訳として記録します. シミュレーションでは, 段階と期"
+"を含む摘要を仕訳に付けます."
+
+#: src/simulation/model.md:187
+msgid ""
+"In `Withdraw`, each business draws a number of 1,000-yen bills from one to "
+"five and withdraws that amount, or its whole deposit if the deposit is "
+"smaller. The entry has the same four terms as the January 10 withdrawal in "
+"[Record both sides of the withdrawal](../journal/agents.md#record-both-sides-"
+"of-the-withdrawal), with the business and the amount replaced. In "
+"`PayWages`, the business debits WageExpenditure and credits Cash for all the "
+"cash it holds. The employees are outside the model, so nobody records the "
+"receipt."
+msgstr ""
+"`Withdraw` では, 各事業者が 1,000 円札の枚数を 1 枚から 5 枚の範囲で無作為に"
+"決め, その金額を引き出します. 預金残高がその金額に満たない場合は, 全額を引き"
+"出します. [引き出しを両会計主体で記録する](../journal/agents.md#record-both-"
+"sides-of-the-withdrawal)で示した 1 月 10 日の引き出しと同じ 4 項を使います. "
+"事業者と金額はこの例に合わせて置き換えます. `PayWages` では, 事業者が手持ちの"
+"現金全額を `WageExpenditure` の借方と `Cash` の貸方に記入します. 従業員はモデ"
+"ルに含まれないため, 賃金の受け取りは誰も記録しません."
+
+#: src/simulation/model.md:189
+msgid ""
+"The simulation stores amounts as `Double`, while the earlier chapters use "
+"`MoneyDecimal`. This example records whole numbers of yen, which `Double` "
+"represents exactly at this size."
+msgstr ""
+"これまでの章では金額に `MoneyDecimal` を使いましたが, シミュレーションでは "
+"`Double` で金額を保持します. この例では金額を円単位の整数で記録します. この程"
+"度の大きさの整数は `Double` で正確に表せます."
+
+#: src/simulation/model.md:191
+msgid "Set the opening balances"
+msgstr "期首残高を設定する"
+
+#: src/simulation/model.md:193
+msgid "Give each business a deposit of 10,000 yen before the first period:"
+msgstr "最初の期が始まる前に, 各事業者に 10,000 円の預金を設定してください:"
+
+#: src/simulation/model.md:196
+msgid "-- | Every business starts with 10,000 yen deposited at Bank A.\n"
+msgstr "-- | 各事業者は A 銀行に 10,000 円を預けた状態で始めます.\n"
+
+#: src/simulation/model.md:212
+msgid ""
+"`setupAgents` lists the agents. Each business debits Deposits and credits "
+"CapitalStock, and Bank A debits Cash and credits DepositPayable. This model "
+"uses none of the remaining fields of `Setup`. They hold `()` or, for the "
+"contract entries, `atStart []`."
+msgstr ""
+"`setupAgents` にエージェントを列挙します. 各事業者は `Deposits` を借方に, "
+"`CapitalStock` を貸方に記入します. A 銀行は `Cash` を借方に, "
+"`DepositPayable` を貸方に記入します. このモデルでは `Setup` の残りのフィール"
+"ドを使いません. 契約の仕訳を指定するフィールドには `atStart []` を, それ以外"
+"には `()` を指定します."
+
+#: src/simulation/model.md:214
+msgid "Run the model and read the balances"
+msgstr "モデルを実行して残高を読み取る"
+
+#: src/simulation/model.md:216
+msgid ""
+"Choose the balances to read at the end of each period, and print one line "
+"for each value:"
+msgstr "各期末に読み取る残高を選び, 値ごとに 1 行ずつ表示してください:"
+
+#: src/simulation/model.md:219
+msgid ""
+"-- | At the end of each period, read each business's deposits and Bank A's "
+"liability.\n"
+msgstr "-- | 各期末に各事業者の預金残高と A 銀行の負債を読み取ります.\n"
+
+#: src/simulation/model.md:221
+msgid "\"deposits\""
+msgstr "\"deposits\""
+
+#: src/simulation/model.md:223
+msgid "\"liability\""
+msgstr "\"liability\""
+
+#: src/simulation/model.md:225
+msgid ""
+"-- | Print one observed value with its period and the owner of the account.\n"
+msgstr "-- | 読み取った値を 1 つ, 期と会計主体を添えて表示します.\n"
+
+#: src/simulation/model.md:229
+msgid "\"period\""
+msgstr "\"period\""
+
+#: src/simulation/model.md:230
+msgid "\"BankA\""
+msgstr "\"BankA\""
+
+#: src/simulation/model.md:233
+msgid ""
+"`observeAgents` reads one value for each agent, and `observeTotal` reads one "
+"value for the whole model. Here `observeTotal` reads the liability recorded "
+"for Bank A. It does not add up the deposits of the businesses. Combine "
+"observations with `<>`."
+msgstr ""
+"`observeAgents` はエージェントごとに 1 つの値を読み取ります. `observeTotal` "
+"はモデル全体で 1 つの値を読み取ります. この例では, `observeTotal` で A 銀行の"
+"記録にある負債を読み取ります. 事業者の預金残高を合計する処理は行いません. 観"
+"測は `<>` で組み合わせてください."
+
+#: src/simulation/model.md:235
+msgid "Define two functions that check the finished journal:"
+msgstr "実行後の仕訳帳を検査する関数を 2 つ定義してください:"
+
+#: src/simulation/model.md:238
+msgid "-- | Select one owner's terms from every period of the journal.\n"
+msgstr "-- | 仕訳帳から, 1 つの会計主体に属する項を全期にわたって選びます.\n"
+
+#: src/simulation/model.md:241
+msgid "-- | Debit and credit totals of one owner's terms.\n"
+msgstr "-- | 1 つの会計主体に属する項を借方と貸方に分けて合計します.\n"
+
+#: src/simulation/model.md:249
+msgid "Run the model for periods 1 to 4 with the random seed 42:"
+msgstr ""
+"乱数の種を 42 に設定し, 第 1 期から第 4 期までモデルを実行してください:"
+
+#: src/simulation/model.md:252
+msgid ""
+"-- | Stop the program with a message if a setting or a run is rejected.\n"
+msgstr ""
+"-- | 設定や実行が拒否された場合は, メッセージを表示してプログラムを終了しま"
+"す.\n"
+
+#: src/simulation/model.md:255
+msgid "-- | The final journals of a run that observed them.\n"
+msgstr "-- | 仕訳帳を観測対象に含めた場合に, 実行終了時の仕訳帳を取得します.\n"
+
+#: src/simulation/model.md:258
+msgid "\"The run did not keep its journals\""
+msgstr "\"The run did not keep its journals\""
+
+#: src/simulation/model.md:275
+msgid ""
+"`runModel` returns the observed values in `reportRows`. Because the "
+"observation includes `finalJournals`, the report also contains the "
+"accounting journal and the contract journal as they are at the end of the "
+"run. `accountJournal` selects the accounting journal. The contract journal "
+"of this model is empty."
+msgstr ""
+"`runModel` は観測した値を `reportRows` に入れて返します. 観測に "
+"`finalJournals` を含めたので, 実行終了時の会計仕訳帳と契約仕訳帳もレポートに"
+"含まれます. `accountJournal` で会計仕訳帳を選びます. このモデルでは契約仕訳帳"
+"は空です."
+
+#: src/simulation/model.md:277
+msgid ""
+"The code blocks in [Check the journal](#check-the-journal), [Evaluate the "
+"agents in parallel](#evaluate-the-agents-in-parallel), and [Keep a shorter "
+"history](#keep-a-shorter-history) continue `main`. After you add all of "
+"them, run `stack exec -- ghc -Wall -Werror -threaded -rtsopts Main.hs -o "
+"simulation-example` in the project directory, then run `./simulation-"
+"example`. The program first prints the balances at the end of each period, "
+"then the output shown in those three sections."
+msgstr ""
+"[仕訳帳を検査する](#check-the-journal), [エージェントを並列に評価する]"
+"(#evaluate-the-agents-in-parallel), [仕訳を残す期間を短くする](#keep-a-"
+"shorter-history)にあるコードブロックは `main` の続きです. すべて追加したら, "
+"プロジェクトのディレクトリで `stack exec -- ghc -Wall -Werror -threaded "
+"-rtsopts Main.hs -o simulation-example` を実行してください. 次に `./"
+"simulation-example` を実行してください. プログラムはまず各期末の残高を表示"
+"し, 続いてこの 3 つの節に示す結果を表示します."
+
+#: src/simulation/model.md:279
+msgid "Check the journal"
+msgstr "仕訳帳を検査する"
+
+#: src/simulation/model.md:281
+msgid ""
+"`post` rejects negative amounts, infinities, `NaN`, and amounts above "
+"2<sup>900</sup>. It does not check that debits equal credits. Compare the "
+"debit and credit totals of each accounting entity:"
+msgstr ""
+"`post` は負の金額, 無限大, `NaN`, 2<sup>900</sup> を超える金額を拒否します. "
+"借方と貸方の合計が一致するかどうかは検査しません. 会計主体ごとに借方と貸方の"
+"合計を比較してください:"
+
+#: src/simulation/model.md:286
+msgid "\"Debit and credit totals of \""
+msgstr "\"Debit and credit totals of \""
+
+#: src/simulation/model.md:287
+msgid "\"Every record is balanced\""
+msgstr "\"Every record is balanced\""
+
+#: src/simulation/model.md:300
+msgid ""
+"Business 1 debits the opening deposit, the cash withdrawn, and the wages, "
+"10,000 yen each. Check each accounting entity separately, because an "
+"imbalance in one record could offset an imbalance in another. The totals "
+"cover the opening entries and all four periods together, so two errors that "
+"offset each other within one accounting entity's record remain undetected. "
+"The totals are whole numbers of yen, so the program compares them with `==`. "
+"If your model records fractional amounts, compare the totals within a "
+"tolerance."
+msgstr ""
+"事業者 1 は期首の預金, 引き出した現金, 賃金を借方に記入します. 金額はそれぞ"
+"れ 10,000 円です. ある会計主体の貸借の差額が別の会計主体の差額と相殺されるこ"
+"とがあるため, 会計主体ごとに検査してください. ここでは期首の仕訳と 4 期分の仕"
+"訳をまとめて合計します. そのため, 同じ会計主体の記録で 2 つの誤りが相殺される"
+"と検出できません. 合計は円単位の整数なので, プログラムでは `==` で比較しま"
+"す. モデルで端数を含む金額を記録する場合は, 合計の差が許容誤差の範囲内にある"
+"かどうかを確認してください."
+
+#: src/simulation/model.md:302
+msgid "Evaluate the agents in parallel"
+msgstr "エージェントを並列に評価する"
+
+#: src/simulation/model.md:304
+msgid ""
+"By default, the simulation evaluates the agents one at a time. Pass "
+"`withParallelAgents` to `runModelWith` to evaluate the agents of each stage "
+"in parallel:"
+msgstr ""
+"既定では, シミュレーションでエージェントを 1 つずつ評価します. 各段階でエー"
+"ジェントを並列に評価するには, `runModelWith` に `withParallelAgents` を渡して"
+"ください:"
+
+#: src/simulation/model.md:308
+msgid "\"Parallel evaluation gives the same rows\""
+msgstr "\"Parallel evaluation gives the same rows\""
+
+#: src/simulation/model.md:318
+msgid ""
+"The library divides the agents into batches. You choose the number of cores "
+"when you start the program. For example, `./simulation-example +RTS -N4` "
+"uses up to four cores. The `-N` option requires a program compiled with `-"
+"threaded` and `-rtsopts`."
+msgstr ""
+"ライブラリはエージェントをいくつかの組に分けて評価します. プログラムの起動時"
+"にコア数を指定します. 例えば `./simulation-example +RTS -N4` では最大 4 コア"
+"を使います. `-N` オプションを使うには, `-threaded` と `-rtsopts` を指定してプ"
+"ログラムをコンパイルしてください."
+
+#: src/simulation/model.md:320
+msgid ""
+"For the same model, periods, and seed, the results are identical to those of "
+"the default evaluation for every number of cores, as long as every "
+"computation in the model terminates and raises no exception. See "
+"[`withParallelAgents`](https://hackage.haskell.org/package/exchangealgebra-"
+"simulation/docs/ExchangeAlgebra-Simulation-Model.html#v:withParallelAgents) "
+"for the exact condition."
+msgstr ""
+"モデル, 実行する期, 乱数の種が同じなら, コア数にかかわらず既定の評価と同じ結"
+"果が得られます. ただし, モデル内のすべての計算が終了し, 例外が発生しないこと"
+"が条件です. 条件の詳細は [`withParallelAgents`](https://hackage.haskell.org/"
+"package/exchangealgebra-simulation/docs/ExchangeAlgebra-Simulation-"
+"Model.html#v:withParallelAgents) を参照してください."
+
+#: src/simulation/model.md:322
+msgid ""
+"Starting parallel work takes time. Each business in this example performs "
+"only a few operations, so parallel evaluation can take longer than the "
+"default. Use it for a model with many agents or long computations in each "
+"agent, and measure the time with and without it."
+msgstr ""
+"並列処理を開始するには時間がかかります. この例では各事業者が行う操作が少ない"
+"ため, 並列評価の方が既定の評価よりも時間がかかることがあります. エージェント"
+"が多いモデルや, エージェントごとの計算に時間がかかるモデルで並列評価を使って"
+"ください. 並列評価を使う場合と使わない場合の両方で実行時間を測ってください."
+
+#: src/simulation/model.md:324
+msgid ""
+"**Caution:** On Apple silicon, a program that runs on several cores can, in "
+"rare cases, crash with a segmentation fault, usually soon after it starts. "
+"The cause is [a defect in the runtime system of GHC](https://"
+"gitlab.haskell.org/ghc/ghc/-/issues/28001), which also affects programs that "
+"do not use this package. If the program crashes in this way, run it again."
+msgstr ""
+"**注意:** Apple silicon で複数のコアを使ってプログラムを実行すると, まれにセ"
+"グメンテーション違反で異常終了することがあります. 多くの場合, 起動直後に発生"
+"します. 原因は [GHC のランタイムシステムの不具合](https://gitlab.haskell.org/"
+"ghc/ghc/-/issues/28001)です. このパッケージを使わないプログラムでも発生しま"
+"す. このように異常終了した場合は, プログラムをもう一度実行してください."
+
+#: src/simulation/model.md:326
+msgid "Keep a shorter history"
+msgstr "仕訳を残す期間を短くする"
+
+#: src/simulation/model.md:328
+msgid ""
+"By default, the journal keeps the entries of every period, so it grows with "
+"the length of the run. Pass `withRetention` to replace the entries of old "
+"periods with the resulting balances:"
+msgstr ""
+"既定では全期の仕訳を仕訳帳に残すため, 実行期間が長くなるほど仕訳帳は大きくな"
+"ります. 以前の期に記録した仕訳を, その仕訳から求めた残高で置き換えるには, "
+"`withRetention` を渡してください:"
+
+#: src/simulation/model.md:333
+msgid "\"A shorter history gives the same rows\""
+msgstr "\"A shorter history gives the same rows\""
+
+#: src/simulation/model.md:337
+msgid "\"Notes in the full and the shorter journal\""
+msgstr "\"Notes in the full and the shorter journal\""
+
+#: src/simulation/model.md:347
+msgid ""
+"`CarryoverAfter window` keeps the entries of the most recent `window` "
+"periods, one in this example, and carries the older balances forward. The "
+"observed values stay the same because this model reads only balances. All "
+"businesses share one note for each stage and period. The full journal "
+"therefore has nine notes: one for the opening entries and two for each of "
+"the four periods. The shorter journal has three: one for the balances "
+"carried forward and two for the last period."
+msgstr ""
+"`CarryoverAfter window` は直近の `window` 期分の仕訳を残し, それより前の期の"
+"残高を繰り越します. この例では直近の 1 期分を残します. このモデルで読み取るの"
+"は残高だけなので, 観測値は変わりません. 各期の各段階で, すべての事業者が 1 つ"
+"の摘要を共有します. したがって, 全期の仕訳を残した仕訳帳には摘要が 9 つありま"
+"す. 期首の仕訳に 1 つ, 4 期のそれぞれに 2 つずつです. 直近の仕訳だけを残した"
+"仕訳帳には摘要が 3 つあります. 繰り越した残高に 1 つ, 最終期に 2 つです."
+
+#: src/simulation/model.md:349
+msgid ""
+"The shorter journal no longer contains the entries of periods 1 to 3. Keep "
+"the full history when you need to check or print those entries after the run."
+msgstr ""
+"直近の仕訳だけを残した仕訳帳には, 第 1 期から第 3 期までの仕訳はありません. "
+"実行後にこれらの仕訳を検査したり表示したりする必要がある場合は, 全期の仕訳を"
+"残してください."
+
+#: src/simulation/model.md:351
+msgid ""
+"Tested with exchangealgebra-0.8.1.1 and exchangealgebra-simulation-0.1.1.0 "
+"on 2026-12-28."
+msgstr ""
+"2026-12-28 に exchangealgebra-0.8.1.1 と exchangealgebra-simulation-0.1.1.0 "
+"で検証しました."
+
+#: src/simulation/model.md:357
+msgid "`ModelSig` instance"
+msgstr "`ModelSig` インスタンス"
+
+#: src/simulation/model.md:357
+msgid ""
+"Select the types of the stages (`EventT`), the agent keys (`KeyT`), and the "
+"base (`BaseT`), and define `stageOf`. The other types and methods have "
+"defaults."
+msgstr ""
+"段階 (`EventT`), エージェントのキー (`KeyT`), 基底 (`BaseT`) の型を指定し, "
+"`stageOf` を定義します. 他の型とメソッドには既定の定義があります."
+
+#: src/simulation/model.md:358
+msgid "`Partition` instance"
+msgstr "`Partition` インスタンス"
+
+#: src/simulation/model.md:358
+msgid ""
+"Give the key under which the simulation groups the balances of each base."
+msgstr "基底ごとの残高をまとめるためにシミュレーションで使うキーを指定します."
+
+#: src/simulation/model.md:359
+msgid "`stage action`"
+msgstr "`stage action`"
+
+#: src/simulation/model.md:359
+msgid ""
+"Run the action for every agent of the stage with the balances at the start "
+"of the stage."
+msgstr ""
+"段階が始まる時点の残高を使って, その段階の各エージェントについてアクションを"
+"実行します."
+
+#: src/simulation/model.md:360
+msgid "`post entries`"
+msgstr "`post entries`"
+
+#: src/simulation/model.md:360
+msgid ""
+"Record entries under the current stage and period. An invalid amount stops "
+"the run with an error. A zero amount adds nothing."
+msgstr ""
+"現在の段階と期を摘要に記して仕訳を記録します. 金額が不正ならエラーで実行を中"
+"止します. 金額が 0 なら何も加えません."
+
+#: src/simulation/model.md:361
+msgid "`Setup`"
+msgstr "`Setup`"
+
+#: src/simulation/model.md:361
+msgid ""
+"Collect the parameters, agents, shared state, and opening entries of a model."
+msgstr "モデルのパラメータ, エージェント, 共有状態, 期首の仕訳をまとめます."
+
+#: src/simulation/model.md:362
+msgid "`atStart batches`"
+msgstr "`atStart batches`"
+
+#: src/simulation/model.md:362
+msgid "Record the opening entries before the first period."
+msgstr "最初の期が始まる前に期首の仕訳を記録します."
+
+#: src/simulation/model.md:363
+msgid "`Run (first, last) seed`"
+msgstr "`Run (first, last) seed`"
+
+#: src/simulation/model.md:363
+msgid "Set the first and last periods, both included, and the random seed."
+msgstr ""
+"最初の期と最後の期を指定し, 両方を実行期間に含めます. 乱数の種も指定します."
+
+#: src/simulation/model.md:364
+msgid "`observeAgents point label reading`"
+msgstr "`observeAgents point label reading`"
+
+#: src/simulation/model.md:364
+msgid "Read one value for each agent at the selected point of each period."
+msgstr "各期の指定した時点で, エージェントごとに 1 つの値を読み取ります."
+
+#: src/simulation/model.md:365
+msgid "`observeTotal point label reading`"
+msgstr "`observeTotal point label reading`"
+
+#: src/simulation/model.md:365
+msgid ""
+"Read one value for the whole model at the selected point of each period."
+msgstr "各期の指定した時点で, モデル全体で 1 つの値を読み取ります."
+
+#: src/simulation/model.md:366
+msgid "`finalJournals`"
+msgstr "`finalJournals`"
+
+#: src/simulation/model.md:366
+msgid ""
+"Add the accounting journal and the contract journal, as they are at the end "
+"of the run, to the report."
+msgstr "実行終了時の会計仕訳帳と契約仕訳帳をレポートに加えます."
+
+#: src/simulation/model.md:367
+msgid "`runModel setup run observation`"
+msgstr "`runModel setup run observation`"
+
+#: src/simulation/model.md:367
+msgid ""
+"Run the model and return a `Report`, or an error if the setup, the run, or "
+"an entry is rejected."
+msgstr ""
+"モデルを実行し, `Report` を返します. 設定, 実行, 仕訳のいずれかが拒否された場"
+"合はエラーを返します."
+
+#: src/simulation/model.md:368
+msgid "`runModelWith change setup run observation`"
+msgstr "`runModelWith change setup run observation`"
+
+#: src/simulation/model.md:368
+msgid ""
+"Run the model after changing how it runs, for example with "
+"`withParallelAgents` or `withRetention policy`."
+msgstr ""
+"`withParallelAgents` や `withRetention policy` などで実行方法を変えてから, モ"
+"デルを実行します."
+
+#: src/simulation/model.md:370
+msgid ""
+"For models with contracts, trade networks, input-output tables, or output "
+"files, see the [exchangealgebra-simulation package](https://"
+"hackage.haskell.org/package/exchangealgebra-simulation)."
+msgstr ""
+"契約, 取引網, 産業連関表, 出力ファイルを使うモデルについては, "
+"[exchangealgebra-simulation パッケージ](https://hackage.haskell.org/package/"
+"exchangealgebra-simulation)を参照してください."

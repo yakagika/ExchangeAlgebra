@@ -43,3 +43,7 @@
 
 - [Reading journals from CSV](io/input.md)
 - [Writing books and statements](io/output.md)
+
+# Simulation
+
+- [Simulating withdrawals over several periods](simulation/model.md)

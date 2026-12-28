@@ -2,7 +2,7 @@
 
 Define your own account title type when your chart needs an account outside `AccountTitles` or when you close to a different equity account. A sole proprietor's chart, for example, can close revenue and expenses to owner's capital (`OwnersCapital`) in place of the built-in closing target, `RetainedEarnings`.
 
-Use exchangealgebra-0.8.1.0 in the project prepared in [Add the package to a Stack project](../usage/installation.md#add-the-package-to-a-stack-project). The example starts with an adjusted ledger for a shop and ends with a credit balance of 600 in owner's capital.
+Use exchangealgebra-0.8.1.1 in the project prepared in [Add the package to a Stack project](../usage/installation.md#add-the-package-to-a-stack-project). The example starts with an adjusted ledger for a shop and ends with a credit balance of 600 in owner's capital.
 
 ## Define the account title type
 
@@ -76,7 +76,7 @@ The first two lines report the target checks. The sales and cost of goods sold a
 {{#include ../../code/custom-titles.expected}}
 ```
 
-Tested with exchangealgebra-0.8.1.0 on 2026-12-24.
+Tested with exchangealgebra-0.8.1.1 on 2026-12-28.
 
 ## Use the JCCI chart
 
@@ -103,7 +103,7 @@ stack exec -- ghc -Wall -Werror Main.hs -o jcci-titles
 {{#include ../../code/jcci-titles.expected}}
 ```
 
-Tested with exchangealgebra-0.8.1.0 on 2026-12-24.
+Tested with exchangealgebra-0.8.1.1 on 2026-12-28.
 
 ## Use the JCCI grade 1 chart
 
@@ -142,7 +142,7 @@ After closing, cash has a debit balance of 600 and finished goods has a debit ba
 {{#include ../../code/jcci-grade1-titles.expected}}
 ```
 
-Tested with exchangealgebra-0.8.1.0 on 2026-12-24.
+Tested with exchangealgebra-0.8.1.1 on 2026-12-28.
 
 ## Use the US GAAP chart
 
@@ -189,7 +189,7 @@ Retained earnings shows 170, which is the operating income of 150 plus the reali
 {{#include ../../code/us-gaap-titles.expected}}
 ```
 
-Tested with exchangealgebra-0.8.1.0 on 2026-12-24.
+Tested with exchangealgebra-0.8.1.1 on 2026-12-28.
 
 ## Move a JCCI ledger to the US GAAP chart
 
@@ -245,4 +245,4 @@ Cash shows 750, which is 500 from `JcciGrade1.Cash` and 250 from `JcciGrade1.Dep
 {{#include ../../code/jcci-to-us-gaap.expected}}
 ```
 
-Tested with exchangealgebra-0.8.1.0 on 2026-12-26.
+Tested with exchangealgebra-0.8.1.1 on 2026-12-28.

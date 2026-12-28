@@ -14,8 +14,9 @@ ROOT = SITE.parent
 BOOK = SITE / "book"
 CODE = SITE / "code"
 API_MAP = SITE / "api-map.tsv"
+LIBRARIES = ("exchangealgebra", "exchangealgebra-simulation")
 GHC_PACKAGES = ("base", "exchangealgebra", "time")
-GHC_PACKAGE_FLAGS = tuple(flag for package in GHC_PACKAGES for flag in ("-package", package))
+SIMULATION_PACKAGES = ("exchangealgebra-simulation", "binary", "containers", "deepseq", "random")
 API_COLUMNS = ("chapter", "source", "module", "identifier")
 PROGRAMS = sorted(CODE.glob("*.hs"))
 INCLUDE = re.compile(r"\{\{#include\s+([^\s:]+\.hs)(?=[:\s}])[^}]*\}\}")
@@ -58,22 +59,23 @@ class StackProject:
             **kwargs,
         )
 
-    def build(self, target):
-        self.stack("build", target, check=True, stdout=sys.stderr)
+    def build(self, *targets):
+        self.stack("build", *targets, check=True, stdout=sys.stderr)
 
     def query(self, *args):
         return self.stack("exec", "--", *args, check=True, capture_output=True, text=True).stdout
 
-    def package(self, field):
-        return self.query("ghc-pkg", "field", "exchangealgebra", field, "--simple-output").split()
+    def package(self, name, field):
+        return self.query("ghc-pkg", "field", name, field, "--simple-output").split()
 
 
-def hackage_project(version):
-    config = BOOK / "hackage" / version / "stack.yaml"
+def hackage_project(version, simulation):
+    config = BOOK / "hackage" / f"{version}-{simulation}" / "stack.yaml"
     config.parent.mkdir(parents=True, exist_ok=True)
     contents = (
         "resolver: lts-24.65\npackages: []\nextra-deps:\n"
         f"- exchangealgebra-{version}\n"
+        f"- exchangealgebra-simulation-{simulation}\n"
     )
     if not config.exists() or config.read_text(encoding="utf-8") != contents:
         with TemporaryDirectory(dir=config.parent) as directory:
@@ -81,11 +83,29 @@ def hackage_project(version):
             temporary.write_text(contents, encoding="utf-8")
             temporary.replace(config)
     project = StackProject(config)
-    project.build("exchangealgebra")
-    versions = project.package("version")
-    if versions != [version]:
-        raise ValueError(f"Expected exchangealgebra {version}, found {versions}")
+    project.build(*LIBRARIES)
+    for name, expected in zip(LIBRARIES, (version, simulation)):
+        versions = project.package(name, "version")
+        if versions != [expected]:
+            raise ValueError(f"Expected {name} {expected}, found {versions}")
     return project
+
+
+def module_package(module):
+    if module == "ExchangeAlgebra.Simulation" or module.startswith("ExchangeAlgebra.Simulation."):
+        return "exchangealgebra-simulation"
+    return "exchangealgebra"
+
+
+def package_flags(packages):
+    return [flag for package in packages for flag in ("-package", package)]
+
+
+def program_flags(source):
+    imports = ALIASED_IMPORT.findall(source.read_text(encoding="utf-8"))
+    if any(module_package(module) == "exchangealgebra-simulation" for module, _ in imports):
+        return package_flags(GHC_PACKAGES + SIMULATION_PACKAGES)
+    return package_flags(GHC_PACKAGES)
 
 
 def compile_program(project, source, directory, *, strict=False):
@@ -93,7 +113,7 @@ def compile_program(project, source, directory, *, strict=False):
     flags = ["-Werror", "-ddump-minimal-imports", "-dumpdir", f"{directory}/"] if strict else []
     return project.stack(
         "exec", "--", "ghc", "-Wall", "-fforce-recomp", "-hide-all-packages",
-        *GHC_PACKAGE_FLAGS, *flags,
+        *program_flags(source), *flags,
         "-outputdir", str(directory), "-o", str(directory / "program"), str(source),
         capture_output=True,
     )
@@ -130,7 +150,7 @@ def export_groups(project, module):
     # Read the exports section of the package interface, as the repo's
     # export-surface checker does. Keep each parent and its bundled names.
     directories = shlex.split(project.query(
-        "ghc-pkg", "field", "exchangealgebra", "import-dirs", "--simple-output"
+        "ghc-pkg", "field", module_package(module), "import-dirs", "--simple-output"
     ))
     relative = Path(*module.split(".")).with_suffix(".hi")
     interface, = [Path(directory) / relative for directory in directories
@@ -157,7 +177,7 @@ def wildcard_imports(project, source, directory, wildcards, groups):
     # The renamed body identifies the resolved names independently of aliases.
     renamed = project.query(
         "ghc", "-fno-code", "-fforce-recomp", "-hide-all-packages",
-        *GHC_PACKAGE_FLAGS, "-ddump-rn", "-dppr-debug",
+        *program_flags(source), "-ddump-rn", "-dppr-debug",
         "-outputdir", str(directory), str(source),
     )
     if "==================== Renamer " not in renamed:
