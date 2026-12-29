@@ -1,6 +1,9 @@
 <script type="text/x-mathjax-config">
 MathJax.Hub.Config({
-    tex2jax: { inlineMath: [['$', '$'], ['\\(', '\\)']] }
+    tex2jax: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
+    // Use the TeX web fonts even when STIX fonts are installed. Browsers can
+    // fail to match the installed STIX names, and the subscripts then overlap.
+    "HTML-CSS": { availableFonts: [], webFont: "TeX" }
 });
 </script>
 <style>
