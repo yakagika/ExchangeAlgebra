@@ -3,8 +3,7 @@
 -- | Validates trade-network support for production coefficients using a caller-supplied supplier
 -- resolution. Read 'mkNetworkWithSuppliers' first; 'mkNetworkWithCoefficients' specializes it to
 -- domestic producers. This fixed-price input-output template layer combines ExchangeAlgebra
--- networks with "ExchangeAlgebra.Simulation.Template.InputOutput.Technology" for model validation
--- (Definition 6.8.1 and Law 6.8.1).
+-- networks with "ExchangeAlgebra.Simulation.Template.InputOutput.Technology" for model validation.
 --
 -- Layer: template (fixed-price input-output).
 module ExchangeAlgebra.Simulation.Template.InputOutput.Network
@@ -30,10 +29,9 @@ import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes
 -- * Errors
 ------------------------------------------------------------------
 
--- | Reports a production coefficient that the trade network does not support
--- (Definition 6.8.1).
+-- | Reports a production coefficient that the trade network does not support.
 data NetworkError
-  = -- | Nonzero coefficient lacks a network edge (Definition 6.8.1).
+  = -- | Nonzero coefficient lacks a network edge.
     SupportOutsideNetwork Good SectorId
   deriving stock (Eq, Show)
 
@@ -42,7 +40,7 @@ data NetworkError
 ------------------------------------------------------------------
 
 -- | Validates that the trade network supports every nonzero production coefficient, given the
--- suppliers of each good (Definition 6.8.1). The library does not know where a good comes from: the
+-- suppliers of each good. The library does not know where a good comes from: the
 -- model passes the resolution (domestic producers, or an outside supplier for an imported good).
 -- Self input needs no edge; otherwise at least one supplier of the good must supply the customer.
 mkNetworkWithSuppliers :: TradeNetwork SectorId
@@ -66,7 +64,7 @@ mkNetworkWithSuppliers network coefficients@(Coefficients table) suppliersOfGood
       ]
 
 -- | Validates that the trade network supports every nonzero production coefficient against the
--- domestic producers of the product map (Definition 6.8.1). This specializes
+-- domestic producers of the product map. This specializes
 -- 'mkNetworkWithSuppliers' with 'producersOf' as the supplier resolution.
 -- 'TradeNetwork' has a private constructor and its smart constructors preserve the no-self-loop
 -- invariant (see the module header of "ExchangeAlgebra.Simulation.Network").

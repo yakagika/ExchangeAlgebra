@@ -3,8 +3,7 @@
 -- | Validated price tables, unit conversion, and material cost tables. This fixed-price
 -- input-output template layer uses template account axes and technology coefficients; model
 -- assembly and readouts consume it. Read t'PriceTable' and its conversions first, then construct
--- t'CostTable' with 'mkCostTable'. Definitions 6.5.1--6.5.5 and Laws 6.5.1--6.5.2 state the
--- valuation contracts.
+-- t'CostTable' with 'mkCostTable'.
 --
 -- Layer: template (fixed-price input-output).
 module ExchangeAlgebra.Simulation.Template.FixedPrice.Valuation
@@ -45,15 +44,15 @@ import ExchangeAlgebra.Simulation.Template.Vocabulary.Product ( ProductMap
 -- * Errors
 ------------------------------------------------------------------
 
--- | Reports a missing positive-price invariant by good (Definition 6.5.1).
+-- | Reports a missing positive-price invariant by good.
 data ValuationError
-  = -- | Good price is non-positive or non-finite (Definition 6.5.1).
+  = -- | Good price is non-positive or non-finite.
     NonPositivePrice Good Price
-  | -- | The adopted model domain requires the diagonal coefficient below one (Definition 6.5.5).
+  | -- | The adopted model domain requires the diagonal coefficient below one.
     UnitCostUndefined SectorId InputCoefficient
-  | -- | An input good has no purchase price (Definition 6.5.5).
+  | -- | An input good has no purchase price.
     MissingPrice Good
-  | -- | A unit cost cannot be represented as a finite Double (Definition 6.5.5).
+  | -- | A unit cost cannot be represented as a finite Double.
     CostOverflow SectorId
   deriving stock (Eq, Show)
 
@@ -61,7 +60,7 @@ data ValuationError
 -- * Prices and unit conversion
 ------------------------------------------------------------------
 
--- | Validated map from goods to strictly positive Dollar-per-Amount prices (Definition 6.5.1).
+-- | Validated map from goods to strictly positive Dollar-per-Amount prices.
 -- The constructor is not exported and the type has no t'GHC.Generics.Generic' instance, so every
 -- value passed 'mkPriceTable'.
 newtype PriceTable = PriceTable (Map Good Price)
@@ -76,7 +75,7 @@ instance Binary PriceTable where
   put (PriceTable prices) = put prices
   get = get >>= either (fail . show) pure . mkPriceTable
 
--- | Rejects non-finite or non-positive prices before constructing a PriceTable (Definition 6.5.1).
+-- | Rejects non-finite or non-positive prices before constructing a PriceTable.
 mkPriceTable :: Map Good Price -> Either ValuationError PriceTable
 mkPriceTable prices = case Map.lookupMin (Map.filter invalid prices) of
   Nothing            -> Right (PriceTable prices)
@@ -84,11 +83,11 @@ mkPriceTable prices = case Map.lookupMin (Map.filter invalid prices) of
   where
     invalid price = price <= 0 || isNaN price || isInfinite price
 
--- | Looks up the Dollar-per-Amount price of a good (Definition 6.5.1).
+-- | Looks up the Dollar-per-Amount price of a good.
 priceOf :: PriceTable -> Good -> Maybe Price
 priceOf (PriceTable prices) good = Map.lookup good prices
 
--- | Converts an account balance to Dollar using its unit and good price (Definition 6.5.2).
+-- | Converts an account balance to Dollar using its unit and good price.
 -- The caller chooses the amount type, such as 'Double' for an indexed readout or 'Rational'
 -- for an exact calculation. With 'Rational', the conversion multiplies by the exact price.
 toPriceTable :: (AccountAxes a, Real v, Fractional v)
@@ -103,7 +102,7 @@ toPriceTable table key quantity = case axes key of
     (priceOf table good)
   _                           -> Right quantity
 
--- | Converts an account balance to Amount using its unit and good price (Definition 6.5.3).
+-- | Converts an account balance to Amount using its unit and good price.
 -- The amount type is the caller's, as in 'toPriceTable'.
 toAmountTable :: (AccountAxes a, Real v, Fractional v)
               => PriceTable
@@ -121,7 +120,7 @@ toAmountTable table key quantity = case axes key of
 -- * Material costs
 ------------------------------------------------------------------
 
--- | Fixed material unit costs by producing sector (Definition 6.5.5). The constructor is not
+-- | Fixed material unit costs by producing sector. The constructor is not
 -- exported and the type has no t'GHC.Generics.Generic' instance: a table is built by 'mkCostTable',
 -- or restored unchecked by the 'Binary' instance below.
 newtype CostTable = CostTable (Map SectorId Price)
@@ -137,8 +136,7 @@ instance Binary CostTable where
   put (CostTable costs) = put costs
   get = CostTable <$> get
 
--- | Solves each sector's own-product material cost in exact Rational arithmetic, rounding once
--- (Definition 6.5.5).
+-- | Solves each sector's own-product material cost in exact Rational arithmetic, rounding once.
 mkCostTable :: Coefficients -> ProductMap -> PriceTable -> Either ValuationError CostTable
 mkCostTable coefficients goods prices =
   CostTable <$> Map.traverseWithKey costFor (Map.fromAscList (productEntries goods))
@@ -162,12 +160,12 @@ mkCostTable coefficients goods prices =
           Nothing    -> Left (MissingPrice good)
           Just price -> Right (toRational input * toRational price)
 
--- | Looks up one sector's stored unit production cost (Definition 6.5.5).
+-- | Looks up one sector's stored unit production cost.
 unitCost :: CostTable -> SectorId -> Maybe Price
 unitCost (CostTable costs) sector = Map.lookup sector costs
 
--- | Values Products, RawMaterials, and Machinery Amount entries; Dollar is unchanged
--- (Definitions 6.5.5, 6.13.3 and 6.17.2 (i)). The first argument identifies the producers whose
+-- | Values Products, RawMaterials, and Machinery Amount entries; Dollar is unchanged.
+-- The first argument identifies the producers whose
 -- own goods a key holds. For these producers, the least sector is valued at its unit cost kappa_i.
 -- Other goods are valued at their purchase price. The caller chooses the amount type, such as
 -- 'Double' for an indexed side total in an observation or 'Rational' for an exact balance

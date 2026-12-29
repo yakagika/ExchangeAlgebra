@@ -21,13 +21,6 @@
 -- fixed-price transactions and readouts combine them. The template uses the generic evaluator in
 -- "ExchangeAlgebra.Simulation".
 --
--- = References to the formalization
---
--- Citations such as @(Definition 6.15.4)@ in the template modules refer to the mathematical
--- formalization that this package implements. It is not yet public. After the first release of
--- this package, the definitions will be published as a chapter of the ExchangeAlgebra manual (see
--- "ExchangeAlgebra.Simulation", section References to the formalization).
---
 -- = This module
 --
 -- The template's constraint on a model ('IOModel'), its producers, the standard ways to obtain a
@@ -287,7 +280,7 @@ readingOf prices events = do
 ------------------------------------------------------------------
 
 -- | Output of the agent this term: @min(plan, capacity)@, where the policy's capacity reads the
--- agent's input balances from the frozen view (Definitions 6.3.2 and 6.3.3). An unconstrained
+-- agent's input balances from the frozen view. An unconstrained
 -- technology returns the plan.
 --
 -- > reads     M_gi   balance of each input g held by i, in the account 'inputTitle' selects
@@ -338,7 +331,7 @@ producible partyFor policy stock ownGood plan = do
 
 -- | The production entries for @q@ units, @q J_i@ in ExchangeAlgebra notation, from the
 -- policy's unit recipe,
--- with the self input taken from the account 'SelfInputStock' names (Definition 6.17.2 (ii)):
+-- with the self input taken from the account 'SelfInputStock' names:
 --
 -- > q <Products, g_i, i, Amount> + q c_ii ^<title(g_i,g_i), g_i, i, Amount>
 -- >   + sum_{g /= g_i} q c_gi ^<RawMaterials, g, i, Amount>
@@ -361,7 +354,7 @@ output policy stock party ownGood quantity = case recipe policy
       HatSide -> Hat :< base
 
 -- | 'producible' for a model that resolved its input requirements once: the output from the input
--- stocks the stage already read, @min(plan, capacity)@ (Definitions 6.3.2 and 6.3.3). An
+-- stocks the stage already read, @min(plan, capacity)@. An
 -- unconstrained technology returns the plan.
 --
 -- > computes  q = min(plan, PV_i),  PV_i = capacity(M_.i)   policy mouth 'TechnologyPolicy'
@@ -376,14 +369,14 @@ producibleFrom policy stocks plan = case capacity policy stocks of
   Finite limit _ -> min plan limit
   Unbounded      -> plan
 
--- | What set a sector's output before the quantity floor (Definition 6.16.3).
+-- | What set a sector's output before the quantity floor.
 data ProductionBound
   = BoundByPlan                -- ^ q_raw = Plan_i: the plan, also when a capacity equals it.
   | BoundByMaterial !Good      -- ^ q_raw = PV_i < Plan_i; the binding input good.
   | BoundByEquipment !SectorId -- ^ q_raw = CAP_i < min(Plan_i, PV_i); the binding supplier.
   deriving stock (Eq, Show)
 
--- | A sector's output decision with what set it (Definition 6.16.3). The classification reads
+-- | A sector's output decision with what set it. The classification reads
 -- q_raw, before the quantity floor, so a floored output keeps the constraint that set q_raw.
 data ProductionDecision = ProductionDecision
   { pdRaw       :: !Quantity          -- ^ q_raw = min(Plan_i, PV_i, CAP_i).
@@ -395,8 +388,8 @@ data ProductionDecision = ProductionDecision
   }
   deriving stock (Eq, Show)
 
--- | The output from the plan, the material capacity and the equipment capacity, classified
--- (Definitions 6.3.2, 6.9.6 and 6.16.3). The material capacity is the technology's value for the
+-- | The output from the plan, the material capacity and the equipment capacity, classified.
+-- The material capacity is the technology's value for the
 -- stocks the stage read ('ExchangeAlgebra.Simulation.Template.InputOutput.Technology.capacity');
 -- the equipment capacity is
 -- 'ExchangeAlgebra.Simulation.Template.InputOutput.Capital.equipmentCapacity' of the opening

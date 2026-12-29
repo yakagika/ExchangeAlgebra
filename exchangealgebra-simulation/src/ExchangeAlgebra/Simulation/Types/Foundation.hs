@@ -101,55 +101,54 @@ import ExchangeAlgebra.Simulation.Ledger.Indexed ( Ledger
 -- * Generic quantities and axes
 ------------------------------------------------------------------
 
--- | Stable selector name used to validate record schedules and writes (Definitions 4.3--4.6).
+-- | Stable selector name used to validate record schedules and writes.
 type FieldName        = Text
 
--- | Integer identity for a model agent (Definition 1.3).
+-- | Integer identity for a model agent.
 newtype AgentId = AgentId Int
   deriving stock (Eq, Ord, Show, Generic)
   deriving anyclass (Binary, NFData, Hashable)
 
--- | Zero-based position of a stage in the validated schedule (Definition 4.3).
+-- | Zero-based position of a stage in the validated schedule.
 newtype StageIx = StageIx Int
   deriving stock (Eq, Ord, Show, Generic)
   deriving anyclass (Binary, NFData)
 
--- | Zero-based run-relative term coordinate used for generator derivation (Definition 2.2).
+-- | Zero-based run-relative term coordinate used for generator derivation.
 newtype TermIx = TermIx Int
   deriving stock (Eq, Ord, Show, Generic)
   deriving anyclass (Binary, NFData)
 
--- | Zero-based ascending agent coordinate used for generator derivation (Definition 2.2).
+-- | Zero-based ascending agent coordinate used for generator derivation.
 newtype AgentIx = AgentIx Int
   deriving stock (Eq, Ord, Show, Generic)
   deriving anyclass (Binary, NFData)
 
--- | Term boundary at which a record field rule may derive its value (Definitions 4.3--4.4). A
+-- | Term boundary at which a record field rule may derive its value. A
 -- value derived right after a stage is not a record field: it is an event
--- 'ExchangeAlgebra.Simulation.Internal.Update' passed to the later stages as their environment
--- (Definition 4.5).
+-- 'ExchangeAlgebra.Simulation.Internal.Update' passed to the later stages as their environment.
 data At
-  = AtTermStart -- ^ Boundary before the first stage (Definition 4.3).
-  | AtTermEnd   -- ^ Boundary after the final stage (Definition 4.3).
+  = AtTermStart -- ^ Boundary before the first stage.
+  | AtTermEnd   -- ^ Boundary after the final stage.
   deriving stock (Eq, Ord, Show, Generic)
   deriving anyclass (Binary, NFData)
 
--- | Random-generator namespace of the evaluator's callbacks (Definition 2.2). With @s@ the
+-- | Random-generator namespace of the evaluator's callbacks. With @s@ the
 -- schedule length (active events plus the settlement), 'slotIndex' gives every slot its own
 -- number, except one documented alias: 'SlotTermEnd' and @'SlotDerive' 'AtTermEnd'@ name the
 -- same number, because both name the term-end derivation (the evaluator's term end and the
 -- record replay use one name each and must draw the same generator).
 data Slot
-  = SlotStage StageIx  -- ^ Per-stage callback namespace (Definition 2.2).
-  | SlotAfter StageIx  -- ^ Environment update right after the indexed stage (Definition 2.2).
-  | SlotDerive At      -- ^ Record-derivation namespace for one term boundary (Definition 2.2).
+  = SlotStage StageIx  -- ^ Per-stage callback namespace.
+  | SlotAfter StageIx  -- ^ Environment update right after the indexed stage.
+  | SlotDerive At      -- ^ Record-derivation namespace for one term boundary.
   | SlotTermEnd        -- ^ Term-end record derivation; alias of @'SlotDerive' 'AtTermEnd'@.
-  | SlotUpdate         -- ^ End-of-term update namespace (Definition 2.2).
-  | SlotInit           -- ^ Initial-record construction namespace (Definition 2.2).
+  | SlotUpdate         -- ^ End-of-term update namespace.
+  | SlotInit           -- ^ Initial-record construction namespace.
   | SlotCommon         -- ^ End-of-term update of the shared state.
   deriving stock (Eq, Show)
 
--- | Encodes a generator slot as an integer beyond all stage indices (Definition 2.2).
+-- | Encodes a generator slot as an integer beyond all stage indices.
 --
 -- Law (subject 'slotIndex'; preconditions: @1 <= s <= (maxBound - 4) `div` 2@ (so that no
 -- number overflows 'Int'), @1 <= i <= s@ for @'SlotStage' i@ and
@@ -166,20 +165,19 @@ slotIndex s SlotUpdate               = 2 * s + 2
 slotIndex s SlotInit                 = 2 * s + 3
 slotIndex s SlotCommon               = 2 * s + 4
 
--- | Supplies successor, distance, and domain validation for an absolute time axis (Definition 1.3).
+-- | Supplies successor, distance, and domain validation for an absolute time axis.
 class Ord t => TimeAxis t where
-  -- | Returns the immediate successor on the valid axis (Definition 1.3).
+  -- | Returns the immediate successor on the valid axis.
   nextTerm :: t -> t
   -- | Returns the exact number of successor steps between two terms.
   termDiff :: t -> t -> Integer
   -- | Returns the immediate predecessor on the valid axis.
   prevTerm :: t -> t
-  -- | Reports whether a term, including the final sentinel, belongs to the model domain
-  -- (Definition 1.3).
+  -- | Reports whether a term, including the final sentinel, belongs to the model domain.
   termInDomain :: t -> Bool
   termInDomain _ = True
 
--- | Validated absolute model period excluding the reserved sentinel (Definition 1.3). The
+-- | Validated absolute model period excluding the reserved sentinel. The
 -- constructor is not exported and the type has no 'Generic' instance, so a term outside the
 -- library is built by 'mkTerm' or the 'TimeAxis' steps only.
 newtype Term = Term Int
@@ -200,45 +198,44 @@ instance Binary Term where
   put (Term n) = put n
   get = Term <$> get
 
--- | Largest permitted absolute Term magnitude before the reserved sentinel (Definition 1.3).
+-- | Largest permitted absolute Term magnitude before the reserved sentinel.
 termLimit :: Int
 termLimit = 2 ^ (40 :: Int)
 
--- | Validates an absolute period against both bounds and the sentinel (Definition 1.3).
+-- | Validates an absolute period against both bounds and the sentinel.
 mkTerm :: Int -> Either TypesError Term
 mkTerm n
   | abs (toInteger n) <= toInteger termLimit = Right (Term n)
   | otherwise                                = Left (TermOutOfDomain n)
 
--- | Builds a Term from a non-negative period below 2^32 (Definition 1.3). Total: every Word32 lies
+-- | Builds a Term from a non-negative period below 2^32. Total: every Word32 lies
 -- inside the 'termLimit' bound of 2^40, so no check is needed. Use 'mkTerm' only for an Int that
 -- comes from outside input and may be negative or out of range.
 toTerm :: Word32 -> Term
 toTerm = Term . fromIntegral
 
--- | Returns the absolute integer represented by a validated Term (Definition 1.3).
+-- | Returns the absolute integer represented by a validated Term.
 unTerm :: Term -> Int
 unTerm (Term n) = n
 
--- | Advances and measures validated absolute Terms while rejecting the sentinel (Definition 1.3).
+-- | Advances and measures validated absolute Terms while rejecting the sentinel.
 instance TimeAxis Term where
   nextTerm (Term n)     = Term (n + 1)
   termDiff (Term a) (Term b) = toInteger b - toInteger a
   prevTerm (Term n)     = Term (n - 1)
   termInDomain (Term n) = abs (toInteger n) <= toInteger termLimit
 
--- | Supplies the reserved minimum-bound wildcard for ExchangeAlgebra term matching
--- (Definition 3.2).
+-- | Supplies the reserved minimum-bound wildcard for ExchangeAlgebra term matching.
 instance Element Term where wildcard = Term minBound
 
--- | Declares Term as an ExchangeAlgebra journal base axis (Definition 3.2).
+-- | Declares Term as an ExchangeAlgebra journal base axis.
 instance BaseClass Term
 
--- | Uses the reserved minimum-bound Term as the ExchangeAlgebra plank note (Definition 3.2).
+-- | Uses the reserved minimum-bound Term as the ExchangeAlgebra plank note.
 instance Note Term where plank = Term minBound
 
--- | Strictly positive number of terms used for demand-window capacity (Definition 6.4.1),
--- retention windows, and carryover intervals (Definition 3.2).
+-- | Strictly positive number of terms used for demand-window capacity,
+-- retention windows, and carryover intervals.
 -- The constructor is not exported and the type has no 'Generic' instance.
 newtype WindowLength = WindowLength Int
   deriving stock (Eq, Ord, Show)
@@ -253,51 +250,50 @@ instance Binary WindowLength where
   put (WindowLength n) = put n
   get = get >>= either (fail . show) pure . mkWindowLength
 
--- | Rejects zero or negative demand-window capacities (Definition 6.4.1), retention windows,
--- and carryover intervals (Definition 3.2).
+-- | Rejects zero or negative demand-window capacities, retention windows,
+-- and carryover intervals.
 mkWindowLength :: Int -> Either TypesError WindowLength
 mkWindowLength n
   | n >= 1    = Right (WindowLength n)
   | otherwise = Left (WindowLengthNotPositive n)
 
--- | Returns the positive term count for a demand-window capacity (Definition 6.4.1),
--- retention window, or carryover interval (Definition 3.2).
+-- | Returns the positive term count for a demand-window capacity,
+-- retention window, or carryover interval.
 unWindowLength :: WindowLength -> Int
 unWindowLength (WindowLength n) = n
 
 -- | The window of exactly one term, valid by construction; the retention default of models whose
--- readers only need the current term (Definition 3.2).
+-- readers only need the current term.
 singleTermWindow :: WindowLength
 singleTermWindow = WindowLength 1
 
--- | Note types the evaluator can build without knowing a model's event vocabulary
--- (Definition 3.2).
+-- | Note types the evaluator can build without knowing a model's event vocabulary.
 -- The note type alone determines how an event and a term combine and which note marks a
 -- retained-balance carryover, so this is a class rather than a value passed with every model.
 --
 -- Laws: @periodOf (noteAt e t) == t@ and @periodOf (carryoverNote t) == t@ for
 -- every event @e@ and in-domain term @t@.
 class HasNotePeriod n => TermNote n where
-  -- | Event vocabulary carried by the note (Definition 3.2).
+  -- | Event vocabulary carried by the note.
   type EventOf n :: Type
-  -- | Pairs an event with the absolute term it occurred in (Definition 3.2).
+  -- | Pairs an event with the absolute term it occurred in.
   noteAt        :: EventOf n -> PeriodOf n -> n
-  -- | Note of the balance entry that replaces expired history at a cut-off term (Definition 3.2).
+  -- | Note of the balance entry that replaces expired history at a cut-off term.
   carryoverNote :: PeriodOf n -> n
   -- | Recognizes reserved initialization notes, excluded from settlement flows.
   isInitialNote :: n -> Bool
   -- | Recognizes reserved initialization and carryover events in a note vocabulary.
   reservedEvent :: Proxy n -> EventOf n -> Bool
 
--- | Lifecycle events surrounding a model's own vocabulary (Definition 3.2).
+-- | Lifecycle events surrounding a model's own vocabulary.
 -- Laws: for every lawful event type, Show preserves model names exactly, and Ord orders
 -- Init before all Model values, then Carryover, then Settlement. Binary round trips preserve
 -- equality for all values; these laws require no numeric tolerance.
 data KitEvent e
-  = Init         -- ^ Initial-world posting (Definitions 3.2 and 6.9).
+  = Init         -- ^ Initial-world posting.
   | Model e      -- ^ Posting of a model-defined intra-term event.
-  | Carryover    -- ^ Retained balance replacing expired history (Definition 3.2).
-  | Settlement   -- ^ Term-end closing into retained earnings (Definition 6.6.1).
+  | Carryover    -- ^ Retained balance replacing expired history.
+  | Settlement   -- ^ Term-end closing into retained earnings.
   deriving stock (Eq, Ord, Generic)
   deriving anyclass (Hashable, Binary, NFData)
 
@@ -312,7 +308,7 @@ instance Show e => Show (KitEvent e) where
 instance (Show e, Ord e, Hashable e, Typeable e) => Note (KitEvent e) where
   plank = Init
 
--- | Notes over any lawful model enumeration and term axis (Definition 3.2).
+-- | Notes over any lawful model enumeration and term axis.
 instance (Show e, Ord e, Hashable e, Typeable e, Note t)
       => TermNote (KitEvent e, t) where
   type EventOf (KitEvent e, t) = KitEvent e
@@ -321,15 +317,15 @@ instance (Show e, Ord e, Hashable e, Typeable e, Note t)
   isInitialNote (event, _) = event == Init
   reservedEvent _ event = event == Init || event == Carryover
 
--- | Exact Rational bound of the model's conversion domain (Definition 3.3).
+-- | Exact Rational bound of the model's conversion domain.
 doubleBound :: Rational
 doubleBound = 2 ^ (1000 :: Int)
 
--- | Tests an exact Rational against the Double conversion domain (Definition 3.2).
+-- | Tests an exact Rational against the Double conversion domain.
 signedDomain :: Rational -> Bool
 signedDomain r = abs r <= doubleBound
 
--- | Converts an exact signed value to Double using nearest-even rounding (Definition 3.2).
+-- | Converts an exact signed value to Double using nearest-even rounding.
 fromSigned :: Rational -> Either NumericError Double
 fromSigned r
   | not (signedDomain r)   = Left (OutOfDomain r)
@@ -340,14 +336,13 @@ fromSigned r
     x :: Double
     x = fromRational r
 
--- | Converts to the greatest Double no larger than the exact input (Definition 3.2).
+-- | Converts to the greatest Double no larger than the exact input.
 fromSignedFloor :: Rational -> Either NumericError Double
 fromSignedFloor r = do
   x <- fromSigned r
   pure $ if toRational x <= r then x else predecessor x
 
--- | Recovers the exact Rational represented by a finite Double, including -0.0 as zero
--- (Definition 3.2).
+-- | Recovers the exact Rational represented by a finite Double, including -0.0 as zero.
 toSigned :: Double -> Either NumericError Rational
 toSigned x
   | isInfinite x || isNaN x = Left NotFinite
@@ -364,7 +359,7 @@ addSignedQuantity base addition = do
   when (total < 0) (Left (OutOfDomain total))
   fromSigned total
 
--- | Returns the immediately preceding finite Double across binade boundaries (Definition 3.3).
+-- | Returns the immediately preceding finite Double across binade boundaries.
 predecessor :: Double -> Double
 predecessor x
   | x == 0 = castWord64ToDouble 0x8000000000000001
@@ -379,22 +374,22 @@ predecessor x
 newtype IdentifierError a = NegativeIdentifier a
   deriving stock (Eq, Show)
 
--- | Reports invalid absolute terms or non-positive window lengths (Definition 1.3).
+-- | Reports invalid absolute terms or non-positive window lengths.
 data TypesError
-  = TermOutOfDomain Int          -- ^ Absolute period violates the Term domain (Definition 1.3).
-  | WindowLengthNotPositive Int  -- ^ Demand-window capacity is not positive (Definition 6.4.1).
+  = TermOutOfDomain Int          -- ^ Absolute period violates the Term domain.
+  | WindowLengthNotPositive Int  -- ^ Demand-window capacity is not positive.
   deriving stock (Eq, Show)
 
--- | Reports non-finite, out-of-domain, or unrepresentable numeric values (Definition 3.3).
+-- | Reports non-finite, out-of-domain, or unrepresentable numeric values.
 data NumericError
-  = NotFinite                          -- ^ A floating input is NaN or infinite (Definition 3.3).
-  | -- | Exact magnitude exceeds the target numeric domain (Definition 3.3).
+  = NotFinite                          -- ^ A floating input is NaN or infinite.
+  | -- | Exact magnitude exceeds the target numeric domain.
     OutOfDomain Rational
-  | -- | Exact value cannot satisfy the conversion contract (Definition 3.3).
+  | -- | Exact value cannot satisfy the conversion contract.
     Unrepresentable Rational
-  | -- | HatNot cannot participate in signed debit-credit aggregation (Definition 3.3).
+  | -- | HatNot cannot participate in signed debit-credit aggregation.
     InvalidHat
-  | -- | A wildcard account title cannot participate in valued balance aggregation (Definition 3.8).
+  | -- | A wildcard account title cannot participate in valued balance aggregation.
     InvalidTitle
   deriving stock (Eq, Show)
 
@@ -437,26 +432,25 @@ instance NumericFailure ReadoutError where
                                     (Just (readoutName problem))
                                     (readoutCause problem)
 
--- | Attaches source, absolute term, stage, and agent coordinates to an error (Definition 4.6).
+-- | Attaches source, absolute term, stage, and agent coordinates to an error.
 data Located a = Located
-  { -- | Absolute model term rendered through its Show instance (Definition 4.6).
+  { -- | Absolute model term rendered through its Show instance.
     locTerm    :: !(Maybe Text)
-  , -- | One-based stage coordinate, when applicable (Definition 4.6).
+  , -- | One-based stage coordinate, when applicable.
     locStage   :: !(Maybe StageIx)
-  , -- | Agent key rendered through its Show instance (Definition 4.6).
+  , -- | Agent key rendered through its Show instance.
     locAgent   :: !(Maybe Text)
-  , -- | Readout or field source responsible for the failure (Definition 4.6).
+  , -- | Readout or field source responsible for the failure.
     locSource  :: !(Maybe Text)
-  , locPayload :: !a                 -- ^ Underlying numeric or invariant error (Definition 4.6).
+  , locPayload :: !a                 -- ^ Underlying numeric or invariant error.
   }
   deriving stock (Eq, Show)
 
--- | Distinguishes located numeric failures from located evaluator invariant failures
--- (Definition 4.6).
+-- | Distinguishes located numeric failures from located evaluator invariant failures.
 data EvalError
-  = -- | Located numeric-domain failure (Definitions 3.3 and 4.6).
+  = -- | Located numeric-domain failure.
     EvalNumeric (Located NumericError)
-  | -- | Located schedule or posting invariant failure (Definition 4.6).
+  | -- | Located schedule or posting invariant failure.
     EvalInvariant (Located Text)
   | EvalPosted (Located PostedError) -- ^ Checked entry construction failed.
   | EvalCarry (Located CarryError) -- ^ Exact carryover failed its numeric precondition.
@@ -476,14 +470,12 @@ invariant = Left . EvalInvariant . Located Nothing
                                            Nothing
                                            Nothing
 
--- | Reports population, range, and schedule errors in a specification
--- (Definitions 4.3--4.6).
+-- | Reports population, range, and schedule errors in a specification.
 data SpecError
-  = EmptyPopulation                    -- ^ Specification contains no agents (Definition 2.2).
-  | -- | A record rule or model assembly names a stage absent from the schedule (Definition 4.3).
+  = EmptyPopulation                    -- ^ Specification contains no agents.
+  | -- | A record rule or model assembly names a stage absent from the schedule.
     StageNotScheduled Text
-  | -- | Two scheduled stages share a name, so name-based resolution would be ambiguous
-    -- (Definition 4.3).
+  | -- | Two scheduled stages share a name, so name-based resolution would be ambiguous.
     DuplicateStage Text
   | -- | The bounded enumeration repeats a value; reports the first repeated value.
     EventEnumerationRepeats Text

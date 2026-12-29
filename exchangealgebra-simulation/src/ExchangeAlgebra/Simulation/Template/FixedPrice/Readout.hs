@@ -18,7 +18,6 @@
 -- nonnegative concrete identifiers. Flow events are carried by the 'readEvents' field of
 -- t'Reading', except for 'receivedOf', which takes its event as an argument.
 -- The model chooses the event at which a final user receives its goods.
--- Definitions 6.7.1--6.7.7, 6.9.2, 6.13.3--6.13.4, 6.15.2, and 6.15.4 specify these measures.
 --
 -- Layer: template (fixed-price input-output).
 module ExchangeAlgebra.Simulation.Template.FixedPrice.Readout
@@ -123,8 +122,7 @@ data Reading e t a c = Reading
   , readEvents    :: !(FlowEvents e)        -- ^ Events of the standard flows.
   }
 
--- | Reads own-product balances in every unit, clips each unit at zero, and converts to Amount
--- (Definition 6.7.2).
+-- | Reads own-product balances in every unit, clips each unit at zero, and converts to Amount.
 stockOf :: forall a e t c. OwnerPartitioned a
         => Reading e t a c
         -> Good
@@ -145,7 +143,7 @@ stockOf now ownGood party = named "stockOf" $ sumUnits (readPrices now) ownGood 
     ownProducts :: HatBase a
     ownProducts = HatNot :< at party Products ownGood (.#)
 
--- | Adds the ledger deficit of the own good to its due backlog (Definition 6.7.3).
+-- | Adds the ledger deficit of the own good to its due backlog.
 --
 -- > Short_i(t) = max(0, -Products_i) + B_i(t)
 shortOf :: (AccountAxes a, ContractLedger c, ContractTerm c ~ t)
@@ -159,8 +157,8 @@ shortOf now ownGood party = deficit + backlogOf now (partySector party)
     deficit :: Quantity
     deficit = max 0 (negate (productBalance now ownGood party))
 
--- | Reads material balances in every unit, clips each unit at zero, and converts to Amount
--- (Definitions 6.7.1 and 6.17.2). The own good is read from the account 'SelfInputStock' names
+-- | Reads material balances in every unit, clips each unit at zero, and converts to Amount.
+-- The own good is read from the account 'SelfInputStock' names
 -- ('inputTitle').
 materialsOf :: OwnerPartitioned a
             => Reading e t a c
@@ -188,7 +186,7 @@ materialsOf now stock good ownGood party =
                , let (_, _, _, unit) = axes key ]
 
 -- | Reads the signed Amount balance of a material, the own good from the account
--- 'SelfInputStock' names (Definitions 6.7.1 and 6.17.2 (iii)).
+-- 'SelfInputStock' names.
 materialBalance :: AccountAxes a
                 => Reading e t a c
                 -> SelfInputStock
@@ -200,7 +198,7 @@ materialBalance now stock good ownGood party = getSigned $
   readNet (readLedger now) (at party (inputTitle stock good ownGood) good Amount)
 
 -- | Reads the signed Amount balance of the sector's own product: the Products balance of its own
--- good, unclipped (Definitions 6.7.2 and 6.17.2). The stock a seller can sell; it never reads the
+-- good, unclipped. The stock a seller can sell; it never reads the
 -- self input held in RawMaterials, so the sales stage and the product observations read this and
 -- not 'materialBalance'.
 productBalance :: AccountAxes a => Reading e t a c -> Good -> Party a -> Quantity
@@ -209,9 +207,8 @@ productBalance now ownGood party = getSigned $
 
 -- | M_gi of one resolved input requirement of sector i with own good g_i: the signed Amount
 -- balance of g held by i (own good: the account 'SelfInputStock' names, other goods:
--- RawMaterials), unclipped, with the requirement's checked coefficient (Definitions 6.3.2 and
--- 6.17.2 (iii)). A negative balance counts as none in
--- the capacity, not here.
+-- RawMaterials), unclipped, with the requirement's checked coefficient. A negative balance
+-- counts as none in the capacity, not here.
 --
 -- Read time: the readers' boundary. Failure: a non-finite balance is a broken ledger and fails
 -- with its cause under this readout's own name; a caller that reports under its own
@@ -235,7 +232,7 @@ inputStockOf ledger stock ownGood party requirement = named "inputStockOf" $
             $ readNet ledger (at party (inputTitle stock good ownGood) good Amount)
 
 -- | Reads Not-side production under every 'productionEvents' of 'readEvents' in the current term,
--- in the requested unit (Definition 6.7.4).
+-- in the requested unit.
 -- A zero Amount needs no price; a positive conversion to Dollar requires the own-good price, and
 -- a Dollar value outside the domain of a posting quantity returns the cause.
 productionOf :: OwnerPartitioned a
@@ -271,7 +268,7 @@ productionOf unit now ownGood party = named "productionOf" $ do
                , let (_, _, _, unit') = axes key ]
 
 -- | Adds the Hat-side flow of the own good under 'salesEvent' of 'readEvents' in the current
--- term (Definition 6.7.5).
+-- term.
 salesOf :: forall a e t c. OwnerPartitioned a => Reading e t a c -> Good -> Party a -> Quantity
 salesOf now good party = foldl' (+) 0 (map snd sold)
   where
@@ -287,18 +284,17 @@ salesOf now good party = foldl' (+) 0 (map snd sold)
                     (Hat :< at party Products good Amount)
 
 -- | This term's sales without the industry's own equipment: 'salesOf' minus the own good that
--- the sector moved into its own Machinery in the sales event (Definitions 6.7.5 and
--- 6.13.3(a')). An observation, not a behavioural input: demand, forecast and plan read
--- 'salesOf' through 'presentedDemand', which keeps own equipment. Deliveries of equipment to
--- other sectors and self material fulfilments stay in. Without own equipment the subtrahend is
--- exactly zero and the value is that of 'salesOf'.
+-- the sector moved into its own Machinery in the sales event. An observation, not a
+-- behavioural input: demand, forecast and plan read 'salesOf' through 'presentedDemand', which
+-- keeps own equipment. Deliveries of equipment to other sectors and self material fulfilments stay
+-- in. Without own equipment the subtrahend is exactly zero and the value is that of 'salesOf'.
 --
 -- > X^obs_i(t) = X_i(t) - J_{i,i}(t)
 observedSalesOf :: OwnerPartitioned a => Reading e t a c -> Good -> Party a -> Quantity
 observedSalesOf now good party = salesOf now good party - capitalDeliveryOf now good party
 
 -- | Adds the positive part of every cohort of the supplier due by the current term, each cohort
--- clipped at zero before it is added, in ascending cohort order (Definition 6.7.6).
+-- clipped at zero before it is added, in ascending cohort order.
 -- Reads no event.
 --
 -- > B_i(t) = sum_{k: supplier i, due <= t} max(0, R_k)
@@ -308,7 +304,7 @@ backlogOf now supplier = foldl' (+) 0
   | (key, residual) <- supplierCohorts (readContracts now) supplier
   , dueOf key <= readTerm now ]
 
--- | Adds this term's sales and the backlog left after sales (Definition 6.4.1).
+-- | Adds this term's sales and the backlog left after sales.
 --
 -- > D_i(t) = sales_i(t) + B_i(t)
 presentedDemand :: (OwnerPartitioned a, ContractLedger c, ContractTerm c ~ t)
@@ -319,7 +315,7 @@ presentedDemand :: (OwnerPartitioned a, ContractLedger c, ContractTerm c ~ t)
 presentedDemand now good party = salesOf now good party + backlogOf now (partySector party)
 
 -- | Adds the positive part of every cohort of the supplier's good due exactly in the current term,
--- each clipped at zero before it is added, in ascending cohort order (Definition 6.15.2).
+-- each clipped at zero before it is added, in ascending cohort order.
 -- Before fulfilment, this sum gives new demand nu_i(t): this term's
 -- final demand, last term's orders, and at the first term the opening cohorts due then. Cohorts
 -- due earlier (the backlog) are left out. Reads no event.
@@ -338,7 +334,7 @@ newDemandOf now good supplier = foldl' (+) 0
   , dueOf key == readTerm now ]
 
 -- | Adds the positive part of every cohort on the route, whatever its due term, each clipped at
--- zero before it is added, in ascending cohort order (Definition 6.15.4 (iii)). Read in the Order
+-- zero before it is added, in ascending cohort order. Read in the Order
 -- input view, after production and before new orders, it is the open quantity O^out still owed on
 -- the route. Cohorts of the same pair with another good or purpose (a Capital order) are left
 -- out. Reads no event.
@@ -359,7 +355,7 @@ outstandingOf now route = foldl' (+) 0
     customer = routeCustomer route
 
 -- | Adds the new Not-side issues under 'orderEvent' of 'readEvents' in the current term,
--- addressed to the supplier, due after the current term (Definition 6.7.7).
+-- addressed to the supplier, due after the current term.
 ordersReceived :: forall c t e a. (ContractLedger c, ContractTerm c ~ t)
                => Reading e t a c
                -> SectorId
@@ -379,7 +375,7 @@ ordersReceived now supplier = foldl' (+) 0
 
 -- | The net Amount of a good that a sector received into its Products account under one event
 -- in the given term: the Not-side flow minus the Hat-side flow at @(Products, g, s, Amount)@,
--- each side added in ascending entry order, the difference clipped at zero (Definition 6.9.2).
+-- each side added in ascending entry order, the difference clipped at zero.
 -- A final-demand sector's purchases enter Products, so this is what it bought in that event.
 --
 -- > X_{g,s}(t) = max(0, Not-flow - Hat-flow)   under (event, t)
@@ -412,25 +408,25 @@ receivedOf ledger event term good party = max 0 (flow NotSide - flow HatSide)
 -- * Capital readouts
 ------------------------------------------------------------------
 
--- | Reads the Machinery Amount balance of one good and owner (Definition 6.13.3).
+-- | Reads the Machinery Amount balance of one good and owner.
 capitalOf :: AccountAxes a => Reading e t a c -> Good -> Party a -> Quantity
 capitalOf now good party =
   getSigned (readNet (readLedger now) (at party Machinery good Amount))
 
 -- | Reads Not-side Machinery deliveries under 'salesEvent' of 'readEvents' in the current
--- term (Definition 6.13.3).
+-- term.
 capitalDeliveryOf :: OwnerPartitioned a => Reading e t a c -> Good -> Party a -> Quantity
 capitalDeliveryOf = machineryFlow NotSide salesEvent
 
 -- | Reads Hat-side Machinery depreciation under 'depreciationEvent' of 'readEvents' in the
--- current term (Definition 6.13.3).
+-- current term.
 depreciationOf :: OwnerPartitioned a => Reading e t a c -> Good -> Party a -> Quantity
 depreciationOf = machineryFlow HatSide depreciationEvent
 
 -- | Adds the positive part of every capital cohort for this customer and good due by this term,
 -- each clipped at zero before it is added. The ledger groups cohorts by supplier, so the
 -- caller passes the checked set of every sector that can supply the customer; cohorts are read
--- in ascending supplier and cohort order (Definition 6.13.4).
+-- in ascending supplier and cohort order.
 capitalBacklogOf :: (RoutePartitioned c, ContractTerm c ~ t)
                  => Reading e t a c
                  -> Set SectorId
@@ -447,7 +443,7 @@ capitalBacklogOf now suppliers good customer = foldl' (+) 0
   , dueOf key <= readTerm now ]
 
 -- | Clips each unit's balance at zero, converts it to Amount, and adds the results in the given
--- (ascending base) order (Definition 6.7.2). Dollar needs the good's price; a converted value or
+-- (ascending base) order. Dollar needs the good's price; a converted value or
 -- a total outside the domain of a posting quantity returns the cause.
 sumUnits :: PriceTable -> Good -> [(Unit, Quantity)] -> Either NumericError Quantity
 sumUnits prices good balances = traverse convert balances >>= inDomain . foldl' (+) 0

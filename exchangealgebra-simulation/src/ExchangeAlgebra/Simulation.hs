@@ -152,13 +152,11 @@ evaluator.
 "ExchangeAlgebra.Simulation.Model" ('ExchangeAlgebra.Simulation.Model.mkModel',
 'ExchangeAlgebra.Simulation.Model.startModelOf', 'ExchangeAlgebra.Simulation.Model.simulateOf').
 
-= References to the formalization
+= Definitions of stages and periods
 
-Citations such as @(Definition 6.4.2)@, @(Remark 6.4.4)@, and @(Law 6.1.1)@ in this package
-refer to the mathematical formalization of accounting state spaces for economic agent-based
-models that this package implements. The formalization is not yet public, so these numbers
-cannot be followed from outside the project. After the first release of this package, the
-definitions will be published as a chapter of the ExchangeAlgebra manual, and the citations
-will point to that chapter.
+The chapter
+<https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html Definitions of stages and periods>
+of the ExchangeAlgebra manual defines a stage and a period and lists the corresponding types and
+functions of this package.
 -}
 module ExchangeAlgebra.Simulation () where

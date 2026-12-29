@@ -3,7 +3,7 @@
 {-# LANGUAGE DerivingStrategies #-}
 
 -- | The exogenous final demand of a fixed-price input-output economy: a base level per
--- final-demand sector and good, plus signed per-term additions (Definition 6.1.4). The schedule
+-- final-demand sector and good, plus signed per-term additions. The schedule
 -- names its final-demand sectors; a model passes the same set to
 -- 'ExchangeAlgebra.Simulation.Template.Trade.Roles.mkRoles', so the final users are declared once.
 --
@@ -57,7 +57,7 @@ import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes ( Good
 ------------------------------------------------------------------
 
 -- | Exogenous final demand: a base level per final-demand sector and good, plus a finite list
--- of signed per-term additions (Definition 6.1.4). A pulse is one addition; a step is one
+-- of signed per-term additions. A pulse is one addition; a step is one
 -- addition for every term from its start. The constructor is public: 'checkFinalDemand' is the
 -- check, not a smart constructor, so a model builds the value and checks it in its @setup@.
 data FinalDemand t = FinalDemand
@@ -90,7 +90,7 @@ data DemandError t
     -- ^ An addition's term lies outside the run's inclusive range.
   deriving stock (Eq, Show)
 
--- | Checks what the schedule alone determines, returning the first failure (Definition 6.1.4):
+-- | Checks what the schedule alone determines, returning the first failure:
 --
 -- 1. every declared sector, in ascending order, is not negative ('NegativeDemandSector');
 -- 2. every base key, in ascending key order: its sector is not negative, its good is not negative
@@ -150,7 +150,7 @@ checkFinalDemand demand = do
       () <$ first (DemandAdditionNumeric sector good term) total
 
 -- | Rejects the first addition, in ascending key order, whose term lies outside the run's
--- inclusive range (Definition 6.1.4). Run-dependent, so a model calls it from @checkRun@ before
+-- inclusive range. Run-dependent, so a model calls it from @checkRun@ before
 -- the first term. Pure and total.
 checkDemandTerms :: forall t. Ord t => Run t -> FinalDemand t -> Either (DemandError t) ()
 checkDemandTerms run demand = mapM_ check (Map.keys (fdAdditions demand))
@@ -168,7 +168,7 @@ checkDemandTerms run demand = mapM_ check (Map.keys (fdAdditions demand))
 ------------------------------------------------------------------
 
 -- | Evaluates Q_{f,i}(t) on the union of base keys and additions at this term.
--- Rational addition precedes the single checked rounding (Definition 6.1.4).
+-- Rational addition precedes the single checked rounding.
 finalDemandAt :: Eq t
               => FinalDemand t
               -> t

@@ -18,7 +18,7 @@
 -- | Outside the PVP stability guarantee. Low-level callers importing this module must run
 -- their model's @checkRun@ themselves before calling 'initialWorld' or 'runAll'.
 --
--- The evaluator: one pure interpreter over a model description (Definitions 2.2 and 4.3--4.6).
+-- The evaluator: one pure interpreter over a model description.
 --
 -- Layer: generic (knows no stage vocabulary; every model-specific type arrives through
 -- 'ModelSig' and the 'TermNote' class). Depends on "ExchangeAlgebra.Simulation.Types",
@@ -207,43 +207,42 @@ scheduleLength input = length (activeEvents (msBehavior input)) + 1
 ------------------------------------------------------------------
 
 -- | A model as data: schedule, record lifecycle, shared-state update, retention, initial
--- world, parameters, and population (Definitions 2.2 and 4.3). 'modelSpec' fills every field
+-- world, parameters, and population. 'modelSpec' fills every field
 -- that has a sensible default; record update overrides them. Run bounds and the seed are not part
 -- of the model: they arrive as a t'Run' at execution time.
 data ModelSpec m = ModelSpec
-  { -- | Behavior for each event in the model's bounded enumeration (Definition 4.3).
+  { -- | Behavior for each event in the model's bounded enumeration.
     msBehavior :: !(EventT m -> Behavior m)
   , -- | Mandatory terminal settlement, performed exactly once per term.
     msSettlement :: !(SettlementSpec m)
-  , -- | HKD lifecycle specification for each agent (Definitions 2.2 and 4.2).
+  , -- | HKD lifecycle specification for each agent.
     msRecord :: !(RecordSpec (AgentView m) (TermT m) (KeyT m) (RecordT m))
-  , -- | End-of-term update for shared model state; 'modelSpec' keeps it unchanged
-    -- (Definitions 2.2 and 4.4). It reads the accounting ledger through the same index readouts
+  , -- | End-of-term update for shared model state; 'modelSpec' keeps it unchanged.
+    -- It reads the accounting ledger through the same index readouts
     -- a stage sees, taken after settlement and before carryover.
     msCommonBoundary :: !(SharedUpdate m)
   , -- | Accounting-journal retention policy; 'modelSpec' keeps every entry ('KeepAll'), because a
-    -- compacted journal silently returns zero for flows older than its window
-    -- (Definitions 2.2 and 3.2).
+    -- compacted journal silently returns zero for flows older than its window.
     msLedgerPolicy :: !LedgerPolicy
   , -- | Accounting journal visible before the first term, built from the run's first term so the
     -- same model can start at any term; a template may reject a start term it cannot serve.
-    -- 'modelSpec' uses an empty journal (Definitions 2.2 and 3.1).
+    -- 'modelSpec' uses an empty journal.
     msInitLedger :: !(Opening m (BaseT m))
   , -- | Contract journal visible before the first term, built from the run's first term;
-    -- 'modelSpec' uses an empty journal (Definitions 2.2 and 6.1.1).
+    -- 'modelSpec' uses an empty journal.
     msInitContracts :: !(Opening m (CBaseT m))
-  , -- | Shared state visible before the first term (Definition 2.2).
+  , -- | Shared state visible before the first term.
     msInitCommon :: !(CommonT m)
-  , -- | Immutable model parameters (Definition 2.2).
+  , -- | Immutable model parameters.
     msParams :: !(ParamsT m)
-  , -- | Deterministically ordered set of simulated agents (Definition 2.2).
+  , -- | Deterministically ordered set of simulated agents.
     msAgents :: !(Map (KeyT m) (AgentParamsT m))
   , -- | How agents are evaluated; 'modelSpec' evaluates one agent at a time. The commit order is
     -- independent of this setting.
     msPar :: !Evaluation }
 
 -- | Builds a model description from the six parts without defaults: parameters, initial shared
--- state, agents, record lifecycle, event behavior, and settlement (Definition 2.2). Defaults are
+-- state, agents, record lifecycle, event behavior, and settlement. Defaults are
 -- shared state unchanged at term end, 'KeepAll' retention, sequential evaluation, and empty
 -- initial journals; override any of them by record update.
 modelSpec :: forall m. Sig m
@@ -266,7 +265,7 @@ modelSpec setup record behavior settlement = ModelSpec
   , msPar            = EvaluateBy Sequential }
 
 -- | Rejects a run whose bounds, or the successor sentinel of its last term, leave the term domain,
--- or whose inclusive length does not fit a t'TermIx' (Definitions 1.3 and 2.2). Every entry point
+-- or whose inclusive length does not fit a t'TermIx'. Every entry point
 -- that takes a t'Run' ('initialWorld' and 'replayRecords') applies it.
 validateRun :: forall t. (TimeAxis t, Show t) => Run t -> Either EvalError ()
 validateRun run
@@ -296,15 +295,15 @@ validateRun run
 -- * Validated specifications
 ------------------------------------------------------------------
 
--- | Validated model description (Definition 2.2).
+-- | Validated model description.
 data Spec m = Spec !(ModelSpec m)
 
 -- | Returns the validated stage names in schedule order, so observers can address stages by name
--- instead of by position (Definition 4.3). Names are unique in a validated specification.
+-- instead of by position. Names are unique in a validated specification.
 specStageNames :: Sig m => Spec m -> [Text]
 specStageNames (Spec input) = scheduleIdentities input
 
--- | Resolves an event before record construction; Off has no position (Definition 4.3).
+-- | Resolves an event before record construction; Off has no position.
 eventPosition :: Sig m => (EventT m -> Behavior m) -> EventT m -> Maybe StageIx
 eventPosition behavior event =
   StageIx . (+ 1) <$> elemIndex event (map activeEvent (activeEvents behavior))
@@ -326,7 +325,7 @@ specEventIndex (Spec input) = eventPosition (msBehavior input)
 ------------------------------------------------------------------
 
 -- | Lifts a numeric failure into evaluator error space without execution coordinates; the
--- evaluator attaches term, stage, and agent where the callback ran (Definition 4.6).
+-- evaluator attaches term, stage, and agent where the callback ran.
 liftNumeric :: NumericFailure e => Either e a -> Either EvalError a
 liftNumeric = either (Left . EvalNumeric . numericLocation) Right
 
@@ -358,8 +357,8 @@ wrapLedgerError (SettleFailed (InvalidSettleTarget _ violation)) =
                                         Nothing
                                         (Text.pack (show violation))
 
--- | Fills absent term, stage, and agent coordinates of a callback error with the evaluator's own
--- (Definition 4.6). Coordinates a callback supplied explicitly are kept.
+-- | Fills absent term, stage, and agent coordinates of a callback error with the evaluator's own.
+-- Coordinates a callback supplied explicitly are kept.
 locate :: Show t => t
        -> Maybe StageIx
        -> Maybe Text
@@ -382,7 +381,7 @@ locate term stage agent problem = case problem of
     orElse (Just value) _ = Just value
     orElse Nothing fallback = fallback
 
--- | Applies 'locate' to a callback result (Definition 4.6).
+-- | Applies 'locate' to a callback result.
 locating :: Show t => t
          -> Maybe StageIx
          -> Maybe Text
@@ -394,7 +393,7 @@ locating term stage agent = either (Left . locate term stage agent) Right
 -- * Validation
 ------------------------------------------------------------------
 
--- | Validates population and schedule ranges (Definitions 2.2 and 4.3--4.6).
+-- | Validates population and schedule ranges.
 -- Run bounds and the seed are checked by 'initialWorld'.
 -- This generic constructor does not validate family-specific identifiers; custom models must
 -- supply values inside their model family's identifier domain.
@@ -479,17 +478,17 @@ validateSchedule written rules = case unwritten of
 -- * Evaluator state and term boundaries
 ------------------------------------------------------------------
 
--- | Evaluator state between terms, before term-start record derivations (Definition 4.4).
+-- | Evaluator state between terms, before term-start record derivations.
 data Boundary m = Boundary
   !(Spec m) !(RunOf m) !(TermT m) !TermIx
   !(Ledgers m) !(CommonT m) !(Map (KeyT m) (RecordT m Val)) !(ObsEnvT m)
 
--- | Evaluator state after term-start derivations and before scheduled stages (Definition 4.4).
+-- | Evaluator state after term-start derivations and before scheduled stages.
 data Started m = Started
   !(Spec m) !(RunOf m) !(TermT m) !TermIx
   !(Ledgers m) !(CommonT m) !(Map (KeyT m) (RecordT m Val)) !(ObsEnvT m)
 
--- | Evaluator state after non-final stages and before final-stage observation (Definition 4.6).
+-- | Evaluator state after non-final stages and before final-stage observation.
 data ReadyToEnd m = ReadyToEnd
   !(Spec m) !(RunOf m) !(TermT m) !TermIx
   !(Ledgers m) !(CommonT m) !(Map (KeyT m) (RecordT m Val)) !(ObsEnvT m)
@@ -506,7 +505,7 @@ viewOf (Spec input) run ledgers common = StageView
   , viewTurn      = Nothing
   , viewRun       = run }
 
--- | Returns the view of the immutable world held at a between-term boundary (Definition 2.2).
+-- | Returns the view of the immutable world held at a between-term boundary.
 boundaryView :: Sig m => Boundary m -> StageView m
 boundaryView (Boundary spec run _ _ ledgers common _ _) = viewOf spec run ledgers common
 
@@ -514,7 +513,7 @@ boundaryView (Boundary spec run _ _ ledgers common _ _) = viewOf spec run ledger
 boundaryLedgers :: Boundary m -> Ledgers m
 boundaryLedgers (Boundary _ _ _ _ ledgers _ _ _) = ledgers
 
--- | Returns all agent records held at a between-term boundary (Definition 4.2).
+-- | Returns all agent records held at a between-term boundary.
 boundaryRecords :: Boundary m -> Map (KeyT m) (RecordT m Val)
 boundaryRecords (Boundary _ _ _ _ _ _ records _) = records
 
@@ -522,7 +521,7 @@ boundaryRecords (Boundary _ _ _ _ _ _ records _) = records
 boundaryObsEnv :: Boundary m -> ObsEnvT m
 boundaryObsEnv (Boundary _ _ _ _ _ _ _ observations) = observations
 
--- | Returns the next absolute and run-relative term coordinates at a boundary (Definition 2.2).
+-- | Returns the next absolute and run-relative term coordinates at a boundary.
 boundaryTerm :: Boundary m -> (TermT m, TermIx)
 boundaryTerm (Boundary _ _ term termIx _ _ _ _) = (term, termIx)
 
@@ -552,8 +551,7 @@ forceBoundary world@(Boundary (Spec input) run term termIx ledgers common
 -- * Observations and generators
 ------------------------------------------------------------------
 
--- | Derives a stage or lifecycle StdGen from seed, term, slot, and agent coordinates
--- (Definition 2.2).
+-- | Derives a stage or lifecycle StdGen from seed, term, slot, and agent coordinates.
 deriveGenKit :: Int
              -> TermIx
              -> Int
@@ -618,7 +616,7 @@ openingPostings input run term (Opening (Ctx action)) = do
       | otherwise = (note,) <$> entriesPosting entries
 
 -- | Validates the run ('validateRun') and the initial journals, then creates the normalized
--- boundary preceding the first term (Definitions 3.3 and 4.4).
+-- boundary preceding the first term.
 initialWorld :: forall m. Sig m => Spec m -> Run (TermT m) -> Either EvalError (Boundary m)
 initialWorld spec = initialWorldOf spec . plainRun
 
@@ -682,8 +680,7 @@ initialWorldOf spec@(Spec input) run = do
     initialTerm :: TermT m
     initialTerm = fst (runTerms (runBase run))
 
--- | Advances a boundary through term-start field lifecycle rules, or reports end of range
--- (Definition 4.4).
+-- | Advances a boundary through term-start field lifecycle rules, or reports end of range.
 startTerm :: forall m. Sig m => Boundary m -> Either EvalError (Maybe (Started m))
 startTerm (Boundary spec@(Spec input) run term termIx previous common records _)
   | term > snd (runTerms (runBase run)) = Right Nothing
@@ -723,8 +720,7 @@ startTerm (Boundary spec@(Spec input) run term termIx previous common records _)
     view :: StageView m
     view = viewOf spec run ledgers common
 
--- | Runs active events, each followed by its environment update when it has one
--- (Definitions 4.5--4.6).
+-- | Runs active events, each followed by its environment update when it has one.
 runStages :: forall m o. Sig m
           => (o -> Snapshot m -> o) -> o -> Started m -> Either EvalError (o, ReadyToEnd m)
 runStages observe initial started = unobserved $ runStagesObserved
@@ -1035,8 +1031,8 @@ retainLedgers input term termIx ledgers = case msLedgerPolicy input of
                             $ either (Left . wrapLedgerError) Right
                             $ carry expired (carryoverNote cutoff) ledger
 
--- | Executes one complete term from boundary to boundary when within the run range
--- (Definitions 2.2 and 4.3--4.6). Each observation's fold value is evaluated to weak head
+-- | Executes one complete term from boundary to boundary when within the run range.
+-- Each observation's fold value is evaluated to weak head
 -- normal form before the next stage, as in @foldl'@: a fold that keeps its value lazy below
 -- the head (a lazy record field, for one) still holds what that part refers to.
 runTerm :: Sig m
@@ -1110,7 +1106,7 @@ unobserved result = case result of
   Left (ObservationStopped void) -> absurd void
   Right value                    -> Right value
 
--- | Evaluates every term of a run while folding observations (Definition 2.2).
+-- | Evaluates every term of a run while folding observations.
 runAll :: forall m o. Sig m
        => Spec m
        -> Run (TermT m)
@@ -1127,10 +1123,10 @@ runAll spec run observe initial = initialWorld spec run >>= go initial
         Just (nextAcc, next) -> go nextAcc next
 
 -- | Replays supplied term-boundary record derivations for one agent using its actual rank and
--- term coordinates (Definitions 2.2 and 4.4). Only record field rules at 'AtTermStart' and
+-- term coordinates. Only record field rules at 'AtTermStart' and
 -- 'AtTermEnd' are replayed; values an t'Update' computes after a stage are environment
 -- values, not record fields, and are not replayed. Supplied snapshots must already have passed
--- numeric-domain validation; replay does not revalidate them (Remark 3.9).
+-- numeric-domain validation; replay does not revalidate them.
 replayRecords :: forall m. Sig m => Spec m
               -> Run (TermT m)
               -> [(At, StageView m)]
@@ -1446,8 +1442,8 @@ commitColumns :: (Note n, Partition b)
               -> Ledger n b
 commitColumns note batch (Ledger ledger) = Ledger (Columns.append note batch ledger)
 
--- | Commits the agents' postings in ascending key order, then patches the permitted record fields
--- (Definitions 4.5--4.6). The terms are added one at a time, preserving sequential index rounding.
+-- | Commits the agents' postings in ascending key order, then patches the permitted record fields.
+-- The terms are added one at a time, preserving sequential index rounding.
 -- Both ledgers are evaluated before the stage returns, so that nothing else refers to the stage's
 -- postings. A derivation after the stage, when the behavior has one, runs on the returned ledgers
 -- and records.
@@ -1587,7 +1583,7 @@ commitTurns (Execution spec@(Spec input) run term termIx common) ix event (Turns
         _                                              ->
           invariant "a stage in turn names an agent outside the population"
 
--- | Traverses an ascending key map while supplying each zero-based AgentIx (Definition 2.2).
+-- | Traverses an ascending key map while supplying each zero-based AgentIx.
 traverseWithIndex :: forall k a b e. Ord k
                   => (AgentIx -> k -> a -> Either e b) -> Map k a -> Either e (Map k b)
 traverseWithIndex f values = Map.fromAscList <$> traverse apply (zip [0..] (Map.toAscList values))
@@ -1595,6 +1591,6 @@ traverseWithIndex f values = Map.fromAscList <$> traverse apply (zip [0..] (Map.
     apply :: (Int, (k, a)) -> Either e (k, b)
     apply (ix, (key, value)) = (key,) <$> f (AgentIx ix) key value
 
--- | Returns the zero-based integer carried by a run-relative TermIx (Definition 2.2).
+-- | Returns the zero-based integer carried by a run-relative TermIx.
 termIxValue :: TermIx -> Int
 termIxValue (TermIx value) = value

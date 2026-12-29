@@ -18,7 +18,7 @@
 -- constructors and traversal functions are outside the public PVP compatibility guarantee.
 -- Names re-exported by "ExchangeAlgebra.Simulation.Record" retain their public type, law, and
 -- instance guarantees. Read 'Rule' and t'RecordSpec' before the generic traversal machinery, then
--- finish with 'schedule'. Definitions 4.1--4.6 and Law 4.7 specify the lifecycle implemented here.
+-- finish with 'schedule'.
 module ExchangeAlgebra.Simulation.Record.Internal
   ( -- * Lifecycle rules and record specification
     Keep(..)
@@ -66,19 +66,17 @@ import ExchangeAlgebra.Simulation.Types.Foundation
 -- * Lifecycle rules and record specification
 ------------------------------------------------------------------
 
--- | Selects blanking or prior-value retention for a stage-written field at term start
--- (Definition 4.4).
+-- | Selects blanking or prior-value retention for a stage-written field at term start.
 data Keep
-  = Blank -- ^ Install the field's blank value at term start (Definition 4.4).
-  | Keep  -- ^ Carry the preceding term's value into the new term (Definition 4.4).
+  = Blank -- ^ Install the field's blank value at term start.
+  | Keep  -- ^ Carry the preceding term's value into the new term.
   deriving (Eq, Show)
 
--- | Lifecycle rule governing one HKD record field's resets, derivations, updates, and stage writes
--- (Definitions 4.3--4.6).
+-- | Lifecycle rule governing one HKD record field's resets, derivations, updates, and stage writes.
 data Rule view t self x
-  = Carry        -- ^ Preserve a field without lifecycle recomputation (Definition 4.4).
-  | UpdateEach   -- ^ Update a field simultaneously at term end (Definition 4.4).
-      { -- | Simultaneous boundary update (Definition 4.4).
+  = Carry        -- ^ Preserve a field without lifecycle recomputation.
+  | UpdateEach   -- ^ Update a field simultaneously at term end.
+      { -- | Simultaneous boundary update.
         ruUpdate :: view
                  -> t
                  -> StdGen
@@ -86,59 +84,58 @@ data Rule view t self x
                  -> x
                  -> Either EvalError x
       }
-  | Recompute    -- ^ Derive a field sequentially at one declared boundary (Definition 4.5).
-      { -- | Stage boundary at which derivation occurs (Definition 4.5).
+  | Recompute    -- ^ Derive a field sequentially at one declared boundary.
+      { -- | Stage boundary at which derivation occurs.
         ruAt     :: At
-      , -- | Explicit within-term blank value (Definition 4.5).
+      , -- | Explicit within-term blank value.
         ruBlank  :: x
-      , -- | Sequential field derivation (Definition 4.5).
+      , -- | Sequential field derivation.
         ruDerive :: view
                  -> t
                  -> StdGen
                  -> self
                  -> Either EvalError x
       }
-  | StageWritten -- ^ Permit stage patches to replace the field (Definition 4.6).
-      { -- | Whether the value survives the term boundary (Definition 4.4).
+  | StageWritten -- ^ Permit stage patches to replace the field.
+      { -- | Whether the value survives the term boundary.
         ruKeep    :: Keep
-      , -- | Value installed when the field is blanked (Definition 4.4).
+      , -- | Value installed when the field is blanked.
         ruBlank   :: x
       }
 
--- | Schedule-only description of a field rule without its callback implementation (Definition 4.3).
+-- | Schedule-only description of a field rule without its callback implementation.
 data RuleShape
-  = ShCarry                                -- ^ Erased carry rule (Definition 4.4).
-  | ShUpdateEach                           -- ^ Erased end-update rule (Definition 4.4).
-  | ShRecompute At                         -- ^ Erased derivation boundary (Definition 4.5).
-  | -- | Erased stage-write retention mode (Definition 4.6).
+  = ShCarry                                -- ^ Erased carry rule.
+  | ShUpdateEach                           -- ^ Erased end-update rule.
+  | ShRecompute At                         -- ^ Erased derivation boundary.
+  | -- | Erased stage-write retention mode.
     ShStageWritten Keep
   deriving (Eq, Show)
 
--- | Reports whether a rule derives within a term rather than only at its boundaries
--- (Definition 4.3).
+-- | Reports whether a rule derives within a term rather than only at its boundaries.
 isIntra :: Rule view t self x -> Bool
 isIntra Recompute{}                    = True
 isIntra StageWritten{ruKeep = Blank}   = True
 isIntra _                              = False
 
--- | Creates a field rule reset to a fixed value at every term start (Definition 4.4).
+-- | Creates a field rule reset to a fixed value at every term start.
 resetEach :: TermField x => x -> Rule view t self x
 resetEach x = Recompute AtTermStart blank (\_ _ _ _ -> Right x)
 
--- | HKD tag selecting concrete stored field values (Definition 4.1).
+-- | HKD tag selecting concrete stored field values.
 data Val
 
--- | HKD tag selecting lifecycle Rule values for every record field (Definition 4.1).
+-- | HKD tag selecting lifecycle Rule values for every record field.
 data RuleT view t self
 
--- | Maps an HKD tag and field type to either a stored value or lifecycle rule (Definition 4.1).
+-- | Maps an HKD tag and field type to either a stored value or lifecycle rule.
 type family HK f x where
   HK Val x = x
   HK (RuleT view t self) x = Rule view t self x
 
--- | Supplies the blank value used when a field is reset for a new term (Definition 4.4).
+-- | Supplies the blank value used when a field is reset for a new term.
 class TermField x where
-  -- | Returns the explicit within-term blank value (Definition 4.2).
+  -- | Returns the explicit within-term blank value.
   blank :: x
 
 -- | Uses 'Nothing' as the explicit within-term blank for optional fields.
@@ -149,9 +146,9 @@ instance TermField (Maybe x) where
 computed :: Text -> Maybe x -> Either EvalError x
 computed name = maybe (invariant (name <> " read before it is computed")) Right
 
--- | Initial HKD record plus per-field lifecycle schedule for each agent (Definition 4.2).
+-- | Initial HKD record plus per-field lifecycle schedule for each agent.
 data RecordSpec view t k a = RecordSpec
-  { -- | Lifecycle rule attached to every HKD field (Definition 4.2).
+  { -- | Lifecycle rule attached to every HKD field.
     rsRules :: a (RuleT view t (a Val))
   , -- | Validated initial record builder for an agent identified by the supplied view.
     rsInit :: StdGen
@@ -298,16 +295,14 @@ instance GNamedRecord (M1 S ('MetaSel ('Just name) su ss ds) (K1 i value))
 
 instance GNamedRecord U1
 
--- | Strictness constraint required of each HKD field
--- (Definition 4.1).
+-- | Strictness constraint required of each HKD field.
 type Leaf x = NFData x
 
--- | Generic product traversal that normalizes, derives, and describes HKD fields
--- (Definitions 4.3--4.5).
+-- | Generic product traversal that normalizes, derives, and describes HKD fields.
 class GRecord view t self (fv :: Type -> Type) (fr :: Type -> Type) where
-  -- | Blanks intra-term fields while preserving carry fields (Definition 4.3).
+  -- | Blanks intra-term fields while preserving carry fields.
   gNormalize  :: fr p -> fv p -> fv p
-  -- | Applies simultaneous end-of-term field updates (Definition 4.4).
+  -- | Applies simultaneous end-of-term field updates.
   gBoundary   :: fr p
               -> view
               -> t
@@ -315,7 +310,7 @@ class GRecord view t self (fv :: Type -> Type) (fr :: Type -> Type) where
               -> self
               -> fv p
               -> Either EvalError (fv p)
-  -- | Derives one named field so declaration order is observable (Definition 4.5).
+  -- | Derives one named field so declaration order is observable.
   gDeriveAt   :: fr p
               -> Maybe FieldName
               -> At
@@ -325,7 +320,7 @@ class GRecord view t self (fv :: Type -> Type) (fr :: Type -> Type) where
               -> self
               -> fv p
               -> Either EvalError (fv p)
-  -- | Reflects lifecycle rules into the validated schedule (Definition 4.3).
+  -- | Reflects lifecycle rules into the validated schedule.
   gSchedule   :: Proxy fv -> fr p -> [(FieldName, RuleShape)]
 
 -- | Traverses a genuinely empty record without inventing a field.
@@ -335,7 +330,7 @@ instance GRecord view t self U1 U1 where
   gDeriveAt U1 _ _ _ _ _ _ U1 = Right U1
   gSchedule _ U1 = []
 
--- | Traverses both branches of a generic record product in selector order (Definitions 4.3--4.6).
+-- | Traverses both branches of a generic record product in selector order.
 instance (GRecord view t self af ar, GRecord view t self bf br)
       => GRecord view t self (af :*: bf) (ar :*: br) where
   gNormalize (ar :*: br) (av :*: bv) =
@@ -373,7 +368,7 @@ instance (GRecord view t self af ar, GRecord view t self bf br)
   gSchedule _ (ar :*: br) = gSchedule @view @t @self (Proxy :: Proxy af) ar
                          <> gSchedule @view @t @self (Proxy :: Proxy bf) br
 
--- | Passes HKD traversal through generic datatype and constructor metadata (Definitions 4.3--4.6).
+-- | Passes HKD traversal through generic datatype and constructor metadata.
 instance {-# OVERLAPPABLE #-} GRecord view t self f r
       => GRecord view t self (M1 i c f) (M1 j d r) where
   gNormalize (M1 r) (M1 v) = M1 (gNormalize @view @t @self r v)
@@ -393,7 +388,7 @@ instance {-# OVERLAPPABLE #-} GRecord view t self f r
                                                                        v
   gSchedule _ (M1 r) = gSchedule @view @t @self (Proxy :: Proxy f) r
 
--- | Applies a lifecycle rule at one named generic record selector (Definitions 4.3--4.6).
+-- | Applies a lifecycle rule at one named generic record selector.
 instance {-# OVERLAPPING #-} (Selector s, Leaf x)
       => GRecord view t self (M1 S s (K1 i x)) (M1 S s (K1 j (Rule view t self x))) where
   gNormalize (M1 (K1 rule)) (M1 (K1 x)) = M1 (K1 (normalizeLeaf rule x))
@@ -415,13 +410,13 @@ instance {-# OVERLAPPING #-} (Selector s, Leaf x)
     | otherwise = Right (M1 (K1 x))
   gSchedule _ meta = [(Text.pack (selName meta), shape (unRule meta))]
 
--- | Applies term-start blanking or retention to one field value (Definition 4.4).
+-- | Applies term-start blanking or retention to one field value.
 normalizeLeaf :: Rule view t self x -> x -> x
 normalizeLeaf Recompute{ruBlank = x} _ = x
 normalizeLeaf StageWritten{ruKeep = Blank, ruBlank = x} _ = x
 normalizeLeaf _ x = x
 
--- | Runs a term-start or term-end lifecycle callback for one field (Definition 4.4).
+-- | Runs a term-start or term-end lifecycle callback for one field.
 boundaryLeaf :: Rule view t self x
              -> view
              -> t
@@ -439,7 +434,7 @@ boundaryLeaf Recompute{ruBlank = x} _ _ _ _ _ = Right x
 boundaryLeaf StageWritten{ruKeep = Keep} _ _ _ _ x = Right x
 boundaryLeaf StageWritten{ruBlank = x} _ _ _ _ _ = Right x
 
--- | Runs one field's recomputation callback only at its declared boundary (Definition 4.5).
+-- | Runs one field's recomputation callback only at its declared boundary.
 deriveLeaf :: Rule view t self x
            -> At
            -> view
@@ -456,28 +451,28 @@ deriveLeaf Recompute{ruAt = target, ruDerive = f} at view t gen self x
   | otherwise    = Right x
 deriveLeaf _ _ _ _ _ _ x = Right x
 
--- | Extracts a field lifecycle rule from its generic selector wrapper (Definition 4.1).
+-- | Extracts a field lifecycle rule from its generic selector wrapper.
 unRule :: M1 S s (K1 i (Rule view t self x)) p -> Rule view t self x
 unRule (M1 (K1 r)) = r
 
--- | Erases callbacks from a lifecycle rule for static schedule validation (Definition 4.3).
+-- | Erases callbacks from a lifecycle rule for static schedule validation.
 shape :: Rule view t self x -> RuleShape
 shape Carry = ShCarry
 shape UpdateEach{} = ShUpdateEach
 shape Recompute{ruAt = at} = ShRecompute at
 shape StageWritten{ruKeep = keep} = ShStageWritten keep
 
--- | Constraint bundle for generic product-only HKD agent records (Definition 4.1).
+-- | Constraint bundle for generic product-only HKD agent records.
 type AgentRecord view t a =
   ( Generic (a Val), Generic (a (RuleT view t (a Val)))
   , GRecord view t (a Val) (Rep (a Val)) (Rep (a (RuleT view t (a Val))))
   , NFData (a Val) )
 
--- | Applies term-start blank-or-carry behavior to every agent record field (Definition 4.4).
+-- | Applies term-start blank-or-carry behavior to every agent record field.
 normalize :: forall view t a k. AgentRecord view t a => RecordSpec view t k a -> a Val -> a Val
 normalize spec = to . gNormalize @view @t @(a Val) (from (rsRules spec)) . from
 
--- | Runs every applicable term-boundary callback over an HKD record (Definition 4.4).
+-- | Runs every applicable term-boundary callback over an HKD record.
 boundary :: forall view t a k. AgentRecord view t a => RecordSpec view t k a
          -> view
          -> t
@@ -497,7 +492,7 @@ boundary spec view t gen self = do
       forced = forceRecord result
   forced `seq` Right forced
 
--- | Runs all record recomputations scheduled at a specific intra-term boundary (Definition 4.5).
+-- | Runs all record recomputations scheduled at a specific intra-term boundary.
 deriveAt :: forall view t a k. AgentRecord view t a => RecordSpec view t k a
          -> At
          -> view
@@ -529,12 +524,12 @@ deriveAt spec at view t gen initial = do
                     self
                     (from self)
 
--- | Returns field names paired with erased lifecycle-rule shapes (Definition 4.3).
+-- | Returns field names paired with erased lifecycle-rule shapes.
 schedule :: forall view t a k. AgentRecord view t a => RecordSpec view t k a
          -> [(FieldName, RuleShape)]
 schedule spec = gSchedule @view @t @(a Val) (Proxy :: Proxy (Rep (a Val))) (from (rsRules spec))
 
--- | Fully evaluates an HKD record before it crosses an evaluator boundary (Law 4.7).
+-- | Fully evaluates an HKD record before it crosses an evaluator boundary.
 forceRecord :: NFData (a Val) => a Val -> a Val
 forceRecord = force
 

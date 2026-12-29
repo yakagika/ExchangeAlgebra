@@ -23,8 +23,7 @@ import ExchangeAlgebra.Algebra.Base ( BasePart
 import ExchangeAlgebra.Journal (Journal, Note, toMap)
 import ExchangeAlgebra.Simulation.Types.Foundation (WindowLength)
 
--- | Returns every nonzero journal entry as its hat, unwrapped base, and stored value
--- (Definition 3.1).
+-- | Returns every nonzero journal entry as its hat, unwrapped base, and stored value.
 entries :: (Note n, HatVal v, HatBaseClass b) => Journal n v b -> [(Hat, BasePart b, v)]
 entries journal =
   [ (entryHat, entryBase, value)
@@ -33,13 +32,13 @@ entries journal =
   , let entryHat = hat hatBase
   , let entryBase = base hatBase ]
 
--- | Chooses full journal retention or bounded history plus exact carryover (Definition 3.2).
+-- | Chooses full journal retention or bounded history plus exact carryover.
 data LedgerPolicy
-  = KeepAll                       -- ^ Retain every historical journal entry (Definition 3.2).
-  | -- | Replace expired history with an exact balance carryover (Definition 3.2).
+  = KeepAll                       -- ^ Retain every historical journal entry.
+  | -- | Replace expired history with an exact balance carryover.
     CarryoverAfter WindowLength
   | -- | Carries over, keeping the last @window@ terms, only at the boundary after every
-    -- @interval@-th term of the run counted from its first term (Definition 3.2); every other
+    -- @interval@-th term of the run counted from its first term; every other
     -- boundary leaves both ledgers unchanged. @CarryoverEvery interval window@: the interval
     -- comes first. @CarryoverEvery k w@ with @k = 1@ gives the ledgers of @CarryoverAfter w@.
     -- When the run length is not a multiple of the interval, the ledgers after the final

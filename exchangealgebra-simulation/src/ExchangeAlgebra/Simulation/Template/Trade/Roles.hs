@@ -3,7 +3,7 @@
 
 -- | The roles of the sectors of a fixed-price input-output economy and the classification of its
 -- routes: the producers (from a validated product map), the final-demand sectors, and the outside
--- supplier with the imported goods it alone supplies (Definitions 6.8.1, 6.9, and 6.14.1).
+-- supplier with the imported goods it alone supplies.
 -- 'mkRoles' checks the declaration once; the other inputs that name sectors and goods (the
 -- coefficient table, the trade network, a route) are checked against the checked t'Roles', and a
 -- route is classified as domestic, self, or imported supply.
@@ -69,7 +69,7 @@ import ExchangeAlgebra.Simulation.Template.InputOutput.Technology (Coefficients(
 -- * Declared roles
 ------------------------------------------------------------------
 
--- | The outside supplier w and the imported goods G^m it alone supplies (Definition 6.14.1). w
+-- | The outside supplier w and the imported goods G^m it alone supplies. w
 -- produces nothing, holds no record, and is no agent; imports are not substitutes for domestic
 -- goods even when they match one. The model's input form of the role: 'mkRoles' checks it.
 data ForeignSupply = ForeignSupply
@@ -78,7 +78,7 @@ data ForeignSupply = ForeignSupply
   }
   deriving stock (Eq, Show, Generic)
 
--- | The checked roles of an economy (Definitions 6.8.1, 6.9, and 6.14.1): the producers and their
+-- | The checked roles of an economy: the producers and their
 -- goods, the final-demand sectors, and the optional outside supplier with its goods. Built only by
 -- 'mkRoles', so a value always satisfies: identifiers are nonnegative (none is an
 -- ExchangeAlgebra wildcard),
@@ -102,29 +102,28 @@ data RoleError
   | FinalSectorProduces SectorId
     -- ^ The smallest final-demand sector that is also a producer.
   | ForeignSupplierConflict SectorId
-    -- ^ The outside supplier is also a producer or a final-demand sector (Definition 6.14.1).
+    -- ^ The outside supplier is also a producer or a final-demand sector.
   | ImportGoodProduced Good
-    -- ^ The smallest imported good that is also a domestic product (Definition 6.14.1).
+    -- ^ The smallest imported good that is also a domestic product.
   | UnproducedInputGoods (Set Good)
     -- ^ Goods with a positive coefficient that are neither produced nor imported.
   | ImportCustomerOutsideProducers (Good, SectorId)
     -- ^ The first coefficient key of an imported good, zero or not, whose customer is not a
-    -- producer (Definition 6.14.1).
+    -- producer.
   | VertexOutsideRoles SectorId
     -- ^ A network vertex that is neither a producer, a final-demand sector, nor the outside
-    -- supplier (Definition 6.8.1).
+    -- supplier.
   | EdgeOutsideRoles SectorId SectorId
-    -- ^ A network edge (supplier, customer) that breaks the roles of Definition 6.8.1.
+    -- ^ A network edge (supplier, customer) that the two sectors' roles do not allow.
   deriving stock (Eq, Show)
 
--- | Checks the declared roles against a validated product map, first failure wins (Definitions 6.9
--- and 6.14.1): the identifiers of the final-demand sectors in ascending order, of the outside
--- supplier, and of the imported goods in ascending order ('NegativeRoleSector',
--- 'NegativeRoleGood'); then a final-demand sector that produces ('FinalSectorProduces', the
--- smallest); then the outside supplier among the producers or the final-demand sectors
--- ('ForeignSupplierConflict'); then an imported good that is produced ('ImportGoodProduced', the
--- smallest). The producers are the product map's sectors: the model does not declare them again.
--- Pure; total.
+-- | Checks the declared roles against a validated product map, first failure wins: the
+-- identifiers of the final-demand sectors in ascending order, of the outside supplier, and of the
+-- imported goods in ascending order ('NegativeRoleSector', 'NegativeRoleGood'); then a
+-- final-demand sector that produces ('FinalSectorProduces', the smallest); then the outside
+-- supplier among the producers or the final-demand sectors ('ForeignSupplierConflict'); then an
+-- imported good that is produced ('ImportGoodProduced', the smallest). The producers are the
+-- product map's sectors: the model does not declare them again. Pure; total.
 mkRoles :: ProductMap -> Set SectorId -> Maybe ForeignSupply -> Either RoleError Roles
 mkRoles products finals outside = do
   mapM_ (Left . NegativeRoleSector) $ Set.lookupMin $ Set.filter isNegativeSector finals
@@ -175,7 +174,7 @@ foreignSupplyOf = rolesForeign
 importedGoodsOf :: Roles -> Set Good
 importedGoodsOf = maybe Set.empty fsGoods . rolesForeign
 
--- | The suppliers of a good (Definition 6.14.1): the outside supplier alone for an imported good,
+-- | The suppliers of a good: the outside supplier alone for an imported good,
 -- otherwise the good's domestic producers (empty for a good nobody supplies). The resolution a
 -- model hands to 'ExchangeAlgebra.Simulation.Template.InputOutput.Network.mkNetworkWithSuppliers'.
 -- Total.
@@ -188,8 +187,8 @@ goodSuppliers roles good = case rolesForeign roles of
 -- * Inputs checked against the roles
 ------------------------------------------------------------------
 
--- | Checks the goods of a coefficient table against the roles, first failure wins (Definitions
--- 6.3.1 and 6.14.1): every good with a positive coefficient is produced or imported
+-- | Checks the goods of a coefficient table against the roles, first failure wins: every
+-- good with a positive coefficient is produced or imported
 -- ('UnproducedInputGoods', all such goods); then every key of an imported good, a zero one
 -- included, names a producer as customer ('ImportCustomerOutsideProducers', the first key in
 -- ascending order). Pure; total.
@@ -218,7 +217,7 @@ checkInputGoods roles (Coefficients table) = do
                        , good `Set.member` importedGoodsOf roles
                        , customer `Set.notMember` productSectors (rolesProducts roles) ]
 
--- | Checks a trade network against the roles (Definition 6.8.1), first failure wins: every vertex
+-- | Checks a trade network against the roles, first failure wins: every vertex
 -- is a producer, a final-demand sector, or the outside supplier ('VertexOutsideRoles', the first
 -- vertex in the network's order), isolated or not; then every edge (s, c) has s a producer or the
 -- outside supplier, c a producer or a final-demand sector, and never the outside supplier selling
@@ -259,7 +258,7 @@ checkNetworkRoles roles network = do
 -- * Route classification
 ------------------------------------------------------------------
 
--- | How a route's good reaches its customer (Definitions 6.8.1 and 6.14.1).
+-- | How a route's good reaches its customer.
 data Supply
   = DomesticSupply -- ^ A producer sells its own good to another producer or to final demand.
   | SelfSupply     -- ^ A producer supplies its own good to itself.
@@ -281,8 +280,8 @@ data RouteError
     -- ^ The outside supplier's customer is not a producer (it never sells to final demand).
   deriving stock (Eq, Show)
 
--- | Classifies the route (supplier, customer, good), first failure wins (Definitions 6.8.1 and
--- 6.14.1). The outside supplier: the good is imported, then the customer is a producer
+-- | Classifies the route (supplier, customer, good), first failure wins. The outside
+-- supplier: the good is imported, then the customer is a producer
 -- ('ImportedSupply'). A producer: the good is its own, then the customer is itself
 -- ('SelfSupply'), another producer or a final-demand sector ('DomesticSupply'). Any other supplier
 -- is 'SupplierOutsideRoles'. The purpose is not part of the classification; a model's own rules
@@ -324,7 +323,7 @@ classifyRoute roles supplier customer good
     isDomesticCustomer = customer `Set.member` productSectors products
                          || customer `Set.member` rolesFinal roles
 
--- | The account a delivery enters at the customer (Definition 6.9.1): 'Machinery' for capital use,
+-- | The account a delivery enters at the customer: 'Machinery' for capital use,
 -- otherwise 'RawMaterials' for a producer and 'Products' for any other customer. Read at a stage
 -- for a customer of a route 'classifyRoute' accepted at setup, which makes the other customer a
 -- final-demand sector; total, so the stage does not check the route again.

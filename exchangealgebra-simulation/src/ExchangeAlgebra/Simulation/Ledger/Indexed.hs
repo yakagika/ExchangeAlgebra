@@ -331,10 +331,10 @@ carryBefore :: forall n b. (Note n, Partition b)
             -> Either (LedgerError b) (Ledger n b)
 carryBefore = carry False
 
--- | 'carryBefore' for a ledger whose readers read only the net index (the contract ledger;
--- formal Definition 3.2, closed bases): a base whose net index is zero and that keeps no entry
--- inside the window gets no carry entry, even when its exact journal sum is nonzero. Every other
--- base is carried as by 'carryBefore'. The side index is rebuilt from the final journal; the net
+-- | 'carryBefore' for a ledger whose readers read only the net index (the contract
+-- ledger): a closed base, that is, a base whose net index is zero and that keeps no entry inside
+-- the window, gets no carry entry, even when its exact journal sum is nonzero. Every other base
+-- is carried as by 'carryBefore'. The side index is rebuilt from the final journal; the net
 -- index and the flow bits are unchanged.
 --
 -- The dropped exact sum @z@ of a closed base is the closing error E3: the journal moves by

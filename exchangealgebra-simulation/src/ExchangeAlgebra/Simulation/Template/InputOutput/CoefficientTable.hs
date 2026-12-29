@@ -108,7 +108,7 @@ validateProducts products
 
 -- | A dense table from external data. Row @j@ holds the inputs of the @j@-th producer's good, one
 -- per producer in the same order, so element @i@ of row @j@ becomes the coefficient
--- @c_{g_j, s_i}@ of good @g_j@ in sector @s_i@ (Definition 6.3.1). Zero entries are not stored,
+-- @c_{g_j, s_i}@ of good @g_j@ in sector @s_i@. Zero entries are not stored,
 -- as in a hand-written sparse table.
 --
 -- Checks, first failure wins: a producer exists ('NoSector'), every good has one producer

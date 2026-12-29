@@ -12,8 +12,7 @@
 -- and journals and is consumed by model production stages. Read t'Coefficients' first, then
 -- t'Technology' and 'produce', then 'Capacity' and 'saturatingCapacity', and finish with
 -- 'SelfInputStock' with 'inputTitle', then t'TechnologyPolicy' and its standard values
--- 'unconstrained' and 'leontief' over the shared 'unitRecipe'. Definitions 6.3.1--6.3.3 and
--- 6.17.2 and Laws 6.3.1--6.3.2 define the contracts.
+-- 'unconstrained' and 'leontief' over the shared 'unitRecipe'.
 --
 -- Layer: template (fixed-price input-output).
 module ExchangeAlgebra.Simulation.Template.InputOutput.Technology
@@ -84,15 +83,15 @@ import ExchangeAlgebra.Simulation.Template.Vocabulary.Keys ( AccountAxes
 -- * Errors
 ------------------------------------------------------------------
 
--- | Reports negative, duplicate, or non-finite input coefficients (Definition 6.3.1).
+-- | Reports negative, duplicate, or non-finite input coefficients.
 data TechnologyError
-  = -- | Input coefficient is below zero (Definition 6.3.1).
+  = -- | Input coefficient is below zero.
     NegativeCoefficient Good SectorId InputCoefficient
-  | -- | Sparse coefficient coordinates repeat (Definition 6.3.1).
+  | -- | Sparse coefficient coordinates repeat.
     DuplicateCoefficient Good SectorId
-  | -- | Input coefficient is NaN or infinite (Definition 6.3.1).
+  | -- | Input coefficient is NaN or infinite.
     NotFiniteCoefficient Good SectorId
-  | -- | An input requirement's coefficient is at or below zero (Definition 6.3.2).
+  | -- | An input requirement's coefficient is at or below zero.
     NonPositiveRequirement Good SectorId InputCoefficient
   deriving stock (Eq, Show)
 
@@ -100,13 +99,12 @@ data TechnologyError
 -- * Production coefficients
 ------------------------------------------------------------------
 
--- | Validated sparse matrix of input Amount per output Amount by good and sector
--- (Definition 6.3.1).
+-- | Validated sparse matrix of input Amount per output Amount by good and sector.
 newtype Coefficients = Coefficients (Map (Good, SectorId) InputCoefficient)
   deriving stock (Eq, Show, Generic)
   deriving anyclass (Binary, NFData)
 
--- | Rejects negative, duplicate, or non-finite technology coefficients (Definition 6.3.1).
+-- | Rejects negative, duplicate, or non-finite technology coefficients.
 mkCoefficients :: [(Good, SectorId, InputCoefficient)] -> Either TechnologyError Coefficients
 mkCoefficients = fmap (Coefficients . snd) . foldl' step (Right (Map.empty, Map.empty))
   where
@@ -132,13 +130,12 @@ mkCoefficients = fmap (Coefficients . snd) . foldl' step (Right (Map.empty, Map.
               , Map.insert (good, sector) value result
               )
 
--- | Returns a stored input coefficient, defaulting absent sparse entries to zero
--- (Definition 6.3.1).
+-- | Returns a stored input coefficient, defaulting absent sparse entries to zero.
 coefficient :: Coefficients -> Good -> SectorId -> InputCoefficient
 coefficient (Coefficients table) good sector = Map.findWithDefault 0 (good, sector) table
 
--- | The coefficients without the inputs of the given goods, for every sector
--- (Definition 6.18.1 (i)). Pass the set of service goods to exclude their coefficients from
+-- | The coefficients without the inputs of the given goods, for every sector.
+-- Pass the set of service goods to exclude their coefficients from
 -- material requirements and capacity calculations. Dropping entries preserves the finite,
 -- nonnegative coefficients that remain.
 withoutInputs :: Set Good -> Coefficients -> Coefficients
@@ -158,7 +155,7 @@ inputsOf (Coefficients table) sector = Map.fromAscList
 ------------------------------------------------------------------
 
 -- | One sector's unit technology: the entries of one unit of gross output, each a side, a
--- coefficient, and a base (Definitions 6.3.2--6.3.3). The model resolves sector and good when it
+-- coefficient, and a base. The model resolves sector and good when it
 -- builds this list, once at construction; 'produce' only scales it.
 newtype Technology b = Technology [(PostSide, Double, BasePart b)]
 
@@ -173,8 +170,7 @@ instance NFData (BasePart b) => NFData (Technology b) where
   rnf (Technology unit) = rnf unit
 
 -- | Scales each unit entry by the quantity and checks every product separately before assembling
--- the posting; coefficients are not aggregated first, so the entry multiset is kept
--- (Definition 6.3.3).
+-- the posting; coefficients are not aggregated first, so the entry multiset is kept.
 --
 -- > produce q (Technology [(s_k, c_k, b_k)]) = sum_k (c_k q) on side s_k of b_k
 produce :: forall b. HatBaseClass b
@@ -191,15 +187,15 @@ produce quantity (Technology unit) = fmap mconcat (traverse makeEntry unit)
 -- * Capacity
 ------------------------------------------------------------------
 
--- | Output a sector can produce from its materials (Definition 6.3.2): a finite Amount together
+-- | Output a sector can produce from its materials: a finite Amount together
 -- with the input good that sets it, or no bound at all.
 data Capacity
   = Finite Quantity Good -- ^ Cap gross output at the Amount; the good is the binding input.
-  | Unbounded            -- ^ Permit all requested gross output (Definition 6.3.2).
+  | Unbounded            -- ^ Permit all requested gross output.
   deriving stock (Eq, Show)
 
 -- | One input requirement of a sector: an input good g with its coefficient c_gi, finite and
--- positive (Definition 6.3.2). The constructor is not exported, so every requirement passed
+-- positive. The constructor is not exported, so every requirement passed
 -- 'mkInputRequirement'; a capacity division by its coefficient needs no further check.
 data InputRequirement = InputRequirement !Good !InputCoefficient
   deriving stock (Eq, Show)
@@ -209,7 +205,7 @@ instance NFData InputRequirement where
   rnf (InputRequirement good amount) = rnf good `seq` rnf amount
 
 -- | Checks one requirement of a sector: a NaN or infinite coefficient is rejected before one at
--- or below zero (Definition 6.3.2).
+-- or below zero.
 mkInputRequirement :: Good
                    -> SectorId
                    -> InputCoefficient
@@ -220,7 +216,7 @@ mkInputRequirement good sector amount
   | otherwise                         = Right (InputRequirement good amount)
 
 -- | The requirements of one sector in ascending good order: every coefficient of the sector that
--- is not at or below zero (Definition 6.3.2). A NaN or infinite coefficient is rejected, which
+-- is not at or below zero. A NaN or infinite coefficient is rejected, which
 -- matters only for a table built without 'mkCoefficients'.
 inputRequirements :: Coefficients -> SectorId -> Either TechnologyError [InputRequirement]
 inputRequirements (Coefficients table) sector = traverse check
@@ -242,13 +238,13 @@ requirementGood (InputRequirement good _) = good
 requirementCoefficient :: InputRequirement -> InputCoefficient
 requirementCoefficient (InputRequirement _ amount) = amount
 
--- | One input requirement of a sector with the finite material it holds (Definition 6.3.2). The
+-- | One input requirement of a sector with the finite material it holds. The
 -- constructor is not exported; 'inputStock' pairs a checked requirement with a checked material.
 data InputStock = InputStock !InputRequirement !Quantity
   deriving stock (Eq, Show)
 
 -- | Pairs a checked requirement with the material M_gi the sector holds of its good, rejecting a
--- NaN or infinite material with its cause (Definition 6.3.2). A finite negative material is
+-- NaN or infinite material with its cause. A finite negative material is
 -- accepted and counts as none in 'inputCapacity'.
 inputStock :: InputRequirement -> Quantity -> Either NumericError InputStock
 inputStock requirement material
@@ -293,7 +289,7 @@ saturatingCapacity = foldl' tighterCapacity Unbounded . map inputCapacity
 -- | The smaller of two capacities, with 'Unbounded' as the identity. Between
 -- equal finite bounds the binding good is the one with the lower good number, so folding it over
 -- per-input capacities gives 'saturatingCapacity'. Use it to cap material capacity by the
--- capacity supported by the services received (Definition 6.18.5 (ii)).
+-- capacity supported by the services received.
 tighterCapacity :: Capacity -> Capacity -> Capacity
 tighterCapacity Unbounded later = later
 tighterCapacity earlier Unbounded = earlier
@@ -307,23 +303,23 @@ tighterCapacity earlier@(Finite bound good) later@(Finite other otherGood)
 ------------------------------------------------------------------
 
 -- | Accounting journal for model events @e@ and account keys @a@. It stores 'Double' amounts
--- on debit-credit bases (Definition 3.2).
+-- on debit-credit bases.
 type AccountJournal e t a = Journal (KitEvent e, t) Double (HatBase a)
 
--- | Where a sector holds its own good for its own input (Definitions 6.3.2 and 6.17.1). The
+-- | Where a sector holds its own good for its own input. The
 -- model takes it from its inventory policy
 -- ('ExchangeAlgebra.Simulation.Template.Trade.Inventory.selfInputStock') once at construction and
 -- passes the same value to the recipe and to every material readout, so the account production uses
 -- and the account the readouts read cannot disagree.
 data SelfInputStock
-  = SelfInputInProducts  -- ^ Self input leaves the Products balance (Definition 6.3.2).
-  | SelfInputInMaterials -- ^ Self input is held in RawMaterials (Definition 6.17.2).
+  = SelfInputInProducts  -- ^ Self input leaves the Products balance.
+  | SelfInputInMaterials -- ^ Self input is held in RawMaterials.
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
 
 -- | The account title sector @i@ with own good @g_i@ holds input good @g@ in: RawMaterials for a
 -- good made by another sector or imported, and for the own good the account 'SelfInputStock'
--- names (Definitions 6.3.2, 6.7.1 and 6.17.2 (ii)-(iii)). The single rule the recipe, the
+-- names. The single rule the recipe, the
 -- material readouts, and the producible quantity share.
 --
 -- > title(g, g_i) = Products       if g = g_i and SelfInputInProducts
@@ -333,24 +329,24 @@ inputTitle stock good ownGood
   | good == ownGood && stock == SelfInputInProducts = Products
   | otherwise                                       = RawMaterials
 
--- | Production policy with coefficients, a unit recipe, and a capacity rule
--- (Definition 6.3.2). The model builds each sector's t'Technology' from 'recipe' once at
+-- | Production policy with coefficients, a unit recipe, and a capacity rule.
+-- The model builds each sector's t'Technology' from 'recipe' once at
 -- construction. Policy authors must construct recipe bases from validated nonnegative model
 -- identifiers.
 data TechnologyPolicy a = TechnologyPolicy
-  { -- | Input requirements per unit of gross output (Definitions 6.3.1--6.3.2).
+  { -- | Input requirements per unit of gross output.
     coefficients :: !Coefficients
   , -- | Unit-output entries of a sector and its own good, with the self input taken from the
-    -- account 'SelfInputStock' names (Definitions 6.3.2--6.3.3 and 6.17.2 (ii)).
+    -- account 'SelfInputStock' names.
     recipe :: SelfInputStock -> Party a -> Good -> Technology (HatBase a)
-  , -- | Capacity of a sector from its positive inputs and their materials (Definition 6.3.2).
+  , -- | Capacity of a sector from its positive inputs and their materials.
     capacity :: [InputStock] -> Capacity }
 
 -- | Posts output against net material consumption, omitting WorkInProcess because production
--- completes within the term (Definition 6.3.2).
+-- completes within the term.
 --
 -- The caller supplies @ownGood@ as the sector's own produced good; this premise is not checked.
--- The self input leaves the account 'inputTitle' selects (Definition 6.17.2 (ii)).
+-- The self input leaves the account 'inputTitle' selects.
 --
 -- > J_i = Products(g_i,i) - c_ii title(g_i,g_i)(g_i,i)
 -- >       - sum_{j/=i} c_ji RawMaterials(g_j,i) | (Production,t)
@@ -369,25 +365,21 @@ unitRecipe coefficients' stock party ownGood = Technology (output : inputs)
     inputs = [ (HatSide, value, at party (inputTitle stock good ownGood) good Amount)
              | (good, value) <- Map.toAscList (inputsOf coefficients' (partySector party)) ]
 
--- | Builds the linear technology with unbounded sector capacity (Definitions 6.3.1--6.3.3).
+-- | Builds the linear technology with unbounded sector capacity.
 --
 -- > Prod_i(t) = Plan_i(t)
---
--- (Instance 6.3.1).
 unconstrained :: AccountAxes a => Coefficients -> TechnologyPolicy a
 unconstrained coefficients' = TechnologyPolicy
   { coefficients = coefficients'
   , recipe       = unitRecipe coefficients'
   , capacity     = const Unbounded }
 
--- | Builds the fixed-coefficient technology with material capacity (Instance 6.3.2).
+-- | Builds the fixed-coefficient technology with material capacity.
 -- Capacity is the saturating minimum over the positive inputs, 'Unbounded' without inputs, and
 -- binds at the lowest-numbered good on ties.
 --
 -- > PV_i(t) = min_{j:c_ji>0} max(0, M_ji(t)) / c_ji
 -- > Prod_i(t) = min (Plan_i(t)) (PV_i(t))
---
--- (Definition 6.3.3).
 leontief :: AccountAxes a => Coefficients -> TechnologyPolicy a
 leontief coefficients' = TechnologyPolicy
   { coefficients = coefficients'

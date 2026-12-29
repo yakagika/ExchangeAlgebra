@@ -140,7 +140,7 @@ import ExchangeAlgebra.Simulation.Types.Foundation
 ------------------------------------------------------------------
 
 -- | Associates a model marker with its types, its initialization, its behavior, and the overrides
--- of its assembly (Definitions 2.2 and 4.1): one hole per concept, so the library assembles
+-- of its assembly: one hole per concept, so the library assembles
 -- every model the same way (@ExchangeAlgebra.Simulation.Model.mkModel@) and drivers and tests are
 -- written without knowing the model. Writing a model is writing this one instance.
 --
@@ -175,24 +175,24 @@ class ModelSig m where
   emptyEnv :: Proxy m -> EnvT m
   default emptyEnv :: (EnvT m ~ ()) => Proxy m -> EnvT m
   emptyEnv _ = ()
-  -- | Accounting base type (Definitions 2.2 and 3.2).
+  -- | Accounting base type.
   type BaseT m :: Type
-  -- | Contract base type (Definitions 2.2 and 6.1.1); a model without contracts leaves the
+  -- | Contract base type; a model without contracts leaves the
   -- second ledger on the accounting base.
   type CBaseT m :: Type
   type CBaseT m = BaseT m
-  -- | Absolute term axis (Definitions 1.3 and 2.2).
+  -- | Absolute term axis.
   type TermT m :: Type
   type TermT m = Term
-  -- | Deterministically ordered agent identifier (Definition 2.2); a sum type when a model has
+  -- | Deterministically ordered agent identifier; a sum type when a model has
   -- several kinds of agent. It names the agent (and the accounts addressed to it) and fixes the
   -- commit order; values 'setup' resolves for an agent belong in 'AgentParamsT', not in the key.
   type KeyT m :: Type
-  -- | State of the whole model (Definition 2.2): read by every agent, changed only at the term
+  -- | State of the whole model: read by every agent, changed only at the term
   -- boundary ('sharedUpdate'). A whole-model value the run never changes belongs in 'ParamsT'.
   type CommonT m :: Type
   type CommonT m = ()
-  -- | Endogenous parameters of the whole model (Definition 2.2): computed by 'setup', fixed for
+  -- | Endogenous parameters of the whole model: computed by 'setup', fixed for
   -- the run.
   type ParamsT m :: Type
   type ParamsT m = ()
@@ -201,7 +201,7 @@ class ModelSig m where
   -- them: they are not fields of 'RecordT'.
   type AgentParamsT m :: Type
   type AgentParamsT m = ()
-  -- | Higher-kinded state of one agent (Definitions 2.2 and 4.1): values that change during the
+  -- | Higher-kinded state of one agent: values that change during the
   -- run, each field with its rule ('records').
   type RecordT m :: Type -> Type
   type RecordT m = NoRecord
@@ -323,7 +323,7 @@ class ModelSig m where
 -- | Every journal note identifies a 'KitEvent' and an absolute term.
 type NoteT m = (KitEvent (EventT m), TermT m)
 
--- | End-of-term update of the shared state (Definitions 2.2 and 4.4): the endogenous parameters of
+-- | End-of-term update of the shared state: the endogenous parameters of
 -- the model, the term that ends, the accounting readouts after settlement and before carryover,
 -- every agent's state after the term-end derivations, and the shared state of the term that ends.
 -- The generator is owned by the evaluator: run seed, the ending run-relative term index,
@@ -340,8 +340,7 @@ type SharedUpdate m = ParamsT m
                    -> CommonT m
                    -> Either EvalError (CommonT m)
 
--- | Constraint bundle required to evaluate every associated model type deterministically
--- (Definitions 2.2 and 4.3--4.6).
+-- | Constraint bundle required to evaluate every associated model type deterministically.
 type Sig m =
   ( ModelSig m
   , TermNote (NoteT m), PeriodOf (NoteT m) ~ TermT m
@@ -454,7 +453,7 @@ data Stage m e where
             -> (x -> StageFn m e w)
             -> Stage m e
 
--- | Post-commit update of a per-agent environment (Definition 4.5).
+-- | Post-commit update of a per-agent environment.
 -- All agents must succeed before upObs is folded in ascending agent-key order. Both the next
 -- event and the current stage observation see the updated values. Randomness uses SlotAfter.
 -- These structural order and reset laws apply to every Sig model with exact comparison,
@@ -555,12 +554,12 @@ noSettlement = SettlementSpec
 ------------------------------------------------------------------
 
 -- | Execution settings that are not part of the model: the inclusive term range and the root seed
--- for coordinate-derived generators (Definition 2.2). The same
+-- for coordinate-derived generators. The same
 -- t'ExchangeAlgebra.Simulation.Eval.Spec' may be run under many t'Run' values; each between-term
 -- boundary carries the t'Run' it belongs to.
 data Run t = Run
-  { runTerms :: !(t, t) -- ^ Inclusive first and last absolute terms (Definition 2.2).
-  , runSeed  :: !Int    -- ^ Root seed for coordinate-derived random generators (Definition 2.2).
+  { runTerms :: !(t, t) -- ^ Inclusive first and last absolute terms.
+  , runSeed  :: !Int    -- ^ Root seed for coordinate-derived random generators.
   }
   deriving stock (Eq, Show, Generic)
 

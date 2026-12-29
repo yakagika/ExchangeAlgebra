@@ -103,8 +103,7 @@ import ExchangeAlgebra.Simulation.Template.Vocabulary.Keys ( AccountAxes
 -- * Final-demand presentation
 ------------------------------------------------------------------
 
--- | This term's final demand for a supplier's good, presented on its final-demand routes
--- (Definitions 6.1.4 and 6.10).
+-- | This term's final demand for a supplier's good, presented on its final-demand routes.
 --
 -- For supplier @i@ with own good @g_i@ and each checked route @(i, f, g_i, Material)@, in the
 -- given order:
@@ -144,7 +143,7 @@ demandPresentation extra floorQuantity term quantities routes =
 -- * Sales
 ------------------------------------------------------------------
 
--- | How much of the supplier's own stock stays out of the allocation (Definition 6.15.5). The
+-- | How much of the supplier's own stock stays out of the allocation. The
 -- model decides the quantity; the template only subtracts it from the supply.
 data Withholding
   = WithholdNone       -- ^ Supply the whole non-negative stock, without computing a reserve.
@@ -167,19 +166,19 @@ data Seller a p = Seller
     sellerFloor      :: !QuantityFloor
   , -- | How scarce stock is shared among (customer, use) (policy mouth t'Allocation').
     sellerAllocation :: !(Allocation (SectorId, p))
-  , -- | The reserve kept out of the supply before allocation (Definition 6.15.5).
+  , -- | The reserve kept out of the supply before allocation.
     sellerWithheld   :: !Withholding
   }
 
 -- | The delivery @x@ of every cohort of the supplier's good due by the current term: its stock
 -- shared by customer and use, then split over each customer's cohorts by earliest due date,
--- breaking ties by key (Definitions 6.2.1, 6.9.6 and 6.10).
+-- breaking ties by key.
 --
 -- > reads     R_{ij,u,tau}   open quantity of each cohort of (i, g_i) due by t, ascending key
 -- >           S = max(0, Stock_i(t))   products of g_i held by i, Amount
 -- >           Res_i                    the reserve 'sellerWithheld', when one is kept
 -- > computes  D_{i,(j,u)} = sum_{tau <= t} R_{ij,u,tau}   added in ascending cohort order
--- >           s = S, or max(0, S - Res_i) with a reserve (Definition 6.15.5)
+-- >           s = S, or max(0, S - Res_i) with a reserve
 -- >           X_{i,(j,u)} = allocate(s, D_i)               policy mouth 'Allocation'
 -- >           x_{ij,u,tau}   X_{i,(j,u)} split over the cohorts of (j, u), earliest due first,
 -- >                          never above a cohort's R, then aboveFloor theta
@@ -223,7 +222,7 @@ dueDeliveries seller current = Map.toAscList $ Map.fromList
       Map.insertWith (flip (+)) (customerAndPurpose key) residual amounts
 
     -- S: negative product balances contribute no supply; self input held in RawMaterials is not
-    -- for sale (Definition 6.17.2).
+    -- for sale.
     stock :: Quantity
     stock = max 0 $ productBalance current (sellerGood seller) (sellerSector seller)
 
@@ -304,7 +303,7 @@ cohortSale parties seller (key, quantity) =
     (_, _, _, purpose, _) = coordinates key
 
 -- | One supplier's sales of a term as two checked postings, the ledger's and the contracts', which
--- the stage posts once each (Definitions 6.1.3, 6.2.1, 6.9.1, 6.10 and 6.14.4).
+-- the stage posts once each.
 --
 -- The cohorts are 'dueDeliveries' of the supplier and the cohorts of the outside supplier @w@ due
 -- by the current term whose customer is the supplier, each delivered in full (outside the
@@ -402,7 +401,7 @@ salesPostings parties book seller current = do
 ------------------------------------------------------------------
 
 -- | The consumption of a supplier's good by every final user, of what each received under the
--- given event of the term (Definitions 6.9.2 and 6.10).
+-- given event of the term.
 --
 -- For supplier @i@ with own good @g_i@ and each final user @f@ of the roles, ascending:
 --

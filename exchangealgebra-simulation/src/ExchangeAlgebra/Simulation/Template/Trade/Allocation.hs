@@ -3,7 +3,7 @@
 -- | Supply-allocation policies and the template's three standard values, 'unbounded',
 -- 'proportional', and 'priorityProportional'. This fixed-price input-output template layer uses
 -- quantities from "ExchangeAlgebra.Simulation.Template.Vocabulary.Axes" and is selected by models
--- on the template. Definitions 6.2.1 and 6.15.6 and Laws 6.2.1 and 6.15.1 give the policy contract.
+-- on the template.
 --
 -- Layer: template (fixed-price input-output).
 module ExchangeAlgebra.Simulation.Template.Trade.Allocation
@@ -18,8 +18,7 @@ import qualified Data.Map.Strict as Map
 
 import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes (Quantity)
 
--- | Policy mapping available supply and customer orders to fulfilments
--- (Definition 6.2.1).
+-- | Policy mapping available supply and customer orders to fulfilments.
 --
 -- Supply and each order must be non-negative, finite, and at most @2^500@. Proportional
 -- policies then have finite intermediate products bounded by @2^1000@. Outside this domain
@@ -27,31 +26,26 @@ import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes (Quantity)
 -- Within it, the proportional policies count a positive amount below @2^-511@ as 0, so every
 -- amount they divide or multiply is 0 or at least @2^-511@.
 data Allocation k = Allocation
-  { -- | Maps customer demands to fulfilled quantities for a supplied amount
-    -- (Definition 6.2.1; Law 6.2.1).
+  { -- | Maps customer demands to fulfilled quantities for a supplied amount.
     allocate :: Quantity -> Map k Quantity -> Map k Quantity }
 
--- | Allocates every non-negative order in full without a supply ceiling
--- (Definition 6.2.1; Law 6.2.1).
+-- | Allocates every non-negative order in full without a supply ceiling.
 --
 -- > X_ij(t) = O_ij(t)
 unbounded :: Ord k => Allocation k
 unbounded = Allocation (\_ -> id)
 
--- | Allocates scarce supply in proportion to each customer's order
--- (Instance 6.2.2).
+-- | Allocates scarce supply in proportion to each customer's order.
 --
 -- > X_ij(t) = min (O_ij(t)) (Stock_i(t) * O_ij(t) / sum_k O_ik(t))
---
--- (Definition 6.2.1).
 --
 -- Inputs follow the domain contract of t'Allocation'.
 proportional :: Ord k => Allocation k
 proportional = Allocation allocateProportionally
 
 -- | Allocates supply proportionally within the first group, the keys the predicate selects, and
--- the remainder proportionally within the second group, the other keys (Definition 6.15.6;
--- Law 6.15.1). The predicate is the policy's parameter, not part of its identity: a model closes
+-- the remainder proportionally within the second group, the other keys. The
+-- predicate is the policy's parameter, not part of its identity: a model closes
 -- it over the set it was resolved from.
 --
 -- > X_k  = min (O_k) (s  * O_k / sum_{k' in G_1} O_k')   for k in G_1
@@ -88,12 +82,12 @@ priorityProportional inFirst = Allocation allocateByPriority
 -- | The smallest positive amount the proportional policies distinguish from 0, @2^-511@.
 -- Two operands at least this large have a normal product (at least @2^-1022@), and the
 -- absolute rounding error of a subnormal share stays within one unit roundoff of the
--- product of two such operands (Definition 6.2.1).
+-- product of two such operands.
 negligibleBelow :: Quantity
 negligibleBelow = 2 ^^ (-511 :: Int)
 
 -- | Every customer receives the same supply-to-demand proportion, capped by its order; a group
--- whose orders sum to 0 receives 0 (Definition 6.2.1).
+-- whose orders sum to 0 receives 0.
 --
 -- A supply or order below 'negligibleBelow' counts as 0: this defines the policy's domain
 -- as @{0} ∪ [2^-511, 2^500]@, it is not a fallback for an invalid input. Every key stays in

@@ -589,7 +589,7 @@ stageThen action derivation = PerformThen (actionStage action) Update
 --   its record; an agent occurring @k@ times acts @k@ times; a key outside the population fails
 --   at its turn, and the error returned is that of the first failing turn.
 -- * Balance: if the entrance ledger balances and the accounting postings of every turn balance,
---   the ledger balances after every turn (in 'Double', within the residual of Law 3.6).
+--   the ledger balances after every turn (in 'Double', up to rounding).
 stageInTurn :: (Sig m, Writes w m) => Turns m -> Act m w -> Behavior m
 stageInTurn order action = PerformInTurn order (actionTurn action)
 

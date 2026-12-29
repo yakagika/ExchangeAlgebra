@@ -12,7 +12,6 @@
 -- input-output template layer uses the generic ledger and template axes; model stages and readouts
 -- consume it. Read 'Purpose' and t'ContractKey' first, then the posting functions, and finish with
 -- the cohort queries, which read the indexed nets of the contract ledger through its t'Readers'.
--- Definition 6.1.1 and Law 6.1.1 specify the cohort ledger.
 --
 -- Each contract event has two forms. The checked form ('issue', 'fulfil', ...) returns a checked
 -- posting. The entry form ('issueEntry', 'fulfilEntry', ...) returns the same event as one
@@ -113,12 +112,12 @@ import ExchangeAlgebra.Simulation.Template.Vocabulary.Keys ( ContractAxes(..)
 
 -- | 'mkValidRoute' and 'mkContractKey' reject a wildcard purpose first, then self-dealing.
 -- 'mkSelfCapitalRoute' and 'mkSelfContractKey' reject a wildcard first, then a mismatch
--- between the purpose and the intended use (Definitions 6.1.1 and 6.13.2).
+-- between the purpose and the intended use.
 data ContractError
-  = SelfDealing SectorId          -- ^ Supplier and customer are the same sector (Definition 6.1.1).
-  | -- | Contract event quantity is not strictly positive (Definition 6.1.1).
+  = SelfDealing SectorId          -- ^ Supplier and customer are the same sector.
+  | -- | Contract event quantity is not strictly positive.
     NonPositiveQuantity Quantity
-  | -- | A checked constructor found a wildcard in the purpose (Definition 6.13.2).
+  | -- | A checked constructor found a wildcard in the purpose.
     WildcardPurpose
   | -- | 'mkSelfCapitalRoute' received a non-capital use, or 'mkSelfContractKey' a capital use.
     PurposeClassMismatch
@@ -128,27 +127,25 @@ data ContractError
 -- * Contract keys and journals
 ------------------------------------------------------------------
 
--- | Supplier, customer, good, purpose, and due-term identity of one contract cohort
--- (Definitions 6.1.1 and 6.13.2).
+-- | Supplier, customer, good, purpose, and due-term identity of one contract cohort.
 data ContractKeyOf p t = ContractKey
-  { -- | Sector obliged to deliver the contracted good (Definition 6.1.1).
+  { -- | Sector obliged to deliver the contracted good.
     ckSupplier :: !SectorId
-  , -- | Sector entitled to receive the contracted good (Definition 6.1.1).
+  , -- | Sector entitled to receive the contracted good.
     ckCustomer :: !SectorId
-  , -- | Good delivered by the contract (Definition 6.1.1).
+  , -- | Good delivered by the contract.
     ckGood :: !Good
-  , -- | Economic use assigned to the contracted good (Definition 6.13.2).
+  , -- | Economic use assigned to the contracted good.
     ckPurpose :: !p
-  , -- | Earliest term in which fulfilment is permitted (Definition 6.1.1).
+  , -- | Earliest term in which fulfilment is permitted.
     ckDue :: !t }
   deriving stock (Eq, Ord, Show, Generic)
   deriving anyclass (Hashable, Binary, NFData)
 
--- | Cohort key for the default purpose and period types (Definition 6.1.1).
+-- | Cohort key for the default purpose and period types.
 type ContractKey = ContractKeyOf Purpose Term
 
--- | Provides tuple-delegated wildcard matching over all five contract axes
--- (Definitions 6.1.1 and 6.13.2).
+-- | Provides tuple-delegated wildcard matching over all five contract axes.
 instance (Element p, Element t) => Element (ContractKeyOf p t) where
   wildcard = ContractKey wildcard
                          wildcard
@@ -159,11 +156,11 @@ instance (Element p, Element t) => Element (ContractKeyOf p t) where
   equal left right = equal (keyTuple left) (keyTuple right)
   ignoreWildcard left right = fromKeyTuple (ignoreWildcard (keyTuple left) (keyTuple right))
 
--- | Converts a ContractKey to the tuple used by ExchangeAlgebra matching (Definition 6.13.2).
+-- | Converts a ContractKey to the tuple used by ExchangeAlgebra matching.
 keyTuple :: ContractKeyOf p t -> (SectorId, SectorId, Good, p, t)
 keyTuple key = (ckSupplier key, ckCustomer key, ckGood key, ckPurpose key, ckDue key)
 
--- | Reconstructs a ContractKey after tuple-delegated ExchangeAlgebra matching (Definition 6.13.2).
+-- | Reconstructs a ContractKey after tuple-delegated ExchangeAlgebra matching.
 fromKeyTuple :: (SectorId, SectorId, Good, p, t) -> ContractKeyOf p t
 fromKeyTuple (supplier, customer, good, purpose, due) =
   ContractKey supplier
@@ -172,10 +169,10 @@ fromKeyTuple (supplier, customer, good, purpose, due) =
               purpose
               due
 
--- | Declares ContractKey as the unwrapped contract journal base (Definition 6.1.1).
+-- | Declares ContractKey as the unwrapped contract journal base.
 instance (Element p, Element t) => BaseClass (ContractKeyOf p t)
 
--- | Exposes all five contract coordinates to ExchangeAlgebra wildcard matching (Definition 6.13.2).
+-- | Exposes all five contract coordinates to ExchangeAlgebra wildcard matching.
 instance (Element p, Element t) => HasElementKeys (ContractKeyOf p t) where
   toElementKeys = toElementKeys . keyTuple
 
@@ -188,7 +185,7 @@ instance (PurposeAxis p, Element t) => ContractAxes (ContractKeyOf p t) where
   coordinates = keyTuple
   contractRest _ = ()
 
--- | Debit-credit hatted base whose payload is a ContractKey (Definition 6.1.1).
+-- | Debit-credit hatted base whose payload is a ContractKey.
 type ContractBase = HatBase ContractKey
 
 -- | Groups each supplier-customer route under its supplier for indexed contract readouts.
@@ -199,7 +196,7 @@ instance (Element p, Element t) => Partition (HatBase (ContractKeyOf p t)) where
   groupOf _ (supplier, _) = supplier
 
 -- | Exact cohort event journal of a model with events @e@, indexed by event tag and absolute
--- term (Definition 6.1.1).
+-- term.
 type ContractJournal e c = Cohort.CohortJournal (KitEvent e, ContractTerm c) Double c
 
 -- | Index readouts of the contract ledger of a model with events @e@: one component per
@@ -214,9 +211,9 @@ type ContractReaders e c = Readers (KitEvent e, ContractTerm c) (HatBase c)
 type role ValidRoute nominal
 
 -- | A trade route checked once at model construction: supplier, customer, good, and a concrete
--- purpose (Definitions 6.1.1 and 6.13.2). The constructor is not exported. 'mkValidRoute' builds
+-- purpose. The constructor is not exported. 'mkValidRoute' builds
 -- routes between distinct sectors. 'mkSelfCapitalRoute' admits an industry's own product as its
--- capital good (Definition 6.13.5). So a stage that forms its contract keys with 'routeKey'
+-- capital good. So a stage that forms its contract keys with 'routeKey'
 -- cannot form a wildcard-purpose key, and forms a self key only for a capital purpose.
 data ValidRoute p = ValidRoute !SectorId !SectorId !Good !p
   deriving stock (Eq, Ord, Show)
@@ -227,8 +224,8 @@ instance NFData p => NFData (ValidRoute p) where
   rnf (ValidRoute supplier customer good purpose) =
     rnf supplier `seq` rnf customer `seq` rnf good `seq` rnf purpose
 
--- | Checks one route, rejecting wildcard purpose before self-dealing (Definitions 6.1.1 and
--- 6.13.2). Self material orders use the dedicated 'mkSelfContractKey' instead.
+-- | Checks one route, rejecting wildcard purpose before self-dealing. Self material
+-- orders use the dedicated 'mkSelfContractKey' instead.
 mkValidRoute :: Element p
              => SectorId
              -> SectorId
@@ -243,9 +240,9 @@ mkValidRoute supplier customer good purpose
                                                good
                                                purpose
 
--- | An industry's route for investment in its own good (Definitions 6.13.5 and 6.13.6).
+-- | An industry's route for investment in its own good.
 -- Rejects a wildcard component before testing for capital formation. The caller supplies the
--- industry's own good. The route is outside the trade network (Law 6.8.1).
+-- industry's own good. The route is outside the trade network.
 mkSelfCapitalRoute :: PurposeAxis p
                    => SectorId
                    -> Good
@@ -275,7 +272,7 @@ routeGood (ValidRoute _ _ good _) = good
 routePurpose :: ValidRoute p -> p
 routePurpose (ValidRoute _ _ _ purpose) = purpose
 
--- | The cohort of a checked route that falls due in the given term (Definition 6.1.1).
+-- | The cohort of a checked route that falls due in the given term.
 routeKey :: ContractAxes c
          => ValidRoute (ContractPurpose c)
          -> ContractTerm c
@@ -288,7 +285,7 @@ routeKey (ValidRoute supplier customer good purpose) = contract supplier custome
 ------------------------------------------------------------------
 
 -- | Constructs a concrete cohort through the same check as 'mkValidRoute', rejecting wildcard
--- purpose before self-dealing (Definitions 6.1.1 and 6.13.2).
+-- purpose before self-dealing.
 mkContractKey :: ContractAxes c
               => SectorId
               -> SectorId
@@ -300,7 +297,7 @@ mkContractKey :: ContractAxes c
 mkContractKey supplier customer good purpose due extra =
   (\route -> routeKey route due extra) <$> mkValidRoute supplier customer good purpose
 
--- | Constructs a material cohort supplied to the same industry (Definition 6.1.1).
+-- | Constructs a material cohort supplied to the same industry.
 -- Rejects a wildcard component before testing for a capital purpose. The caller chooses a
 -- non-capital use that represents material input. Use 'withDue' to reuse the checked cohort.
 mkSelfContractKey :: ContractAxes c
@@ -320,8 +317,7 @@ mkSelfContractKey sector good purpose due extra
                                             due
                                             extra
 
--- | Builds a contract issue with the preconditions @q > 0@ and a future due term
--- (Definition 6.1.2).
+-- | Builds a contract issue with the preconditions @q > 0@ and a future due term.
 issue :: (BaseClass c, HasElementKeys c)
       => c
       -> Quantity
@@ -329,7 +325,7 @@ issue :: (BaseClass c, HasElementKeys c)
 issue = Cohort.open
 
 -- | Builds final demand with the preconditions @q > 0@, a current due term,
--- and @ckCustomer key@ equal to the final-demand sector (Definition 6.1.4).
+-- and @ckCustomer key@ equal to the final-demand sector.
 present :: (BaseClass c, HasElementKeys c)
         => c
         -> Quantity
@@ -337,7 +333,7 @@ present :: (BaseClass c, HasElementKeys c)
 present = Cohort.open
 
 -- | Builds an initial capital pipeline cohort with the preconditions @q > 0@,
--- a current due term, and a capital purpose with no wildcard components (Definition 6.13.6).
+-- a current due term, and a capital purpose with no wildcard components.
 pipeline :: (BaseClass c, HasElementKeys c)
          => c
          -> Quantity
@@ -345,21 +341,21 @@ pipeline :: (BaseClass c, HasElementKeys c)
 pipeline = Cohort.open
 
 -- | Builds fulfilment with the preconditions @q > 0@, a due cohort,
--- and @q@ no greater than the cohort's remaining balance (Definition 6.1.3).
+-- and @q@ no greater than the cohort's remaining balance.
 fulfil :: (BaseClass c, HasElementKeys c)
        => c
        -> Quantity
        -> Either PostedError (Posting Double (HatBase c))
 fulfil = Cohort.close
 
--- | Builds a positive cancellation that reduces its cohort balance (Definition 6.1.1).
+-- | Builds a positive cancellation that reduces its cohort balance.
 cancel :: (BaseClass c, HasElementKeys c)
        => c
        -> Quantity
        -> Either PostedError (Posting Double (HatBase c))
 cancel = Cohort.close
 
--- | Closes the indexed residual of a cohort with one entry (Law 6.1.1). The caller passes the
+-- | Closes the indexed residual of a cohort with one entry. The caller passes the
 -- cohort's positive indexed net; the index then adds its negation, so the net becomes exactly
 -- zero. The exact journal residual can differ from zero by the index error bound E1 (see
 -- "ExchangeAlgebra.Simulation.Ledger.Indexed").
@@ -370,7 +366,7 @@ writeOff :: (BaseClass c, HasElementKeys c)
 writeOff = Cohort.close
 
 -- | Moves the indexed residual of each overdue cohort to the cohort of the same route due at the
--- given term (Definition 6.9.6, rollover): the residual on the Hat side of the old cohort, the
+-- given term (rollover): the residual on the Hat side of the old cohort, the
 -- same value on the Not side of the new one, cohort by cohort in the given order. The caller
 -- passes each cohort's positive indexed net, so every old cohort's net becomes exactly zero, as
 -- with 'writeOff'; the route's total is unchanged up to the rounding of the new cohort's
@@ -392,27 +388,27 @@ rollOver term = fmap mconcat . traverse move
 -- * Contract entries
 ------------------------------------------------------------------
 
--- | 'issue' as an entry: @q@ on the Not side of the cohort (Definition 6.1.2).
+-- | 'issue' as an entry: @q@ on the Not side of the cohort.
 issueEntry :: BaseClass c => c -> Quantity -> Entries (HatBase c)
 issueEntry key quantity = quantity .@ (Not :< key)
 
--- | 'present' as an entry: @q@ on the Not side of the cohort (Definition 6.1.4).
+-- | 'present' as an entry: @q@ on the Not side of the cohort.
 presentEntry :: BaseClass c => c -> Quantity -> Entries (HatBase c)
 presentEntry key quantity = quantity .@ (Not :< key)
 
--- | 'pipeline' as an entry: @q@ on the Not side of the cohort (Definition 6.13.6).
+-- | 'pipeline' as an entry: @q@ on the Not side of the cohort.
 pipelineEntry :: BaseClass c => c -> Quantity -> Entries (HatBase c)
 pipelineEntry key quantity = quantity .@ (Not :< key)
 
--- | 'fulfil' as an entry: @q@ on the Hat side of the cohort (Definition 6.1.3).
+-- | 'fulfil' as an entry: @q@ on the Hat side of the cohort.
 fulfilEntry :: BaseClass c => c -> Quantity -> Entries (HatBase c)
 fulfilEntry key quantity = quantity .@ (Hat :< key)
 
--- | 'cancel' as an entry: @q@ on the Hat side of the cohort (Definition 6.1.1).
+-- | 'cancel' as an entry: @q@ on the Hat side of the cohort.
 cancelEntry :: BaseClass c => c -> Quantity -> Entries (HatBase c)
 cancelEntry key quantity = quantity .@ (Hat :< key)
 
--- | 'writeOff' as an entry: the indexed residual on the Hat side of the cohort (Law 6.1.1).
+-- | 'writeOff' as an entry: the indexed residual on the Hat side of the cohort.
 writeOffEntry :: BaseClass c => c -> Quantity -> Entries (HatBase c)
 writeOffEntry key quantity = quantity .@ (Hat :< key)
 
@@ -427,7 +423,7 @@ rollOverEntry term key quantity = (quantity .@ (Hat :< key))
 ------------------------------------------------------------------
 
 -- | Retains positive cohort residuals due by the term in their input order. Callers reading
--- indexed cohorts in ascending key order therefore keep that order (Definition 6.1.1).
+-- indexed cohorts in ascending key order therefore keep that order.
 dueCohorts :: ContractAxes c => ContractTerm c -> [(c, Quantity)] -> [(c, Quantity)]
 dueCohorts term cohorts =
   [ (key, residual)
@@ -456,14 +452,13 @@ supplierCohorts readers supplier =
     $ concatMap (uncurry (routeCohorts readers))
     $ readComponents readers supplier
 
--- | The indexed net of every cohort of the given suppliers (Definition 6.1.1). The ledger has no
+-- | The indexed net of every cohort of the given suppliers. The ledger has no
 -- list of all its groups, so the caller passes the checked set of every sector that can supply.
 cohortBalance :: ContractLedger c => ContractReaders e c -> Set SectorId -> Map c Quantity
 cohortBalance readers suppliers =
   Map.fromList (concatMap (supplierCohorts readers) (Set.toAscList suppliers))
 
--- | Returns positive outstanding quantities by due term for one route and purpose
--- (Definitions 6.1.1 and 6.13.2).
+-- | Returns positive outstanding quantities by due term for one route and purpose.
 outstanding :: forall c e. RoutePartitioned c
             => ContractReaders e c
             -> SectorId
@@ -480,10 +475,10 @@ outstanding readers supplier customer good purpose =
       where
         (_, _, keyGood, keyPurpose, _) = coordinates key
 
--- | Adds the positive cohort quantities due no later than a term (Definition 6.1.1).
+-- | Adds the positive cohort quantities due no later than a term.
 dueTotal :: Ord t => t -> Map t Quantity -> Quantity
 dueTotal = Cohort.dueTotal
 
--- | Allocates a fulfilment quantity across due cohorts from oldest to newest (Law 6.1.1).
+-- | Allocates a fulfilment quantity across due cohorts from oldest to newest.
 fifoSplit :: Ord t => t -> Quantity -> Map t Quantity -> Map t Quantity
 fifoSplit = Cohort.fifoSplit

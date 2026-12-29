@@ -1,6 +1,6 @@
 -- | The standard transactions of a fixed-price input-output economy, written as entries: a sale
 -- between sectors, an import from the outside supplier, final consumption, and the opening
--- entries of stock, cash, and capital (Definitions 6.9.1--6.9.3, 6.13.3, and 6.14.4).
+-- entries of stock, cash, and capital.
 --
 -- Each function returns 'Entries' and decides no quantity: the model passes the quantity, the
 -- price, and the unit value it resolved, and posts the entries in its stage or opening action
@@ -72,8 +72,7 @@ data Trade a p = Trade
   }
 
 -- | One domestic sale of @x@ units of the trade's good @g@ by supplier @s@ to customer @c@ at
--- price @p@, the supplier's products leaving at its unit cost @kappa@ (Definitions 6.9.1 and
--- 6.9.8):
+-- price @p@, the supplier's products leaving at its unit cost @kappa@:
 --
 -- > x ^<Products, g, s, Amount>  + x <B_c, g, c, Amount>
 -- >   + x p <Cash, #, s, Dollar>   + x p ^<Cash, #, c, Dollar>
@@ -112,7 +111,7 @@ sale trade cost quantity = quantity    .@ Hat :< at supplier Products good Amoun
     valueAtCost = quantity * cost
 
 -- | One import of @x@ units of the trade's good @g@ by the outside supplier @w@ to producer @i@
--- at price @p@ (Definition 6.14.4); @w@ books no income:
+-- at price @p@; @w@ books no income:
 --
 -- > x ^<Products, g, w, Amount> + x p <Cash, #, w, Dollar>
 -- >   + x <B_i, g, i, Amount>     + x p ^<Cash, #, i, Dollar>
@@ -146,8 +145,7 @@ importDelivery trade quantity = quantity .@ Hat :< at supplier Products good Amo
 -- * Final consumption
 ------------------------------------------------------------------
 
--- | Final consumption of @x@ units of good @g@ by final-demand sector @f@, valued at price @p@
--- (Definition 6.9.2):
+-- | Final consumption of @x@ units of good @g@ by final-demand sector @f@, valued at price @p@:
 --
 -- > x ^<Products, g, f, Amount> + x p <ConsumptionExpenditure, g, f, Dollar>
 --
@@ -171,7 +169,7 @@ consumption party good price x = x       .@ Hat :< at party Products good Amount
 ------------------------------------------------------------------
 
 -- | Opening stock of the producer's own good, balanced by the owner's contribution in kind valued
--- at @v@ per unit (Definition 6.9.3; a model on the template values it at the unit material cost,
+-- at @v@ per unit (a model on the template values it at the unit material cost,
 -- 'ExchangeAlgebra.Simulation.Template.FixedPrice.Valuation.unitCost'):
 --
 -- > s <Products, g_i, i, Amount> + s v <CapitalStock, g_i, i, Dollar>
@@ -191,7 +189,7 @@ openingStock party good value quantity = quantity .@ Not :< at party Products go
     capital = quantity * value
 
 -- | Opening stock of input good @g@ held as material by sector @i@, balanced by the owner's
--- contribution valued at the good's purchase price @p_g@ (Definition 6.15.9):
+-- contribution valued at the good's purchase price @p_g@:
 --
 -- > r <RawMaterials, g, i, Amount> + r p_g <CapitalStock, g, i, Dollar>
 --
@@ -209,8 +207,8 @@ openingMaterials party good price quantity = quantity .@ Not :< at party RawMate
     capital :: Price
     capital = quantity * price
 
--- | Opening cash of a sector, balanced by the owner's contribution of the same value
--- (Definition 6.9.3). Cash carries no good, so both entries hold the ledger value @#@ on the good
+-- | Opening cash of a sector, balanced by the owner's contribution of the same value.
+-- Cash carries no good, so both entries hold the ledger value @#@ on the good
 -- axis:
 --
 -- > m <Cash, #, i, Dollar> + m <CapitalStock, #, i, Dollar>
@@ -221,7 +219,7 @@ openingCash party quantity = quantity .@ Not :< money Cash party
                           .+ quantity .@ Not :< money CapitalStock party
 
 -- | Opening machinery of capital good @g@ held by sector @i@, balanced by the owner's contribution
--- valued at the good's price @p@ (Definition 6.13.3):
+-- valued at the good's price @p@:
 --
 -- > k <Machinery, g, i, Amount> + k p <CapitalStock, g, i, Dollar>
 openingCapital :: AccountAxes a

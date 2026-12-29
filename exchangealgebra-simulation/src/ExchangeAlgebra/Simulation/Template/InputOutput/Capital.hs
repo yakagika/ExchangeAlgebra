@@ -5,7 +5,6 @@
 -- equipment allows. This fixed-price input-output template layer uses template axes and is
 -- consumed by the capital stages and model setup. Read t'CapitalCoefficients' and
 -- t'DepreciationRates' first, then t'CapitalPolicy', then t'EquipmentNeed'.
--- Definitions 6.13.1, 6.13.4--6.13.5 and 6.16.3 specify the contracts.
 --
 -- Layer: template (fixed-price input-output).
 module ExchangeAlgebra.Simulation.Template.InputOutput.Capital
@@ -50,25 +49,24 @@ import ExchangeAlgebra.Simulation.Template.Vocabulary.Axes
 -- * Errors
 ------------------------------------------------------------------
 
--- | Reports invalid capital coefficients or depreciation rates (Definition 6.13.1).
+-- | Reports invalid capital coefficients or depreciation rates.
 data CapitalError
-  = -- | A capital-good identifier is outside the model input domain (Definition 6.13.1).
+  = -- | A capital-good identifier is outside the model input domain.
     NegativeCapitalGood Good
-  | -- | A capital user-sector identifier is outside the model input domain (Definition 6.13.1).
+  | -- | A capital user-sector identifier is outside the model input domain.
     NegativeCapitalSector SectorId
-  | -- | Capital coefficient is below zero (Definition 6.13.1).
+  | -- | Capital coefficient is below zero.
     NegativeCapitalCoefficient Good SectorId Double
-  | -- | Sparse capital coefficient coordinates repeat (Definition 6.13.1).
+  | -- | Sparse capital coefficient coordinates repeat.
     DuplicateCapitalCoefficient Good SectorId
-  | -- | Capital coefficient is NaN or infinite (Definition 6.13.1).
+  | -- | Capital coefficient is NaN or infinite.
     NotFiniteCapitalCoefficient Good SectorId
-  | -- | Depreciation rate is non-finite or outside @[0, 1)@ (Definition 6.13.1).
+  | -- | Depreciation rate is non-finite or outside @[0, 1)@.
     DepreciationOutOfRange Good Double
-  | -- | Normal utilization of the using industry is non-finite or outside @(0, 1]@
-    -- (Definition 6.16.1).
+  | -- | Normal utilization of the using industry is non-finite or outside @(0, 1]@.
     UtilizationOutOfRange SectorId Double
   | -- | Equipment per unit of capacity u* b of the capital good and using industry is not
-    -- positive and finite, for example after underflow (Definition 6.16.1).
+    -- positive and finite, for example after underflow.
     EquipmentNeedNotPositive Good SectorId Double
   deriving stock (Eq, Show)
 
@@ -81,7 +79,7 @@ data CapitalError
 -- readability; it does not enforce the range at the type level.
 type DepreciationRate = Double
 
--- | Validated stock per unit of user-sector output (Definition 6.13.1). The constructor is not
+-- | Validated stock per unit of user-sector output. The constructor is not
 -- exported and the type has no t'GHC.Generics.Generic' instance, so every value passed
 -- 'mkCapitalCoefficients'.
 newtype CapitalCoefficients = CapitalCoefficients (Map (Good, SectorId) Double)
@@ -100,7 +98,7 @@ instance Binary CapitalCoefficients where
     either (fail . show) pure $ mkCapitalCoefficients
       [(good, sector, value) | ((good, sector), value) <- Map.toAscList table]
 
--- | Validates entries in input order, including duplicate zero entries (Definition 6.13.1).
+-- | Validates entries in input order, including duplicate zero entries.
 mkCapitalCoefficients :: [(Good, SectorId, Double)] -> Either CapitalError CapitalCoefficients
 mkCapitalCoefficients values = CapitalCoefficients . snd <$> foldM add (Set.empty, Map.empty) values
   where
@@ -114,16 +112,16 @@ mkCapitalCoefficients values = CapitalCoefficients . snd <$> foldM add (Set.empt
       | otherwise = Right (Set.insert key seen, Map.insert key value table)
       where key = (good, sector)
 
--- | Returns zero for absent capital requirements (Definition 6.13.1).
+-- | Returns zero for absent capital requirements.
 capitalCoefficient :: CapitalCoefficients -> Good -> SectorId -> Double
 capitalCoefficient (CapitalCoefficients table) good sector =
   Map.findWithDefault 0 (good, sector) table
 
--- | Lists positive requirements in ascending good/user order (Definition 6.13.1).
+-- | Lists positive requirements in ascending good/user order.
 capitalSupport :: CapitalCoefficients -> [(Good, SectorId)]
 capitalSupport (CapitalCoefficients table) = Map.keys table
 
--- | Validated depreciation fractions, indexed by capital good (Definition 6.13.1). The
+-- | Validated depreciation fractions, indexed by capital good. The
 -- constructor is not exported and the type has no t'GHC.Generics.Generic' instance, so every value
 -- passed 'mkDepreciationRates'.
 newtype DepreciationRates = DepreciationRates (Map Good DepreciationRate)
@@ -139,7 +137,7 @@ instance Binary DepreciationRates where
   put (DepreciationRates table) = put table
   get = get >>= either (fail . show) pure . mkDepreciationRates
 
--- | Rejects the first ascending entry outside the finite interval [0,1) (Definition 6.13.1).
+-- | Rejects the first ascending entry outside the finite interval [0,1).
 mkDepreciationRates :: Map Good DepreciationRate -> Either CapitalError DepreciationRates
 mkDepreciationRates table = DepreciationRates table <$ traverse validate (Map.toAscList table)
   where
@@ -150,7 +148,7 @@ mkDepreciationRates table = DepreciationRates table <$ traverse validate (Map.to
           Left (DepreciationOutOfRange good value)
       | otherwise                                   = Right ()
 
--- | Looks up a good's depreciation fraction without supplying a default (Definition 6.13.1).
+-- | Looks up a good's depreciation fraction without supplying a default.
 depreciationRate :: DepreciationRates -> Good -> Maybe DepreciationRate
 depreciationRate (DepreciationRates table) good = Map.lookup good table
 
@@ -163,20 +161,19 @@ depreciationRate (DepreciationRates table) good = Map.lookup good table
 -- readability; it does not enforce the range at the type level.
 type AdjustmentSpeed = Double
 
--- | Expected, owned, and target stocks and investment parameters (Definition 6.13.5).
+-- | Expected, owned, and target stocks and investment parameters.
 data InvestInputs = InvestInputs
   { -- | Expected stock after depreciation and deliveries, including overdue undelivered B^K.
     ciExpected :: !Quantity
-  , -- | Owned stock Ktilde = a K + J, excluding overdue capital (Definition 6.13.4).
+  , -- | Owned stock Ktilde = a K + J, excluding overdue capital.
     ciOwned    :: !Quantity
-  , -- | Target stock K*: the fixed target from steady output, or b yhat under the forecast basis
-    -- (Definitions 6.13.5 and 6.16.2).
+  , -- | Target stock K*: the fixed target from steady output, or b yhat under the forecast basis.
     ciTarget   :: !Quantity
   , ciRate     :: !DepreciationRate -- ^ Per-term depreciation fraction.
   , ciSpeed    :: !AdjustmentSpeed  -- ^ Non-negative adjustment speed.
   }
 
--- | Investment rule (Definition 6.13.5). Whether a model has capital goods at
+-- | Investment rule. Whether a model has capital goods at
 -- all is the model's configuration choice, not a constructor of this policy.
 --
 -- > U_i,s(t) = capInvest(Khat, Ktilde, K*, delta_s, lambda) >= 0
@@ -187,7 +184,7 @@ data CapitalPolicy = CapitalPolicy
 
 -- | Adds the depreciated opening stock, this term's deliveries, and the overdue capital, left to
 -- right in 'Double', then checks that the sum is finite and inside the value domain of a posting
--- quantity (Definition 6.13.4). The legs are indexed readouts; the rate is validated in @[0, 1)@
+-- quantity. The legs are indexed readouts; the rate is validated in @[0, 1)@
 -- at construction. A non-finite rate or an overflowing sum returns the cause.
 --
 -- > Khat_i,s(t) = (1 - delta_s) * K_i,s(t) + J_i,s(t) + BK_i,s(t)
@@ -203,7 +200,7 @@ expectedStock rate opening delivered backlog =
     total = (1 - rate) * opening + delivered + backlog
 
 -- | Adds the depreciated opening stock and this term's deliveries, left to right in
--- 'Double', excluding undelivered capital (Definition 6.13.4). The legs are indexed readouts;
+-- 'Double', excluding undelivered capital. The legs are indexed readouts;
 -- the rate is validated in @[0, 1)@ at construction. A non-finite or out-of-domain result
 -- returns its cause under this function's name, using the same checks as 'expectedStock'.
 --
@@ -226,7 +223,7 @@ ownedStock rate opening delivered =
 type UtilizationRate = Double
 
 -- | Equipment of one capital good that one unit of an industry's capacity requires,
--- beta_{i,s} = u*_i b_{i,s}, with the supplier s of that good (Definition 6.16.3). The
+-- beta_{i,s} = u*_i b_{i,s}, with the supplier s of that good. The
 -- constructor is not exported, so beta is positive and finite.
 data EquipmentNeed = EquipmentNeed !SectorId !Double
   deriving stock (Eq, Show)
@@ -235,8 +232,8 @@ data EquipmentNeed = EquipmentNeed !SectorId !Double
 instance NFData EquipmentNeed where
   rnf (EquipmentNeed supplier perUnit) = rnf supplier `seq` rnf perUnit
 
--- | Checks the utilization of the using industry, then the product beta = u* b in 'Double'
--- (Definition 6.16.1). The coefficient comes from t'CapitalCoefficients', so it is positive and
+-- | Checks the utilization of the using industry, then the product beta = u* b in 'Double'.
+-- The coefficient comes from t'CapitalCoefficients', so it is positive and
 -- finite; the product can still underflow to zero, which is rejected because the capacity
 -- divides by it.
 --
@@ -266,7 +263,7 @@ needSupplier (EquipmentNeed supplier _) = supplier
 needPerUnit :: EquipmentNeed -> Double
 needPerUnit (EquipmentNeed _ perUnit) = perUnit
 
--- | Output an industry's opening equipment allows (Definition 6.16.3): a finite Amount together
+-- | Output an industry's opening equipment allows: a finite Amount together
 -- with the supplier whose equipment sets it, or no bound at all.
 data EquipmentCapacity
   = EquipmentBound !Quantity !SectorId -- ^ CAP_i and the supplier s of the binding equipment.
@@ -275,7 +272,7 @@ data EquipmentCapacity
 
 -- | The capacity of required equipment: the minimum over the candidates of the opening stock
 -- clipped at 0 over beta, with 'EquipmentUnbounded' as the identity, so an industry without
--- candidates is unbounded (Definition 6.16.3). A quotient too large to represent is
+-- candidates is unbounded. A quotient too large to represent is
 -- 'EquipmentUnbounded' instead of an infinite Amount. Among candidates with the same capacity the
 -- binding one is the supplier with the lowest sector number (not the lowest good number). A
 -- non-finite stock is a broken ledger and fails with its cause; nothing is added across
