@@ -46,6 +46,46 @@ stack bench exchangealgebra-examples:bench-core --benchmark-arguments 'Journal'
   `stack bench` uses the project's build settings.
 - Results in `examples/benchmark/result/` are gitignored.
 
+## Element matching and projection
+
+`Element/N=<N>/<operation>` uses 64, 1,024, or 16,384 distinct hat bases.
+Each combines an account title, a good, an owner, and a unit. The first good
+is a stored wildcard. Each iteration visits all bases once per operation.
+The mix also changes with N: the largest input has eight titles instead of
+four, so `match` selects a smaller share of it. Compare versions at the same
+N rather than the time per base across N.
+
+- `match` counts matches for `Sales` in `Yen` on either side. `fill` fills a
+  transfer target that specifies only `Cash` and hashes the resulting base.
+- `keys` counts wildcard components after decomposition. `wild` counts bases
+  with a wildcard. `hash` sums the hashes of the bases without their sides.
+- `eq` and `ord` count equal and ascending neighbors, respectively. `side`
+  reads the reversed side and the side of a base rebuilt with `Not`.
+- `all` runs all eight operations once.
+
+`Element/query/<name>` uses 1,024 hat bases. `owner` specifies owner 3, `any`
+uses only wildcards, and `concrete` specifies `Not`, `Sales`, good 3, owner 3,
+and `Yen`. `fresh` builds a `Sales` and `Yen` query with each entry's owner,
+then tests that entry. `part` and `part-any` match without sides using the
+`match` and `any` queries. The `special-*` cases compile the corresponding
+loops for the concrete type.
+`special-fill` and `special-keys` use bases with the `Hat` or `Not` side
+removed before the loop, so their inputs also differ from those of
+`fill` and `keys`.
+
+`Element/ledger/<name>` calls `projNetNorm` once on an indexed ledger with
+1,024 bases and one unit of value per base. Each query accepts either side.
+`owner` selects owner 3. `title-unit` selects `Sales` in `Yen`.
+`title-owner-unit` selects `Sales` in `Yen` for owner 3. The first query
+builds the index of each component that it reads, and later iterations reuse
+that index.
+
+`Alg/projNetNorm/short/<N>/<name>` calls `projNetNorm` once on the same
+2 or 8 terms as `Alg/bar/short`. `concrete` selects `Not` for `Deposits` and
+owner `"1"`. `title` selects both sides for `Deposits` across all owners.
+`overlapping` passes both queries together. Only owner `"1"` holds `Deposits`,
+so the longer ledger adds six terms that no query selects.
+
 ## Readout gate
 
 `exact/gate/I/<function>/K=<K>/n=<n>` uses integer valued `Double` postings.

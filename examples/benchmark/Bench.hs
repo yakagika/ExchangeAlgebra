@@ -75,6 +75,7 @@ import qualified ExchangeAlgebra.IO.Output.Statements     as EW
 import qualified ExchangeAlgebra.IO.Output.Csv as Csv
 import qualified ExchangeAlgebra.Algebra.Posting as LP
 import qualified ExchangeAlgebra.Simulation.Network as Network
+import           ElementBench              (elementBenchmarks)
 import           SimBench                  (defaultMain, simBenchmarks)
 import           System.Directory         (getTemporaryDirectory, removeFile)
 import           System.IO                (hClose, openBinaryTempFile)
@@ -411,6 +412,17 @@ shortBarInput n = evaluate (forceAlgebra row `seq` row)
     row = foldl' (.+) mempty
         [ fromIntegral i .@ h :< (gateTitle i, T.pack (show i))
         | i <- [1 .. n `div` 2], h <- [Not, Hat] ]
+
+-- | Queries on a short row: one known base, one account title, and both at once.
+shortQueries :: [(String, [GateBase])]
+shortQueries =
+    [ ("concrete", [exact])
+    , ("title", [title])
+    , ("overlapping", [exact, title])
+    ]
+  where
+    exact = Not :< (Deposits, T.pack "1")
+    title = HatNot :< (Deposits, T.empty)
 
 -- | Build the same postings with deterministic note identifiers.
 gateJournal :: Int -> Int -> GateJournal
@@ -874,7 +886,7 @@ ioBenchmarks = bgroup "IO"
 
 main :: IO ()
 main = defaultMain $ gateShared "I" False ++ gateShared "D2" True ++ gateInteger
-    ++ referenceGate ++ pairBenchmarks ++ simBenchmarks ++
+    ++ referenceGate ++ pairBenchmarks ++ elementBenchmarks ++ simBenchmarks ++
     -- The large operand is a Liner. The small operand hits one existing and
     -- one new base key. All inputs are forced before each timed operation.
     [ ioBenchmarks
@@ -936,6 +948,11 @@ main = defaultMain $ gateShared "I" False ++ gateShared "D2" True ++ gateInteger
     , bgroup "Alg/bar/short"
         [ env (shortBarInput n) $ \a ->
             bench (show n) $ nf (forceAlgebra . EA.bar) a
+        | n <- [2, 8] ]
+    , bgroup "Alg/projNetNorm/short"
+        [ env (shortBarInput n) $ \a -> bgroup (show n)
+            [ bench name $ nf (EA.projNetNorm queries) a
+            | (name, queries) <- shortQueries ]
         | n <- [2, 8] ]
     , bgroup "Alg/proj"
         [ env (pure (mkAlgs n)) $ \xs ->

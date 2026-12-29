@@ -424,6 +424,7 @@ benchmark bench-core
   main-is: Bench.hs
   other-modules:
       Paths_exchangealgebra_examples
+      ElementBench
       SimBench
   hs-source-dirs:
       benchmark
