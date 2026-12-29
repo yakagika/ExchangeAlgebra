@@ -9,11 +9,13 @@ import qualified ExchangeAlgebra.Accounting.Exchange as Exchange
 import ExchangeAlgebra.Accounting.Account
 import ExchangeAlgebra.Accounting.Exchange
 import qualified ExchangeAlgebra.Algebra.Internal as Internal
+import           Control.Applicative ((<|>))
 import           Control.Monad (unless)
 import qualified Data.Binary as Binary
 import qualified Data.HashMap.Strict as HashMap
-import           Data.List (permutations)
+import           Data.List (nub, permutations)
 import qualified Data.Map.Strict as Map
+import           Data.Maybe (isJust, isNothing)
 import           Data.Proxy (Proxy(..))
 import qualified ExchangeAlgebra.Accounting.Audit as Audit
 import           System.Exit (exitFailure)
@@ -121,6 +123,222 @@ propCompatibility _ = forAll genCompatibilityCase $ \sample ->
         Right rules -> case transferEntries rules ledger of
             Left failure -> Left (show failure)
             Right entries -> Right entries
+
+-- | A base whose three components declare their wildcards in different ways.
+type TermBase = HatBase (AccountTitles, Wild Int, CountUnit)
+
+-- | A stored element of the reference model.
+data Point
+    = First
+    | Second
+    | Third
+    deriving (Bounded, Enum, Eq, Ord, Show)
+
+-- | A side and three places. 'Nothing' is the wildcard.
+data PlainBase = PlainBase Hat (Maybe Point) (Maybe Point) (Maybe Point)
+    deriving (Eq, Ord, Show)
+
+-- | A source pattern and its target.
+type PlainRule = (PlainBase, PlainBase)
+
+-- | Pairwise-disjoint rules, and postings in their order. No two bases share an amount.
+data TermCase = TermCase [PlainRule] [(Integer, PlainBase)]
+    deriving (Show)
+
+-- | Write a base of the reference model with the element types of the library.
+termBase :: PlainBase -> TermBase
+termBase (PlainBase side first second third) = side :< (title first, number second, unit third)
+  where
+    title :: Maybe Point -> AccountTitles
+    title place = case place of
+        Nothing     -> wildcard
+        Just First  -> Cash
+        Just Second -> Products
+        Just Third  -> Sales
+
+    number :: Maybe Point -> Wild Int
+    number = maybe Wild (Exactly . fromEnum)
+
+    unit :: Maybe Point -> CountUnit
+    unit place = case place of
+        Nothing     -> wildcard
+        Just First  -> Yen
+        Just Second -> Dollar
+        Just Third  -> Amount
+
+-- | Compare two bases one component at a time.
+everyPlace :: (Maybe Point -> Maybe Point -> Bool) -> PlainBase -> PlainBase -> Bool
+everyPlace agree (PlainBase _ a b c) (PlainBase _ a' b' c') = agree a a' && agree b b' && agree c c'
+
+-- | Definition 1: only a wildcard of the pattern matches any element.
+selects :: PlainBase -> PlainBase -> Bool
+selects pattern@(PlainBase side _ _ _) entry@(PlainBase stored _ _ _) =
+    side `elem` [HatNot, stored] && everyPlace (\p e -> p `elem` [Nothing, e]) pattern entry
+
+-- | Whether some base matches both patterns.
+meets :: PlainBase -> PlainBase -> Bool
+meets left@(PlainBase side _ _ _) right@(PlainBase side' _ _ _) =
+    (side == side' || HatNot `elem` [side, side'])
+    && everyPlace (\p q -> p == q || isNothing p || isNothing q) left right
+
+-- | Definition 9 for one posting: its cancellation, and its copy on the target.
+-- A wildcard of the target keeps the element of the source.
+moveTerm :: [PlainRule] -> PlainBase -> [PlainBase]
+moveTerm rules source@(PlainBase side a b c) =
+    [ entry
+    | (from, PlainBase toSide a' b' c') <- rules
+    , selects from source
+    , let target = PlainBase (sideAfter toSide) (a' <|> a) (b' <|> b) (c' <|> c)
+    , target /= source
+    , entry <- [PlainBase (opposite side) a b c, target]
+    ]
+  where
+    sideAfter :: Hat -> Hat
+    sideAfter HatNot = side
+    sideAfter toSide = toSide
+
+    opposite :: Hat -> Hat
+    opposite Hat = Not
+    opposite _   = Hat
+
+-- | Generate rules that no base can match twice, and postings that repeat a few bases.
+-- Each base draws its amounts from its own three values, in any order and with repetition.
+genTermCase :: Gen TermCase
+genTermCase = do
+    candidates <- vectorOf 40 ((,) <$> genBase [Hat, Not, HatNot] <*> genBase [Hat, Not, HatNot])
+    count      <- chooseInt (1, 40)
+    stored     <- nub <$> vectorOf 8 (genBase [Hat, Not])
+    postings   <- vectorOf count (posting (zip [1 ..] stored))
+    pure (TermCase (foldr keepDisjoint [] candidates) postings)
+  where
+    posting :: [(Integer, PlainBase)] -> Gen (Integer, PlainBase)
+    posting stored = do
+        (number, source) <- elements stored
+        offset           <- chooseInteger (0, 2)
+        pure (3 * number + offset, source)
+
+    genBase :: [Hat] -> Gen PlainBase
+    genBase sides = PlainBase <$> elements sides <*> place <*> place <*> place
+
+    place :: Gen (Maybe Point)
+    place = frequency [(1, pure Nothing), (3, Just <$> elements [minBound .. maxBound])]
+
+    keepDisjoint :: PlainRule -> [PlainRule] -> [PlainRule]
+    keepDisjoint rule kept
+        | any (meets (fst rule) . fst) kept = kept
+        | otherwise                         = rule : kept
+
+-- | Apply rules from a function that does not know the base type.
+-- 'transferEntries' is inlined, so each caller compiles its own matching.
+transferAnyBase :: (HatVal v, HatBaseClass b)
+                => TransferRules v b
+                -> Alg v b
+                -> Either (TransferApplyError v b) (Alg v b)
+transferAnyBase = transferEntries
+{-# OPAQUE transferAnyBase #-}
+
+-- | Require inputs on which a wrong match or a wrong target changes the terms.
+coverMoves :: TermCase -> Property -> Property
+coverMoves (TermCase rules postings) =
+      cover 50 (length (filter (not . null . selected) rules) >= 2)
+        "two rules apply"
+    . cover 30 (or [skips from source | (from, _) <- rules, source <- stored])
+        "a concrete pattern skips a stored wildcard"
+    . cover 30 (or [keepsElement to source | rule@(_, to) <- rules, source <- selected rule])
+        "a wildcard of the target keeps an element"
+    . cover 30 (any (repeats . amounts) (filter (not . null . moveTerm rules) stored))
+        "equal amounts move from one base"
+    . cover 30 (any (descends . amounts) (filter (not . null . moveTerm rules) stored))
+        "a smaller amount follows a larger one on a moved base"
+    . cover 10 (or [collide source other | source <- stored, other <- stored, source < other])
+        "different bases move to one base"
+    . cover 5 (any (any (null . moveTerm rules) . selected) rules)
+        "a rule leaves its source unchanged"
+    . cover 50 (any (\source -> not (any ((`selects` source) . fst) rules)) stored)
+        "no rule selects a posting"
+  where
+    stored :: [PlainBase]
+    stored = nub (map snd postings)
+
+    amounts :: PlainBase -> [Integer]
+    amounts source = [amount | (amount, owner) <- postings, owner == source]
+
+    repeats :: [Integer] -> Bool
+    repeats values = nub values /= values
+
+    descends :: [Integer] -> Bool
+    descends values = or (zipWith (>) values (drop 1 values))
+
+    collide :: PlainBase -> PlainBase -> Bool
+    collide source other = any (`elem` moveTerm rules other) (moveTerm rules source)
+
+    selected :: PlainRule -> [PlainBase]
+    selected (from, _) = filter (selects from) stored
+
+    skips :: PlainBase -> PlainBase -> Bool
+    skips from source = meets from source && not (selects from source)
+
+    keepsElement :: PlainBase -> PlainBase -> Bool
+    keepsElement to source = not (everyPlace (\t e -> isJust t || isNothing e) to source)
+
+-- | Compare the generated terms, without netting, with Definition 9 for each posting.
+-- An amount identifies the source base of its term. Terms from one source base keep the
+-- order of the postings. The definition does not order the terms of different source
+-- bases on one target, but equal ledgers must give equal results, including that order.
+propTermwise :: forall v. HatVal v => Proxy v -> Property
+propTermwise _ = checkCoverage $ forAll genTermCase $ \sample@(TermCase rules postings) ->
+    let library :: PlainRule -> TransferRule v TermBase
+        library (from, to) = TransferRule (termBase from) (termBase to) Relabel
+
+        term :: (Integer, PlainBase) -> Alg v TermBase
+        term (amount, source) = fromInteger amount .@ termBase source
+
+        ledgers :: [(String, Alg v TermBase)]
+        ledgers =
+            [ ("fromList", Algebra.fromList (map term postings))
+            , ("(.+)"    , foldr ((.+) . term) Zero postings)
+            , ("sigma"   , Algebra.sigma postings term)
+            ]
+
+        sources :: Map.Map v PlainBase
+        sources = Map.fromList [(fromInteger amount, source) | (amount, source) <- postings]
+
+        -- The amounts of each pair of a generated base and a source base, in their order.
+        columns :: [(TermBase, v)] -> Map.Map (TermBase, Maybe PlainBase) [v]
+        columns terms = Map.fromListWith (flip (++))
+            [((entry, Map.lookup value sources), [value]) | (entry, value) <- terms]
+
+        expected :: Map.Map (TermBase, Maybe PlainBase) [v]
+        expected = columns
+            [ (termBase entry, fromInteger amount)
+            | (amount, source) <- postings
+            , entry            <- moveTerm rules source
+            ]
+
+        observed :: Alg v TermBase -> Map.Map (TermBase, Maybe PlainBase) [v]
+        observed = columns . reverse . foldEntries (\terms value entry -> (entry, value) : terms) []
+
+        results :: TransferRules v TermBase
+                -> [(String, Either (TransferApplyError v TermBase) (Alg v TermBase))]
+        results table = concat
+            [ [ (form ++ ", known base", transferEntries table ledger)
+              , (form ++ ", any base"  , transferAnyBase table ledger)
+              ]
+            | (form, ledger) <- ledgers
+            ]
+
+        agrees :: Either (TransferApplyError v TermBase) (Alg v TermBase) -> Property
+        agrees result = case result of
+            Left failure  -> counterexample (show failure) False
+            Right entries -> observed entries === expected
+    in coverMoves sample $
+        case mkTransferRules (map library rules) of
+            Left failure -> counterexample (show failure) False
+            Right table  -> conjoin
+                [ conjoin [counterexample label (agrees result) | (label, result) <- results table]
+                , counterexample "equal ledgers give different results" $
+                    length (nub [entries | (_, Right entries) <- results table]) == 1
+                ]
 
 -- | L2 checks fixed account directions and retains non-closing coordinates.
 propClosing :: forall v. HatVal v => Proxy v -> Property
@@ -280,6 +498,19 @@ testApplication = do
     let cancellationInput = 10 .@ source .+ 10 .@ revHat source :: Alg Double TestBase
     rawEntries <- requireRight "no implicit bar" (transferEntries wildcardRule cancellationInput)
     assertTest "opposing generated postings remain raw" (length (vals rawEntries) == 4)
+    -- The transfer reads the terms of a base in the order of 'toList', Hat terms first.
+    -- Terms that meet on one target keep that order, not the order of the postings.
+    oneTarget <- requireRight "both sides to one target" $
+        mkTransferRules
+            [TransferRule source target Relabel, TransferRule (revHat source) target Relabel]
+    let written = [(1, source), (2, revHat source)] :: [(Double, TestBase)]
+        meet :: String -> Alg Double TestBase -> IO ()
+        meet form ledger = do
+            entries <- requireRight form (transferEntries oneTarget ledger)
+            assertTest ("terms meet in the order of toList, " ++ form) $
+                [value | value :@ entry <- Algebra.toList entries, entry == target] == [2, 1]
+    meet "fromList" (Algebra.fromList [value .@ entry | (value, entry) <- written])
+    meet "sigma" (Algebra.sigma written (uncurry (.@)))
     sideChanging <- requireRight "cross-side transfer" $
         mkTransferRules [TransferRule source (Not :< (Sales, Yen)) Relabel]
     unbalanced <- requireRight "cross-side application" (transferEntries sideChanging (10 .@ source :: Alg Double TestBase))
@@ -620,6 +851,9 @@ runTests :: IO ()
 runTests = do
     quickProperty "L1 Double" (propCompatibility (Proxy :: Proxy Double))
     quickProperty "L1 MoneyDecimal" (propCompatibility (Proxy :: Proxy MoneyDecimal))
+    quickProperty "Definition 9 for each posting, Double" (propTermwise (Proxy :: Proxy Double))
+    quickProperty "Definition 9 for each posting, MoneyDecimal"
+        (propTermwise (Proxy :: Proxy MoneyDecimal))
     quickProperty "L2 Double" (propClosing (Proxy :: Proxy Double))
     quickProperty "L2 MoneyDecimal" (propClosing (Proxy :: Proxy MoneyDecimal))
     quickProperty "L3 Double" (propBalance (Proxy :: Proxy Double))
