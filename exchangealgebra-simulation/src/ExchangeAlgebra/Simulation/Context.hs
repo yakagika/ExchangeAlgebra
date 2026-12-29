@@ -246,6 +246,9 @@ param select = readFrame (select . frameParams)
 
 -- | Reads the agent's intra-term environment; 'ExchangeAlgebra.Simulation.Types.emptyEnv' outside a
 -- stage and its derivation.
+--
+-- Definition: [Periods]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#periods)
 env :: Monoid o => Ctx (Agent (KeyT m) p r) o m (EnvT m)
 env = readFrame frameEnv
 
@@ -290,10 +293,16 @@ population = readFrame frameAgents
 --   order and, within one posting, in 'ExchangeAlgebra.Algebra.foldEntries' order. The adapters
 --   pass the readouts the evaluator built, unchanged. Which posting a stage hands over is fixed
 --   by 'post' and 'stage' deterministically.
+--
+-- Definition: [State of a model]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#state-of-a-model)
 accounts :: Monoid o => Ctx s o m (Readers (NoteT m) (BaseT m))
 accounts = readFrame frameAccounts
 
 -- | Frozen index readouts of the contract ledger, with the same three statements as 'accounts'.
+--
+-- Definition: [State of a model]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#state-of-a-model)
 contracts :: Monoid o => Ctx s o m (Readers (NoteT m) (CBaseT m))
 contracts = readFrame frameContracts
 
@@ -301,10 +310,16 @@ contracts = readFrame frameContracts
 -- stage in turn. Outside a stage in turn it is 'accounts': no agent's posting of a simultaneous
 -- stage is visible before the commit. The three statements of 'accounts' hold with the journal as
 -- the earlier turns left it; the entries of the turn being evaluated are not included.
+--
+-- Definition: [Stages in turn]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#stages-in-turn)
 latest :: Monoid o => Ctx s o m (Readers (NoteT m) (BaseT m))
 latest = readFrame $ \frame -> maybe (frameAccounts frame) turnLedger (frameTurn frame)
 
 -- | Index readouts of the contract ledger including the earlier turns, as 'latest'.
+--
+-- Definition: [Stages in turn]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#stages-in-turn)
 latestContracts :: Monoid o => Ctx s o m (Readers (NoteT m) (CBaseT m))
 latestContracts = readFrame $ \frame -> maybe (frameContracts frame) turnContracts (frameTurn frame)
 
@@ -313,6 +328,9 @@ latestContracts = readFrame $ \frame -> maybe (frameContracts frame) turnContrac
 -- a base with no entry. For any base: a money account and a quantity read the same way.
 --
 -- Law (exact): @balance book key == getSigned (readNet book key)@.
+--
+-- Definition: [State of a model]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#state-of-a-model)
 balance :: Readers n b -> BasePart b -> Double
 balance book key = getSigned (readNet book key)
 
@@ -320,7 +338,7 @@ balance book key = getSigned (readNet book key)
 -- stage in turn, the zero-based position of the turn being evaluated in the stage's order; in
 -- every other callback of an agent, the agent's zero-based position in ascending key order. Under
 -- the ascending key order the two kinds of stage therefore give an agent the same value and the
--- same generator (law 6). The value is the index the evaluator derived 'generator' from, which
+-- same generator. The value is the index the evaluator derived 'generator' from, which
 -- it passes to the callback with the generator; nothing is looked up in the population, so the
 -- reader cannot fail and cannot disagree with the generator.
 turn :: Monoid o => Ctx (Agent (KeyT m) p r) o m Int
@@ -343,6 +361,9 @@ generator = readFrame $ \frame -> case frameFocus frame of
 -- derivation. Calling it or not, and the order of calls, change no other stream: it does not
 -- advance the coordinate's generator ('generator'). Only an agent focus has a coordinate: the
 -- stages ('Act'), the derivations and record rules ('Look'), and the initial state ('Initial').
+--
+-- Definition: [Simultaneous stages]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#simultaneous-stages)
 draw :: Monoid o => Label -> (StdGen -> a) -> Ctx (Agent (KeyT m) p r) o m a
 draw label use = readFrame $ \frame -> case frameFocus frame of
   Agent _ _ _ _ gen -> use (labelledGenerator gen label)
@@ -445,10 +466,16 @@ sigma values f = foldMap f values
 -- postings per agent in key order after every agent ran (see 'stage'). In a stage in turn, after
 -- the action returns and before the next turn, it commits each 'post' call's posting separately
 -- in call order (see 'stageInTurn').
+--
+-- Definition: [Simultaneous stages]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#simultaneous-stages)
 post :: Sig m => Entries (BaseT m) -> Act m ()
 post entries = postPosting =<< fromEval (entriesPosting entries)
 
 -- | 'post' for the contract ledger, with the same checks and laws.
+--
+-- Definition: [Simultaneous stages]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#simultaneous-stages)
 postContract :: Sig m => Entries (CBaseT m) -> Act m ()
 postContract entries = postContractPosting =<< fromEval (entriesPosting entries)
 
@@ -504,6 +531,9 @@ off = Off
 -- t'ExchangeAlgebra.Simulation.Ledger.LedgerPolicy'). The frame's readouts are the evaluator's
 -- index readers, which the evaluator forces before simultaneous stages with a parallel strategy
 -- (@forceShared@: the indexes, not the journals).
+--
+-- Definition: [Simultaneous stages]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#simultaneous-stages)
 stage :: (Sig m, Writes w m) => Act m w -> Behavior m
 stage action = Perform (actionStage action)
 
@@ -534,6 +564,9 @@ stage action = Perform (actionStage action)
 -- value, so a part no agent reads is not computed. For a value that is not total the two
 -- settings can therefore differ, which is why the law asks for a total value. To skip work on a
 -- stage that needs none, return a value that says so (a 'Maybe') and not a part left unread.
+--
+-- Definition: [Simultaneous stages]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#simultaneous-stages)
 stageWith :: (Sig m, Writes w m, NFData x) => Whole m x -> (x -> Act m w) -> Behavior m
 stageWith entrance action = Perform (StageWith (readEntrance entrance) (actionRun . action))
 
@@ -543,6 +576,9 @@ stageWith entrance action = Perform (StageWith (readEntrance entrance) (actionRu
 -- 'ExchangeAlgebra.Simulation.Internal.Update', with the laws of 'stage'. The derivation's result
 -- is forced as the evaluator forces an environment ('NFData' of 'EnvT'), again without touching
 -- retained history.
+--
+-- Definition: [Periods]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#periods)
 stageThen :: (Sig m, Writes w m) => Act m w -> Derivation m -> Behavior m
 stageThen action derivation = PerformThen (actionStage action) Update
   { upRun = \view environment term index gen key parameters record ->
@@ -590,11 +626,17 @@ stageThen action derivation = PerformThen (actionStage action) Update
 --   at its turn, and the error returned is that of the first failing turn.
 -- * Balance: if the entrance ledger balances and the accounting postings of every turn balance,
 --   the ledger balances after every turn (in 'Double', up to rounding).
+--
+-- Definition: [Stages in turn]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#stages-in-turn)
 stageInTurn :: (Sig m, Writes w m) => Turns m -> Act m w -> Behavior m
 stageInTurn order action = PerformInTurn order (actionTurn action)
 
 -- | Every agent once, in an order drawn from the generator of the order's coordinate:
 -- 'shuffledOf' of the population's keys.
+--
+-- Definition: [Stages in turn]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#stages-in-turn)
 shuffled :: Sig m => Turns m
 shuffled = shuffledOf (Map.keys <$> population)
 
@@ -617,6 +659,9 @@ shuffleWith gen items = snd <$> sortOn fst (zip (randoms gen :: [Word64]) items)
 -- repetitions and omissions as the model needs. The action reads the view of the stage's
 -- entrance and the term; it has no generator (a whole-model focus has no coordinate), so a random
 -- order derives its draws from the parameters and the term.
+--
+-- Definition: [Stages in turn]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#stages-in-turn)
 turnsBy :: Sig m => Whole m [KeyT m] -> Turns m
 turnsBy action = Turns $ \view term _ -> readEntrance action view term
 
@@ -756,6 +801,9 @@ type RuleOf m x = Rule (AgentView m) (TermT m) (RecordT m Val) x
 -- Adapter law (exact): every field of one agent reads the same record
 -- through 'self', the record before any 'updateEach' of that term end ran, whatever the field
 -- order.
+--
+-- Definition: [Periods]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#periods)
 updateEach :: Sig m => (x -> Look m x) -> RuleOf m x
 updateEach f = UpdateEach $ \view term gen record value ->
   fst <$> runContext (f value) (recordFrame view
@@ -767,6 +815,9 @@ updateEach f = UpdateEach $ \view term gen record value ->
 --
 -- Adapter law (exact): fields derive in declaration order, and 'self'
 -- reads the record with every earlier field of the same boundary already derived.
+--
+-- Definition: [Periods]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#periods)
 recompute :: (Sig m, TermField x) => At -> Look m x -> RuleOf m x
 recompute at action = Recompute at blank $ \view term gen record ->
   fst <$> runContext action (recordFrame view
@@ -781,6 +832,9 @@ recompute at action = Recompute at blank $ \view term gen record ->
 -- field whose rule is not this one ('ExchangeAlgebra.Simulation.Types.UndeclaredStageWrite') and a
 -- field of this rule that no active
 -- stage writes ('ExchangeAlgebra.Simulation.Types.UnwrittenStageField').
+--
+-- Definition: [Periods]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#periods)
 stageWritten :: TermField x => Keep -> RuleOf m x
 stageWritten keep = StageWritten keep blank
 

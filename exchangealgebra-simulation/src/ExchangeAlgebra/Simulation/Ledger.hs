@@ -36,6 +36,9 @@ entries journal =
 data LedgerPolicy
   = KeepAll                       -- ^ Retain every historical journal entry.
   | -- | Replace expired history with an exact balance carryover.
+    --
+    -- Definition: [Shorter journals]
+    -- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#shorter-journals)
     CarryoverAfter WindowLength
   | -- | Carries over, keeping the last @window@ terms, only at the boundary after every
     -- @interval@-th term of the run counted from its first term; every other
@@ -66,5 +69,8 @@ data LedgerPolicy
     -- Numeric tolerance: zero (bits/encodings for L1-L3, exact normalized balance maps for L4).
     -- Instances: successful net-only models with both ledgers; tests cover Sequential and
     -- ParChunk 2, integer and decimal fixtures, k in {1,2,3,5}, w in {1,2}, and k=21,w=1.
+    --
+    -- Definition: [Shorter journals]
+    -- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#shorter-journals)
     CarryoverEvery WindowLength WindowLength
   deriving (Eq, Show, Generic, Binary)

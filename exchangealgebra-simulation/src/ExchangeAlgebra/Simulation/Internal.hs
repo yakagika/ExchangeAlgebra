@@ -167,8 +167,14 @@ class ModelSig m where
   -- not return Init, Carryover, or Settlement. Construction checks repeated values and all
   -- Init/Carryover names; duplicate display names, including Settlement, are checked only
   -- among active events and the terminal settlement.
+  --
+  -- Definition: [State of a model]
+  -- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#state-of-a-model)
   type EventT m :: Type
   -- | Per-agent values passed between events; reset at the start of every term.
+  --
+  -- Definition: [State of a model]
+  -- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#state-of-a-model)
   type EnvT m :: Type
   type EnvT m = ()
   -- | Initial intra-term environment, independently assigned to each agent.
@@ -187,9 +193,15 @@ class ModelSig m where
   -- | Deterministically ordered agent identifier; a sum type when a model has
   -- several kinds of agent. It names the agent (and the accounts addressed to it) and fixes the
   -- commit order; values 'setup' resolves for an agent belong in 'AgentParamsT', not in the key.
+  --
+  -- Definition: [State of a model]
+  -- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#state-of-a-model)
   type KeyT m :: Type
   -- | State of the whole model: read by every agent, changed only at the term
   -- boundary ('sharedUpdate'). A whole-model value the run never changes belongs in 'ParamsT'.
+  --
+  -- Definition: [State of a model]
+  -- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#state-of-a-model)
   type CommonT m :: Type
   type CommonT m = ()
   -- | Endogenous parameters of the whole model: computed by 'setup', fixed for
@@ -203,6 +215,9 @@ class ModelSig m where
   type AgentParamsT m = ()
   -- | Higher-kinded state of one agent: values that change during the
   -- run, each field with its rule ('records').
+  --
+  -- Definition: [State of a model]
+  -- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#state-of-a-model)
   type RecordT m :: Type -> Type
   type RecordT m = NoRecord
   -- | Model projection of derived environments for observations.
@@ -303,6 +318,9 @@ class ModelSig m where
   -- reads the endogenous parameters of the model and the agent key, not the input. Default:
   -- 'noSettlement'. The core cannot default to a template's settlement, since it does not import
   -- templates.
+  --
+  -- Definition: [Periods]
+  -- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#periods)
   settlement :: SettlementSpec m
   settlement = noSettlement
 
@@ -310,6 +328,9 @@ class ModelSig m where
   -- the record updates and the carryover (the order of @ExchangeAlgebra.Simulation.Eval.endTerm@).
   -- The marker occurs only under type families, so the method takes a t'Proxy'. Default: the shared
   -- state unchanged.
+  --
+  -- Definition: [Periods]
+  -- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#periods)
   sharedUpdate :: Proxy m -> SharedUpdate m
   sharedUpdate _ _ _ _ _ _ common = Right common
 
@@ -557,6 +578,9 @@ noSettlement = SettlementSpec
 -- for coordinate-derived generators. The same
 -- t'ExchangeAlgebra.Simulation.Eval.Spec' may be run under many t'Run' values; each between-term
 -- boundary carries the t'Run' it belongs to.
+--
+-- Definition: [State of a model]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#state-of-a-model)
 data Run t = Run
   { runTerms :: !(t, t) -- ^ Inclusive first and last absolute terms.
   , runSeed  :: !Int    -- ^ Root seed for coordinate-derived random generators.
@@ -582,6 +606,9 @@ plainRun run = RunOf { runBase = run, runGiven = Nothing }
 -- | The immutable model parameters and population, initial shared state, and opening entries.
 -- The model's input boundary owns these values. Each opening is evaluated once at run start,
 -- before agent initialization; each pair is committed separately in supplied order.
+--
+-- Definition: [State of a model]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#state-of-a-model)
 data Setup m = Setup
   { setupParams    :: ParamsT m                         -- ^ Whole-model parameters.
   , setupAgents    :: Map (KeyT m) (AgentParamsT m)      -- ^ Agent parameters, in key order.
@@ -612,6 +639,9 @@ data Ledgers m = Ledgers
 
 -- | Where a snapshot is taken, addressed by event instead of by stage number.
 -- 'After' of an event that is 'Off' in the model value never occurs.
+--
+-- Definition: [Periods]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#periods)
 data When e
   = After e      -- ^ After the event's commit (and its derivation, for a derived stage).
   | TermEnd      -- ^ After settlement, before the term-end updates.

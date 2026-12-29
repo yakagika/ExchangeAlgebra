@@ -276,6 +276,9 @@ withParallel strategy built = built { builtParallel = Eval.EvaluateBy strategy }
 -- | Changes how much ledger history the run keeps. As 'withParallel', a choice of how to run: the
 -- readouts and the observed rows do not depend on it as long as the retained window covers every
 -- reading; the journals an observation reads ('snapJournal', 'finalJournals') do.
+--
+-- Definition: [Shorter journals]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#shorter-journals)
 withRetention :: LedgerPolicy -> Model m -> Model m
 withRetention policy built = built { builtRetention = policy }
 
@@ -716,6 +719,9 @@ finalJournals = mempty { keepFinalJournals = True }
 
 -- | Journals of both ledgers, as 'snapJournal' and
 -- 'snapContractJournal' materialize them.
+--
+-- Definition: [State of a model]
+-- (https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html#state-of-a-model)
 data Journals m = Journals
   { accountJournal  :: Journal (NoteT m) Double (BaseT m)  -- ^ Accounting ledger.
   , contractJournal :: Journal (NoteT m) Double (CBaseT m) -- ^ Contract ledger.

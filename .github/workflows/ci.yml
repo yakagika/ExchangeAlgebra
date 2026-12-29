@@ -73,6 +73,9 @@ jobs:
       - name: Check ci-local reader
         run: python3 tools/test_ci_local.py
 
+      - name: Check manual links in the API reference
+        run: python3 tools/check-manual-links.py && python3 tools/test_manual_links.py
+
       - name: Check simulation example against test copy
         run: cmp examples/simulation/ContractEconomy.hs exchangealgebra-simulation/test-model/ContractEconomy.hs
 
