@@ -187,6 +187,15 @@ elementKeyIsWildcard (ElementKey x) = isWildcard x
 -- Overlapping instances are defined for tuple types so that each component
 -- is decomposed into a separate t'ElementKey'.
 --
+-- GHC can select the overlappable instance without a warning, for example for a type
+-- variable of a class or instance declaration, or for a type that an existential
+-- constructor hides. A ledger and a query of one type can then use two different instances.
+-- The result does not depend on this selection if the instance of the type satisfies
+-- a condition: when 'matchesQuery' accepts a query and a base, every component of the
+-- query that has no wildcard equals the component of the base at the same position.
+-- The instances for tuples satisfy it. If an instance does not, a query with a
+-- wildcard can leave out matching bases without an error.
+--
 -- Complexity: O(k) (k is the number of tuple components)
 class (Element a) => HasElementKeys a where
     toElementKeys :: a -> [ElementKey]

@@ -12,6 +12,7 @@ import qualified Transfer.EntriesOracleSpec as TransferEntriesOracleSpec
 import qualified Transfer.BalanceSpec as TransferBalanceSpec
 import qualified Algebra.ProjWildcardSpec as ProjWildcardSpec
 import qualified Algebra.QueryIndexSpec as QueryIndexSpec
+import qualified Algebra.HiddenBaseSpec as HiddenBaseSpec
 import qualified Algebra.QueryOracleSpec as QueryOracleSpec
 import qualified Algebra.ElementSpec as ElementSpec
 import qualified Algebra.UserElementSpec as UserElementSpec
@@ -58,6 +59,7 @@ main = do
     TransferBalanceSpec.runTests
     ProjWildcardSpec.runTests
     QueryIndexSpec.runTests
+    HiddenBaseSpec.runTests
     PostingSpec.runTests
     SettleSpec.runTests
     CarrySpec.runTests

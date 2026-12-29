@@ -15,6 +15,7 @@ import Test.QuickCheck hiding (label)
 
 import ExchangeAlgebra.Accounting.Account (AccountTitles(Cash))
 import ExchangeAlgebra.Algebra hiding (filter, map)
+import ExchangeAlgebra.Algebra.Internal (AxisIndex(..))
 import qualified ExchangeAlgebra.Algebra.Internal as I
 import Support (SimHatBase2, assertEqual, quickProp)
 
@@ -46,21 +47,32 @@ instance Hashable Colliding where
 instance Element Colliding where
     wildcard = AnyKey
 
+-- | The buckets of one position, for bases in the order of the map's left fold.
+bucketsAt :: [(bp, [ElementKey])] -> Int -> H.HashMap ElementKey (Int, [bp])
+bucketsAt basesWithAxes position = H.map (\keys -> (length keys, keys)) $
+    foldr addKey H.empty basesWithAxes
+  where
+    addKey (key, axes) acc = case drop position axes of
+        axis : _ -> H.insertWith (++) axis [key] acc
+        []       -> acc
+
 -- | Reconstruct one position at a time from the real map's left-fold order.
 -- Besides all used positions, compare two unused positions against empty maps.
 checkIndex :: (HatVal v, HatBaseClass b) => Int -> Alg v b -> Property
 checkIndex 0 Zero = property True
 checkIndex 1 (I.Single _ _) = property True
-checkIndex expectedCount (I.Liner entries index) =
+checkIndex expectedCount (I.Liner entries (AxisIndex divide index)) =
     conjoin
         [ counterexample "should have multiple bases" (expectedCount >= 2)
         , H.size entries === expectedCount
+        , counterexample "should keep the function that divided the bases" $
+            map divide ordered == map snd basesWithAxes
         , length examined === width + 2
         , conjoin
             [ counterexample ("position " ++ show position ++ diagnostic expected bucket) $
                 bucket == expected
             | (position, bucket) <- zip [0 ..] examined
-            , let expected = expectedBucket position
+            , let expected = bucketsAt basesWithAxes position
             ]
         ]
   where
@@ -68,11 +80,6 @@ checkIndex expectedCount (I.Liner entries index) =
     basesWithAxes = [(key, toElementKeys key) | key <- ordered]
     width = maximum (0 : [length axes | (_, axes) <- basesWithAxes])
     examined = take (width + 2) index
-    expectedBucket position = H.map (\keys -> (length keys, keys)) $
-        foldr (addKey position) H.empty basesWithAxes
-    addKey position (key, axes) acc = case drop position axes of
-        axis : _ -> H.insertWith (++) axis [key] acc
-        []       -> acc
     diagnostic expected actual =
         "\nexpected: " ++ show (render expected) ++ "\nactual: " ++ show (render actual)
     render buckets = [(show axis, contents) | (ElementKey axis, contents) <- H.toList buckets]
@@ -160,6 +167,10 @@ quadLedgerAt value = fromList
 quadEntries :: H.HashMap Quad (I.Pair Double)
 quadEntries = I._realg quadLedger
 
+-- | An index with these maps that divides a base as the queries do.
+indexOf :: HasElementKeys bp => [H.HashMap ElementKey (Int, [bp])] -> AxisIndex bp
+indexOf = AxisIndex toElementKeys
+
 -- | Each bucket can name a different matching base, so the returned amount
 -- identifies the selected position. Poisoned buckets also check demand.
 testSelection :: IO ()
@@ -188,7 +199,7 @@ testSelection = do
     bucket coordinate count = H.singleton (ElementKey (Exactly coordinate :: Axis)) . (,) count
     query = [Not :< (Exactly 1, Exactly 2, Exactly 3, Wild)]
     check label axes expected = do
-        let source = I.Liner quadEntries (axes ++ repeat unneededAxis) :: QuadLedger
+        let source = I.Liner quadEntries (indexOf (axes ++ repeat unneededAxis)) :: QuadLedger
         assertEqual (label ++ " (proj)") expected (norm (proj query source))
         assertEqual (label ++ " (projNetNorm)") expected (projNetNorm query source)
 
@@ -197,10 +208,77 @@ testSkippedWildcardAxis :: IO ()
 testSkippedWildcardAxis = do
     let skip = error "query demanded an index for a wildcard axis"
         selected = H.singleton (ElementKey (Exactly 2 :: Axis)) (1, [quadKey 1])
-        poisoned = I.Liner quadEntries (skip : selected : repeat skip) :: QuadLedger
+        poisoned = I.Liner quadEntries (indexOf (skip : selected : repeat skip)) :: QuadLedger
         query = [Not :< (Wild, Exactly 2, Wild, Wild)]
     assertEqual "proj skips wildcard axes" 13 (norm (proj query poisoned))
     assertEqual "projNetNorm skips wildcard axes" 13 (projNetNorm query poisoned)
+
+-- | The parts that the instance of the tuple gives.
+tupleParts :: [(String, Quad -> ElementKey)]
+tupleParts =
+    [ ("a", \(a, _, _, _) -> ElementKey a)
+    , ("b", \(_, b, _, _) -> ElementKey b)
+    , ("c", \(_, _, c, _) -> ElementKey c)
+    , ("d", \(_, _, _, d) -> ElementKey d)
+    ]
+
+-- | Other parts. Each one has a wildcard exactly if one of its coordinates is Wild, so a
+-- division into any of these parts satisfies the condition in 'HasElementKeys'.
+otherParts :: [(String, Quad -> ElementKey)]
+otherParts =
+    [ ("ab", \(a, b, _, _) -> ElementKey (a, b))
+    , ("cd", \(_, _, c, d) -> ElementKey (c, d))
+    , ("da", \(a, _, _, d) -> ElementKey (d, a))
+    , ("abcd", ElementKey)
+    ]
+
+-- | GHC can select one instance for the index and another one for the query. If both satisfy
+-- the condition in 'HasElementKeys', the result is that of Definition 1.
+testDivisions :: IO ()
+testDivisions = do
+    putStrLn "A query gives the result of Definition 1 with an index of any division"
+    result <- quickCheckWithResult stdArgs { maxSuccess = 1000 } $ checkCoverage $
+        forAllShow genParts (show . map fst) $ \parts -> forAll genRows $ \rows ->
+            forAll genQuad $ \asked ->
+                let entries = H.fromList [(held, I.NotOne value) | (held, value) <- rows]
+                    source = I.Liner entries (indexBy (map snd parts) entries) :: QuadLedger
+                    expected = sum [value | (held, value) <- rows, matches asked held]
+                    wilds = [haveWildcard value | ElementKey value <- toElementKeys asked]
+                    ofTuple = map fst parts == map fst tupleParts
+                in cover 10 ofTuple "the division of the instance"
+                    $ cover 50 (not ofTuple) "another division"
+                    $ cover 50 (or wilds && not (and wilds)) "partly concrete query"
+                    $ cover 25 (expected > 0) "matching postings"
+                    $ conjoin [ norm (proj [Not :< asked] source) === expected
+                              , projNetNorm [Not :< asked] source === expected ]
+    unless (isSuccess result) exitFailure
+    let AxisIndex alike empty = indexBy (map snd tupleParts) H.empty
+        unevaluated = repeat (error "query demanded a map of another division")
+        ask index = projNetNorm [Not :< (Exactly 1, Exactly 2, Wild, Exactly 1)]
+            (I.Liner quadEntries index :: QuadLedger)
+    assertEqual "a query uses the maps of the same division by another function" 0
+        (ask (AxisIndex alike empty))
+    assertEqual "a query leaves the maps of another division unevaluated" 13
+        (ask (AxisIndex (reverse . alike) unevaluated))
+  where
+    genParts = frequency
+        [(1, pure tupleParts), (4, resize 5 (listOf (elements (tupleParts ++ otherParts))))]
+    genQuad = (,,,) <$> genAxis <*> genAxis <*> genAxis <*> genAxis
+    genAxis = frequency [(1, pure Wild), (2, Exactly <$> chooseInt (1, 3))]
+    genRows = do
+        count <- elements [2, 12, 150]
+        held <- nub <$> vectorOf count genQuad
+        pure (zip held [1 ..])
+    matches (a, b, c, d) (a', b', c', d') = and (zipWith fits [a, b, c, d] [a', b', c', d'])
+    fits :: Axis -> Axis -> Bool
+    fits asked held = asked == Wild || asked == held
+
+-- | The index of these entries that gives each base these parts.
+indexBy :: [bp -> ElementKey] -> H.HashMap bp p -> AxisIndex bp
+indexBy parts entries = AxisIndex divide (map (bucketsAt divided) [0 ..])
+  where
+    divide key = map ($ key) parts
+    divided = reverse $ H.foldlWithKey' (\found key _ -> (key, divide key) : found) [] entries
 
 -- | None of these observers need the index, even to inspect the list spine.
 testUnusedIndex :: IO ()
@@ -279,18 +357,19 @@ testRebuild =
     forM_ transformations $ \(description, source, operation, sourceCount) -> do
         let check state input = quickProp (description ++ " rebuilds its " ++ state) $
                 once (checkIndex 2 (operation input))
-            incorrectIndex = repeat H.empty
+            incorrectIndex = indexOf (repeat H.empty)
             stale = I.Liner (I._realg source) incorrectIndex :: QuadLedger
             poisoned = I.Liner (I._realg source) (error "operation used its source index")
                 :: QuadLedger
         assertEqual (description ++ " source base count") sourceCount (H.size (I._realg source))
         check "index with a cold source" source
-        _ <- evaluate (rnf (take 4 (I._axisIndex source)))
+        _ <- evaluate (warm (I._axisIndex source))
         check "index with a warm source" source
         check "index with a poisoned source" poisoned
-        _ <- evaluate (rnf (take 4 (I._axisIndex stale)))
+        _ <- evaluate (warm (I._axisIndex stale))
         check "index with an evaluated incorrect source index" stale
   where
+    warm (AxisIndex _ maps) = rnf (take 4 maps)
     balanced = (5 .@ (Hat :< quadKey 3)) .+ (5 .@ (Not :< quadKey 3))
     -- A zero pair is reachable here only through the internal constructor.
     withZeroPair = I.linerFromMap $
@@ -309,6 +388,7 @@ runTests = do
     testIndexContents
     testSelection
     testSkippedWildcardAxis
+    testDivisions
     testUnusedIndex
     testNestedWildcard
     testIndexedCollisionOrder

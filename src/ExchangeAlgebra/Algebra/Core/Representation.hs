@@ -30,6 +30,7 @@ module ExchangeAlgebra.Algebra.Core.Representation
           , _notSide
           )
     , Alg(.., Single)
+    , AxisIndex(..)
     , materialize
     , pattern AsMap
     , buildPostings, normPostings, barPostings, normBarPostings
@@ -894,8 +895,11 @@ instance forall v b. ( HatBaseClass b
                         let pair = filterPair (not . isZeroValue) (not . isZeroValue) decoded
                         go (remaining - 1) (Map.insert basis pair acc)
 
--- | One lazy map per position. Positions beyond every base have an empty map.
-type AxisIndex bp = [Map.HashMap ElementKey (Int, [bp])]
+-- | The function that divided the bases, and one lazy map per position. Positions
+-- beyond every base have an empty map. The instances of 'HasElementKeys' overlap, so
+-- a query can use another function. The maps then serve the query only if both
+-- functions divide it into the same components.
+data AxisIndex bp = AxisIndex (bp -> [ElementKey]) [Map.HashMap ElementKey (Int, [bp])]
 
 {-# INLINE linerFromMap #-}
 -- | Attach a fresh index to this map. Looking up a position for the first
@@ -905,7 +909,7 @@ linerFromMap :: HatBaseClass b => Map.HashMap (BasePart b) (Pair v) -> Alg v b
 linerFromMap m = Liner m (axisIndexFor m)
 
 axisIndexFor :: HasElementKeys bp => Map.HashMap bp p -> AxisIndex bp
-axisIndexFor m = [buildAxis position | position <- [0 ..]]
+axisIndexFor m = AxisIndex toElementKeys [buildAxis position | position <- [0 ..]]
   where
     buildAxis position = Map.map forward (Map.foldlWithKey' collect Map.empty m)
       where
@@ -2711,7 +2715,9 @@ extendBy h = foldMapEntries (\acc v b -> acc .+ h v b) Zero
 --  exact single-key path: expected O(1)
 --  A wildcard query scans all bases once for each index position it first uses.
 --  With concrete components it visits at most max(64, smallest matching bucket)
---  candidates. With none it scans the ledger directly.
+--  candidates. With none it scans the ledger directly. It also scans the ledger
+--  if the index was built with an instance of 'HasElementKeys' that divides the
+--  query into other components.
 --  multi-pattern path: O(sum pattern costs + union costs)
 -- >>> type Test = Alg Double (HatBase CountUnit)
 -- >>> x = 1.@Hat:<Yen .+ 1.@Not:<Amount :: Test
@@ -2819,9 +2825,9 @@ foldWildPairs :: HatBaseClass b
               => (a -> BasePart b -> Pair v -> a) -> a -> b
               -> Map.HashMap (BasePart b) (Pair v) -> AxisIndex (BasePart b) -> a
 foldWildPairs emit start b m ~idx = case concrete of
-    [] -> Map.foldlWithKey' scan start m
-    first : rest ->
-        let (position, (_, candidates)) = choose (bucket first) rest
+    first : rest | AxisIndex divide axes <- idx
+                 , C.sameObject divide toElementKeys || divide bp == keys ->
+        let (position, (_, candidates)) = choose axes (bucket axes first) rest
             others = [(i, key) | (i, key) <- concrete, i /= position]
             visit acc entry
                 | componentsMatch others (toElementKeys entry)
@@ -2829,25 +2835,30 @@ foldWildPairs emit start b m ~idx = case concrete of
                 , Just pair <- Map.lookup entry m = insertSides acc entry pair
                 | otherwise = acc
         in L.foldl' visit start candidates
+    _ -> Map.foldlWithKey' scan start m
   where
     bp = base b
-    concrete = [(i, key) | (i, key@(ElementKey value)) <- zip [0 ..] (toElementKeys bp),
+    keys = toElementKeys bp
+    concrete = [(i, key) | (i, key@(ElementKey value)) <- zip [0 ..] keys,
                             not (haveWildcard value)]
 
-    bucket (i, key) = case drop i idx of
+    bucket axes (i, key) = case drop i axes of
         byKey : _ -> (i, Map.lookupDefault (0, []) key byKey)
         []        -> (i, (0, []))
 
-    choose best@(_, (count, _)) remaining
+    choose axes best@(_, (count, _)) remaining
         | count <= 64 = best
         | otherwise = case remaining of
             [] -> best
-            next : more -> case bucket next of
-                candidate@(_, (n, _)) | n < count -> choose candidate more
-                _ -> choose best more
+            next : more -> case bucket axes next of
+                candidate@(_, (n, _)) | n < count -> choose axes candidate more
+                _ -> choose axes best more
 
+    -- Without concrete components, do not allocate the components of each entry.
     scan acc entry pair
-        | matchesQuery bp entry = insertSides acc entry pair
+        | matchesQuery bp entry
+        , null concrete || componentsMatch concrete (toElementKeys entry) =
+            insertSides acc entry pair
         | otherwise = acc
 
     insertSides acc entry pair = case choosePairByHat (hat b) pair of

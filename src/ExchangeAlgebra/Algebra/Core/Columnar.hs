@@ -36,6 +36,7 @@ module ExchangeAlgebra.Algebra.Core.Columnar
     , mapBatchBases
     , canonicalPosition
     , sameBasis
+    , sameObject
     , batchSize
 
     -- * Test support
@@ -226,13 +227,15 @@ foldBalanceGroups keyOf emit start (Batch _ _ tables) = V.foldl' table start tab
 -- | Opaque bases can expose ragged, heterogeneous coordinates. Exact queries
 -- follow whole-base equality. Wildcard queries use the same concrete-coordinate
 -- test as the map index, including the requirement that the coordinate exists.
+-- As in the map index, the instance here can differ from the caller's. The
+-- directories serve a query only if both divide it into the same coordinates.
 wholeAxis :: HasElementKeys bp => Column bp -> Axis bp
-wholeAxis col@(Fixed _) = Whole col (const Nothing)
+wholeAxis col@(Fixed _) = Whole col (\_ _ -> Nothing)
 wholeAxis col@(Varying at _ rows _) = Whole col candidates
   where
-    candidates q
+    candidates keys q
         | not (haveWildcard q) = Just (lookupRows q rows)
-        | (p,key) : rest <- concreteKeys q = Just $ Several
+        | (p,key) : rest <- concreteKeys keys, toElementKeys q == keys = Just $ Several
             [lookupRows entry rows | entry <- H.lookupDefault [] key (directories !! p),
                 all (present (toElementKeys entry)) rest, matchesQuery q entry]
         | otherwise = Nothing
@@ -251,8 +254,8 @@ wholeAxis col@(Varying at _ rows _) = Whole col candidates
         actual : _ -> key == actual
         [] -> False
 
-concreteKeys :: HasElementKeys bp => bp -> [(Int,ElementKey)]
-concreteKeys bp = [(i,k) | (i,k@(ElementKey x)) <- zip [0..] (toElementKeys bp), not (haveWildcard x)]
+concreteKeys :: [ElementKey] -> [(Int,ElementKey)]
+concreteKeys keys = [(i,k) | (i,k@(ElementKey x)) <- zip [0..] keys, not (haveWildcard x)]
 
 axisDigits :: [Axis bp] -> [Codes]
 axisDigits = foldr collect []
@@ -756,20 +759,21 @@ foldIntersection exact key fixed axes n step start = select axes Nothing step
                               | otherwise = z
 
 -- When no variable column supplies candidates, a concrete fixed field
--- stands for a reverse-index bucket covering every row.
+-- stands for a reverse-index bucket covering every row. The caller tests an
+-- opaque base.
 scanMatching :: Bool -> bp -> [Axis bp] -> (z -> Int -> z) -> z -> Int -> z
 scanMatching exact key fixed f start n
     | exact || any concrete fixed = down (n-1) start
     | otherwise = rangeFold f start n
   where
     concrete (Axis field _) = not (haveWildcard (field key))
-    concrete (Whole _ _) = not (haveWildcard key) || not (null (concreteKeys key))
+    concrete (Whole _ _) = False
     down i !z | i < 0 = z
               | otherwise = down (i-1) (f z i)
 
 -- | Select matching rows and union the offsets of overlapping patterns.
 {-# INLINABLE foldSelected #-}
-foldSelected :: forall bp a v s. Element bp => [(Hat,bp)] -> (s -> v -> s) -> s
+foldSelected :: forall bp a v s. HasElementKeys bp => [(Hat,bp)] -> (s -> v -> s) -> s
              -> (a -> Hat -> bp -> s -> a) -> a -> Batch v bp -> a
 foldSelected queries add zero step start (Batch _ _ tables) = V.foldl' table start tables
   where
@@ -793,13 +797,15 @@ foldSelected queries add zero step start (Batch _ _ tables) = V.foldl' table sta
         determined q (Axis field (Varying _ _ _ _)) = not (haveWildcard (field q))
         determined q (Whole _ _) = not (haveWildcard q)
         visit :: bp -> (z -> Int -> z) -> z -> z
-        visit q f z | [Whole _ candidates] <- axes = case candidates q of
+        visit q f z | [Whole _ candidates] <- axes = case candidates (toElementKeys q) q of
             Just rows -> foldCandidates apply z rows
             Nothing ->
-                let keys = concreteKeys q
+                let keys = concreteKeys (toElementKeys q)
                     check entry | haveWildcard q = matchesQuery q entry && all (present (toElementKeys entry)) keys
                                 | otherwise = q == entry
-                in scanMatching False q fixed (\state i -> if check (base i) then apply state i else state) z n
+                    exact = not (haveWildcard q) || not (null keys)
+                    step' state i = if check (base i) then apply state i else state
+                in scanMatching exact q fixed step' z n
           where
             apply state i | keep i = f state i
                           | otherwise = state
@@ -964,7 +970,8 @@ foldBucket f z rows matches = U.foldl' step z rows
 
 data Axis bp where
     Axis :: Element a => !(bp -> a) -> !(Column a) -> Axis bp
-    Whole :: HasElementKeys bp => !(Column bp) -> (bp -> Maybe Candidates) -> Axis bp
+    -- | The caller gives the coordinates of a query.
+    Whole :: Element bp => !(Column bp) -> ([ElementKey] -> bp -> Maybe Candidates) -> Axis bp
 -- The physical order also identifies copied fields during relabeling. Share
 -- the split used by queries across all lookups on this position.
 data Columns bp = Columns ![Axis bp] ([Axis bp], [Axis bp])

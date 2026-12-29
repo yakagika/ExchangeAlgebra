@@ -186,6 +186,7 @@ tests:
     - Admission.Spec
     - Algebra.ProjWildcardSpec
     - Algebra.QueryIndexSpec
+    - Algebra.HiddenBaseSpec
     - Algebra.QueryOracleSpec
     - Algebra.ElementSpec
     - Algebra.UserElementSpec
