@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: ExchangeAlgebra Manual\n"
-"POT-Creation-Date: 2026-12-28T15:35:32+09:00\n"
+"POT-Creation-Date: 2026-12-29T10:28:49+09:00\n"
 "PO-Revision-Date: 2026-11-19 00:00+0900\n"
 "Last-Translator: ExchangeAlgebra contributors\n"
 "Language-Team: Japanese\n"
@@ -134,6 +134,10 @@ msgstr "シミュレーション"
 #: src/SUMMARY.md:49 src/simulation/model.md:1
 msgid "Simulating withdrawals over several periods"
 msgstr "複数の期にわたる預金の引き出しをシミュレーションする"
+
+#: src/SUMMARY.md:50 src/simulation/definitions.md:1
+msgid "Definitions of stages and periods"
+msgstr "段階と期の定義"
 
 #: src/introduction.md:1
 msgid "Introduction"
@@ -9520,10 +9524,990 @@ msgstr ""
 
 #: src/simulation/model.md:370
 msgid ""
-"For models with contracts, trade networks, input-output tables, or output "
-"files, see the [exchangealgebra-simulation package](https://"
-"hackage.haskell.org/package/exchangealgebra-simulation)."
+"For the mathematical definitions of a stage and a period, see [Definitions "
+"of stages and periods](definitions.md). For models with contracts, trade "
+"networks, input-output tables, or output files, see the [exchangealgebra-"
+"simulation package](https://hackage.haskell.org/package/exchangealgebra-"
+"simulation)."
 msgstr ""
+"段階と期の数学的な定義は[段階と期の定義](definitions.md)を参照してください. "
 "契約, 取引網, 産業連関表, 出力ファイルを使うモデルについては, "
 "[exchangealgebra-simulation パッケージ](https://hackage.haskell.org/package/"
 "exchangealgebra-simulation)を参照してください."
+
+#: src/simulation/definitions.md:3
+msgid ""
+"**Note:** This chapter is optional background for the simulation package. To "
+"write and run a model, go to [Simulating withdrawals over several periods]"
+"(model.md)."
+msgstr ""
+"**補足:** この章は, シミュレーション用のパッケージを使ううえで必須の知識では"
+"ありません. モデルを書いて実行する場合は, [複数の期にわたる預金の引き出しをシ"
+"ミュレーションする](model.md)へ進んでください."
+
+#: src/simulation/definitions.md:5
+msgid ""
+"A simulation divides each period into stages. This chapter defines the "
+"result of a stage and of a period, states when two stages can be exchanged, "
+"and lists the corresponding library functions."
+msgstr ""
+"シミュレーションでは, 各期をいくつかの段階に分けます. この章では, 1 つの段階"
+"と 1 つの期の結果を定義し, 2 つの段階を入れ替えられる条件を示し, 対応するライ"
+"ブラリの関数を挙げます."
+
+#: src/simulation/definitions.md:7
+msgid ""
+"The numbers of the definitions and examples continue from [Definitions and "
+"axioms](../algebra/definitions.md). The definitions use exact real amounts. "
+"The library stores `Double` amounts, and each property says what remains "
+"true for `Double` amounts. The properties assume that every computation "
+"terminates and no action fails."
+msgstr ""
+"定義と例の番号は[定義と公理](../algebra/definitions.md)から続きます. 定義では"
+"誤差のない実数の金額を使います. ライブラリは金額を `Double` で保持するため, "
+"`Double` の金額でも成り立つ内容を性質ごとに記します. どの性質も, すべての計算"
+"が終了し, アクションが失敗しないことを前提とします."
+
+#: src/simulation/definitions.md:9
+msgid "State of a model"
+msgstr "モデルの状態"
+
+#: src/simulation/definitions.md:11
+msgid ""
+"**Definition 14 (Periods, stages, and agents).** A run covers consecutive "
+"periods from a first period to a last period, both included. Every period "
+"runs the same finite list of stages $\\sigma_1,\\ldots,\\sigma_m$ in this "
+"order. The agents form a finite, nonempty set $A$, ordered by their keys."
+msgstr ""
+"**定義 14 (期, 段階, エージェント).** 1 回の実行は, 最初の期から最後の期ま"
+"で, 両端を含む連続した期からなります. どの期でも, 同じ有限個の段階 $"
+"\\sigma_1,\\ldots,\\sigma_m$ をこの順に実行します. エージェントの集合 $A$ は"
+"空でない有限集合で, キーの順に並べます."
+
+#: src/simulation/definitions.md:13
+msgid ""
+"**Definition 15 (State).** The state of a model is a tuple $W=(J,K,c,r,d)$ "
+"with these components:"
+msgstr ""
+"**定義 15 (状態).** モデルの状態は, 次の成分からなる組 $W=(J,K,c,r,d)$ です:"
+
+#: src/simulation/definitions.md:15
+msgid "$J$ is the accounting journal."
+msgstr "$J$ は会計仕訳帳です."
+
+#: src/simulation/definitions.md:16
+msgid ""
+"$K$ is the contract journal. Its bases can have a different type from those "
+"of $J$."
+msgstr "$K$ は契約仕訳帳です. 基底の型は $J$ と違っていてもかまいません."
+
+#: src/simulation/definitions.md:17
+msgid "$c$ is the shared state, which every agent can read."
+msgstr "$c$ は共有状態です. すべてのエージェントが読み取れます."
+
+#: src/simulation/definitions.md:18
+msgid "$r$ assigns each agent $a\\in A$ its agent state $r(a)$."
+msgstr ""
+"$r$ は, 各エージェント $a\\in A$ にエージェントの状態 $r(a)$ を対応させます."
+
+#: src/simulation/definitions.md:19
+msgid ""
+"$d$ assigns each agent the values derived for it in the current period "
+"(Definition 20)."
+msgstr ""
+"$d$ は, その期に各エージェントについて計算した導出値を対応させます (定義 20)."
+
+#: src/simulation/definitions.md:21
+msgid ""
+"$J$ and $K$ are functions from notes to sums of terms, as in [Definition 11]"
+"(../algebra/definitions.md#finite-journals). The note of an entry made in a "
+"stage is the pair of that stage and the period."
+msgstr ""
+"$J$ と $K$ は, [定義 11](../algebra/definitions.md#finite-journals)と同じく, "
+"摘要から項の和への関数です. ある段階で記録した仕訳の摘要は, その段階と期の組"
+"です."
+
+#: src/simulation/definitions.md:23
+msgid ""
+"**Definition 16 (Balance).** The balance of a journal $J$ at a base $e$ is "
+"the total of its `Not` amounts minus the total of its `Hat` amounts at $e$, "
+"taken over all notes:"
+msgstr ""
+"**定義 16 (残高).** 仕訳帳 $J$ の基底 $e$ における残高は, すべての摘要にわた"
+"る, $e$ での `Not` の金額の合計から `Hat` の金額の合計を引いた値です:"
+
+#: src/simulation/definitions.md:25
+msgid ""
+"$$ \\\\operatorname{bal}(J)(e)=\\sum\\_{n\\in N}\\left(\\sum_j a_j(n,e)-"
+"\\sum_k b_k(n,e)\\right). $$"
+msgstr ""
+"$$ \\\\operatorname{bal}(J)(e)=\\sum\\_{n\\in N}\\left(\\sum_j a_j(n,e)-"
+"\\sum_k b_k(n,e)\\right). $$"
+
+#: src/simulation/definitions.md:29
+msgid ""
+"Here $N$ is the set of notes, and $a_j(n,e)$ and $b_k(n,e)$ are the "
+"increases and decreases that $J$ records at $e$ under the note $n$. A "
+"balance can be negative, although every amount in the journal is "
+"nonnegative. Two journals with different terms can have the same balances."
+msgstr ""
+"ここで $N$ は摘要の集合です. $a_j(n,e)$ と $b_k(n,e)$ は, $J$ が摘要 $n$ の下"
+"で $e$ に記録した増加と減少の金額です. 仕訳帳の金額はすべて非負ですが, 残高は"
+"負になることがあります. 項の異なる 2 つの仕訳帳が同じ残高を持つこともありま"
+"す."
+
+#: src/simulation/definitions.md:31
+msgid "The balance of a sum of journals is the sum of their balances:"
+msgstr "仕訳帳の和の残高は, それぞれの残高の和です:"
+
+#: src/simulation/definitions.md:33
+msgid ""
+"$$ \\\\operatorname{bal}(J_1+J_2)(e)=\\operatorname{bal}(J_1)(e)+"
+"\\operatorname{bal}(J_2)(e). $$"
+msgstr ""
+"$$ \\\\operatorname{bal}(J_1+J_2)(e)=\\operatorname{bal}(J_1)(e)+"
+"\\operatorname{bal}(J_2)(e). $$"
+
+#: src/simulation/definitions.md:37
+msgid ""
+"The change that an entry makes to a balance therefore does not depend on the "
+"terms already in the journal."
+msgstr ""
+"したがって, 1 つの仕訳による残高の変化は, 仕訳帳に既にある項に左右されません."
+
+#: src/simulation/definitions.md:39
+msgid ""
+"The library keeps a _stored balance_ for each base, a `Double` that it "
+"updates whenever entries are added. `balance` returns the stored balance, "
+"which can differ from the exact balance because of rounding."
+msgstr ""
+"ライブラリは, 基底ごとに _保持残高_ を `Double` で持ち, 仕訳を加えるたびに更"
+"新します. `balance` は保持残高を返します. 保持残高は, 丸めのために厳密な残高"
+"と異なることがあります."
+
+#: src/simulation/definitions.md:41
+msgid ""
+"Usage: [Declare the base](model.md#declare-the-base) and [Define the stages "
+"of a period](model.md#define-the-stages-of-a-period)."
+msgstr ""
+"使い方は[基底を宣言する](model.md#declare-the-base)と[各期の段階を定義する]"
+"(model.md#define-the-stages-of-a-period)を参照してください."
+
+#: src/simulation/definitions.md:43
+msgid "Simultaneous stages"
+msgstr "同時更新の段階"
+
+#: src/simulation/definitions.md:45
+msgid ""
+"**Definition 17 (Simultaneous stage).** An action $\\sigma$ defines a "
+"simultaneous stage. Fix the parameters of the model, the settings of the "
+"run, the period, and the position of the stage in the period. From the state "
+"$W=(J,K,c,r,d)$ at the start of the stage, the action computes for each "
+"agent $a$ an accounting entry $\\mu_a$, a contract entry $\\kappa_a$, and a "
+"new agent state $r'(a)$:"
+msgstr ""
+"**定義 17 (同時更新の段階).** 同時更新の段階は, アクション $\\sigma$ によって"
+"定まります. モデルのパラメータ, 実行の設定, 期, 期の中での段階の位置を固定し"
+"ます. アクションは, 段階が始まる時点の状態 $W=(J,K,c,r,d)$ から, 各エージェン"
+"ト $a$ について会計の仕訳 $\\mu_a$, 契約の仕訳 $\\kappa_a$, エージェントの新"
+"しい状態 $r'(a)$ を計算します:"
+
+#: src/simulation/definitions.md:47
+msgid "$$ \\\\sigma(a,W)=(\\mu_a,\\kappa_a,r'(a)). $$"
+msgstr "$$ \\\\sigma(a,W)=(\\mu_a,\\kappa_a,r'(a)). $$"
+
+#: src/simulation/definitions.md:51
+msgid ""
+"The stage adds the entries of all agents under its note $n$ and replaces the "
+"agent states. The state after the stage is $(J',K',c,r',d)$ with"
+msgstr ""
+"この段階では, 全エージェントの仕訳を段階の摘要 $n$ の下に加え, エージェントの"
+"状態を置き換えます. 段階が終わった後の状態は $(J',K',c,r',d)$ で, 仕訳帳は次"
+"のとおりです:"
+
+#: src/simulation/definitions.md:53
+msgid ""
+"$$ J'=J+\\sum\\_{a\\in A}(\\mu_a\\mid n), \\\\qquad K'=K+\\sum\\_{a\\in A}"
+"(\\kappa_a\\mid n). $$"
+msgstr ""
+"$$ J'=J+\\sum\\_{a\\in A}(\\mu_a\\mid n), \\\\qquad K'=K+\\sum\\_{a\\in A}"
+"(\\kappa_a\\mid n). $$"
+
+#: src/simulation/definitions.md:59
+msgid ""
+"For the agent $a$, the action reads the balances of both journals, the "
+"shared state, and the agent state and derived values of $a$. In the library, "
+"the action can also read the totals of the `Not` and `Hat` amounts at each "
+"base and the _period totals_. The period totals cover only the amounts added "
+"in the current period and are kept separately for each stage and for closing "
+"entries (Definition 20). The action cannot read the individual terms of a "
+"journal, the state of another agent, or an entry made in the same stage."
+msgstr ""
+"エージェント $a$ についてのアクションは, 両方の仕訳帳の残高, 共有状態, $a$ の"
+"状態と導出値を読み取ります. ライブラリでは, 各基底での `Not` と `Hat` それぞ"
+"れの金額の合計と, _当期合計_ も読み取れます. 当期合計は, 当期に加えた金額だけ"
+"の合計で, 段階ごとと決算の仕訳 (定義 20) とに分けて集計します. 仕訳帳の個々の"
+"項, 他のエージェントの状態, 同じ段階で記録された仕訳は読み取れません."
+
+#: src/simulation/definitions.md:61
+msgid ""
+"An action can also draw random numbers. Its generator depends on the random "
+"seed, the position of the period in the run, the position of the stage in "
+"the period, and the position of the agent in ascending key order."
+msgstr ""
+"アクションでは乱数も使えます. 乱数生成器は, 乱数の種, 実行開始から数えた期の"
+"順番, 期の中での段階の位置, キーの昇順に並べたときのエージェントの順番によっ"
+"て決まります."
+
+#: src/simulation/definitions.md:63
+msgid ""
+"**Property 1 (Order of evaluation).** Everything that the action reads is "
+"fixed at the start of the stage, so the result of the stage does not depend "
+"on the order in which the agents are evaluated. The library can therefore "
+"evaluate them in parallel. It always adds the entries in ascending key "
+"order, so the stored balances are also the same for every order of "
+"evaluation."
+msgstr ""
+"**性質 1 (評価の順序).** アクションが読み取るものは, すべて段階が始まる時点で"
+"決まっています. そのため, 段階の結果はエージェントを評価する順序に左右されま"
+"せん. したがって, ライブラリはエージェントを並列に評価できます. 仕訳は常に"
+"キーの昇順に加えるため, 保持残高も評価の順序にかかわらず同じです."
+
+#: src/simulation/definitions.md:65
+msgid ""
+"Usage: [Define the stages of a period](model.md#define-the-stages-of-a-"
+"period) and [Evaluate the agents in parallel](model.md#evaluate-the-agents-"
+"in-parallel)."
+msgstr ""
+"使い方は[各期の段階を定義する](model.md#define-the-stages-of-a-period)と[エー"
+"ジェントを並列に評価する](model.md#evaluate-the-agents-in-parallel)を参照して"
+"ください."
+
+#: src/simulation/definitions.md:67
+msgid "Stages in turn"
+msgstr "逐次更新の段階"
+
+#: src/simulation/definitions.md:69
+msgid ""
+"**Definition 18 (Stage in turn).** An action $\\sigma$ and an order define a "
+"stage in turn. The order is a finite list $a_0,\\ldots,a\\_{p-1}$ of agents, "
+"computed once at the start of the stage from the state $W$. It can repeat or "
+"omit agents, and it can be random. Let $W_0=W$. In turn $i$, the action "
+"computes the result of agent $a_i$ from the turn number $i$, the state $W$, "
+"and the current state $W_i=(J_i,K_i,c,r_i,d)$:"
+msgstr ""
+"**定義 18 (逐次更新の段階).** 逐次更新の段階は, アクション $\\sigma$ と順序に"
+"よって定まります. 順序はエージェントの有限列 $a_0,\\ldots,a\\_{p-1}$ で, 段階"
+"が始まる時点で状態 $W$ から 1 回だけ計算します. 同じエージェントが複数回現れ"
+"ても, 現れないエージェントがあってもかまいません. 無作為な順序も使えます. "
+"$W_0=W$ とします. $i$ 番の手番では, アクションが手番の番号 $i$, 状態 $W$, そ"
+"の時点の状態 $W_i=(J_i,K_i,c,r_i,d)$ から, エージェント $a_i$ の結果を計算し"
+"ます:"
+
+#: src/simulation/definitions.md:71
+msgid "$$ \\\\sigma(i,a_i,W,W_i)=(\\mu_i,\\kappa_i,s_i). $$"
+msgstr "$$ \\\\sigma(i,a_i,W,W_i)=(\\mu_i,\\kappa_i,s_i). $$"
+
+#: src/simulation/definitions.md:75
+msgid "The stage adds these entries under its note $n$ before the next turn:"
+msgstr "この仕訳を, 次の手番の前に, 段階の摘要 $n$ の下に加えます:"
+
+#: src/simulation/definitions.md:77
+msgid ""
+"$$ J\\_{i+1}=J_i+(\\mu_i\\mid n), \\\\qquad K\\_{i+1}=K_i+(\\kappa_i\\mid "
+"n). $$"
+msgstr ""
+"$$ J\\_{i+1}=J_i+(\\mu_i\\mid n), \\\\qquad K\\_{i+1}=K_i+(\\kappa_i\\mid "
+"n). $$"
+
+#: src/simulation/definitions.md:83
+msgid ""
+"The state of agent $a_i$ becomes $s_i$, and the other agent states do not "
+"change. The state after the stage is $W_p$."
+msgstr ""
+"エージェント $a_i$ の状態は $s_i$ になり, 他のエージェントの状態は変わりませ"
+"ん. 段階が終わった後の状態は $W_p$ です."
+
+#: src/simulation/definitions.md:85
+msgid ""
+"In the library, `accounts` and `contracts` read the balances of $W$, while "
+"`latest` and `latestContracts` read the balances of $W_i$. The action reads "
+"the agent state of $a_i$ from $W_i$. The random number generator depends on "
+"the same values as in Definition 17, except that the turn number replaces "
+"the position of the agent. `shuffled` computes a random order with a "
+"separate generator."
+msgstr ""
+"ライブラリでは, `accounts` と `contracts` が $W$ の残高を, `latest` と "
+"`latestContracts` が $W_i$ の残高を読み取ります. アクションは $a_i$ の状態を "
+"$W_i$ から読み取ります. 乱数生成器を決める値は定義 17 と同じですが, エージェ"
+"ントの順番の代わりに手番の番号を使います. `shuffled` は, これとは別の乱数生成"
+"器で無作為な順序を計算します."
+
+#: src/simulation/definitions.md:87
+msgid ""
+"**Property 2 (Agreement with a simultaneous stage).** At one point of a run, "
+"evaluate the same action once as a stage in turn and once as a simultaneous "
+"stage. The two results are identical, including the stored balances, under "
+"these conditions:"
+msgstr ""
+"**性質 2 (同時更新の段階との一致).** ある実行の 1 つの時点で, 同じアクション"
+"を逐次更新の段階と同時更新の段階のそれぞれとして評価します. 次の条件をすべて"
+"満たすとき, 2 つの結果は保持残高も含めて同じになります:"
+
+#: src/simulation/definitions.md:89
+msgid "The order lists every agent once, in ascending key order."
+msgstr "順序に, すべてのエージェントがキーの昇順で 1 回ずつ現れる."
+
+#: src/simulation/definitions.md:90
+msgid "The action uses neither `latest` nor `latestContracts`."
+msgstr "アクションが `latest` も `latestContracts` も使わない."
+
+#: src/simulation/definitions.md:91
+msgid ""
+"In each turn, the action records at most one entry in each journal. It calls "
+"`post` or `postPosting` at most once in total, and `postContract` or "
+"`postContractPosting` at most once in total. One call can record several "
+"terms."
+msgstr ""
+"アクションが, 各手番で, それぞれの仕訳帳に高々 1 つの仕訳を記録する. つまり, "
+"`post` と `postPosting` の呼び出しが合わせて 1 回以下で, `postContract` と "
+"`postContractPosting` の呼び出しも合わせて 1 回以下である. 1 回の呼び出しで複"
+"数の項を記録してもよい."
+
+#: src/simulation/definitions.md:93
+msgid ""
+"**Example 4 (A limited balance).** Bank A has 5,000 yen in cash. Each of "
+"three businesses asks for 3,000 yen. If Bank A has less, the business "
+"withdraws what is left. The action receives the balances as the argument "
+"`book`:"
+msgstr ""
+"**例 4 (限りのある残高).** A 銀行は現金を 5,000 円持っています. 3 つの事業者"
+"がそれぞれ 3,000 円の引き出しを求めます. A 銀行の現金が 3,000 円に満たない場"
+"合, 事業者は残りの全額を引き出します. アクションは残高を引数 `book` で受け取"
+"ります:"
+
+#: src/simulation/definitions.md:96
+msgid "-- | Withdraw 3,000 yen, or all the cash of Bank A if it has less.\n"
+msgstr ""
+"-- | 3,000 円を引き出します. A 銀行の現金が 3,000 円に満たなければ, その全額"
+"を引き出します.\n"
+
+#: src/simulation/definitions.md:107
+msgid ""
+"The two kinds of stage pass different balances to this action. `turnsBy` "
+"declares the order, here the ascending order of the keys:"
+msgstr ""
+"2 種類の段階は, このアクションに異なる残高を渡します. `turnsBy` で順序を宣言"
+"します. この例ではキーの昇順です:"
+
+#: src/simulation/definitions.md:116
+msgid "After the stage, the cash balances of Businesses 1 to 3 and Bank A are:"
+msgstr ""
+"段階が終わった後の, 事業者 1 から 3 と A 銀行の現金の残高は次のとおりです:"
+
+#: src/simulation/definitions.md:123
+msgid ""
+"In the simultaneous stage, every business reads the opening balance of 5,000 "
+"yen and withdraws 3,000 yen. The cash balance of Bank A becomes −4,000 yen. "
+"In the stage in turn, Business 2 reads the remaining 2,000 yen, and Business "
+"3 reads zero."
+msgstr ""
+"同時更新の段階では, どの事業者も期首の残高 5,000 円を読み取り, 3,000 円を引き"
+"出します. A 銀行の現金の残高は −4,000 円になります. 逐次更新の段階では, 事業"
+"者 2 は残りの 2,000 円を, 事業者 3 は 0 円を読み取ります."
+
+#: src/simulation/definitions.md:125
+msgid ""
+"In a simultaneous stage, the model itself must divide a limited balance "
+"among the agents. For example, `stageWith` can compute a table of shares "
+"from the state at the start of the stage and pass it to every agent."
+msgstr ""
+"同時更新の段階では, 限りのある残高をエージェントの間でどう分けるかをモデルの"
+"中で決める必要があります. 例えば `stageWith` を使うと, 段階が始まる時点の状態"
+"から配分の表を計算し, すべてのエージェントに渡せます."
+
+#: src/simulation/definitions.md:127
+msgid "Exchanging two stages"
+msgstr "2 つの段階を入れ替える"
+
+#: src/simulation/definitions.md:129
+msgid ""
+"**Definition 19 (Bases that a stage reads and writes).** Treat the bases of "
+"the accounting journal and of the contract journal as distinct. A write set "
+"of a stage $\\sigma$, written $\\operatorname{write}(\\sigma)$, contains "
+"every base at which $\\sigma$ can add a term with a nonzero amount. If $"
+"\\sigma$ reads its journals only through balances, a read set, written $"
+"\\operatorname{read}(\\sigma)$, contains every base whose balance can affect "
+"the entries of $\\sigma$. If two states differ only in their journals and "
+"have the same balances on $\\operatorname{read}(\\sigma)$, then $\\sigma$ "
+"adds the same entries to both."
+msgstr ""
+"**定義 19 (段階が読み書きする基底).** 会計仕訳帳の基底と契約仕訳帳の基底は別"
+"のものとして扱います. 段階 $\\sigma$ の書き込み集合 $\\operatorname{write}"
+"(\\sigma)$ は, $\\sigma$ が 0 でない金額の項を加えうる基底をすべて含む集合で"
+"す. $\\sigma$ が仕訳帳から残高だけを読み取るとき, $\\sigma$ の読み取り集合 $"
+"\\operatorname{read}(\\sigma)$ は, その残高が $\\sigma$ の仕訳に影響しうる基"
+"底をすべて含む集合です. 2 つの状態の違いが仕訳帳だけにあり, $"
+"\\operatorname{read}(\\sigma)$ の上で残高が等しければ, $\\sigma$ はどちらの状"
+"態にも同じ仕訳を加えます."
+
+#: src/simulation/definitions.md:131
+msgid ""
+"**Property 3 (Exchange of adjacent stages).** Let $\\sigma$ and $\\tau$ be "
+"adjacent stages of a period with different notes $n\\_\\\\sigma$ and $n\\_\\"
+"\\tau$. Assume that they read their journals only through balances, draw no "
+"random numbers, and neither read nor write agent states or derived values. "
+"Assume also that neither stage writes a base that the other reads:"
+msgstr ""
+"**性質 3 (隣り合う段階の入れ替え).** $\\sigma$ と $\\tau$ を, 同じ期の中で隣"
+"り合い, 異なる摘要 $n\\_\\\\sigma$ と $n\\_\\\\tau$ を持つ段階とします. どち"
+"らの段階も, 仕訳帳からは残高だけを読み取り, 乱数を使わず, エージェントの状態"
+"と導出値を読み書きしないとします. さらに, 一方が書き込む基底を他方が読み取ら"
+"ないとします:"
+
+#: src/simulation/definitions.md:133
+msgid ""
+"$$ \\\\operatorname{write}(\\sigma)\\cap\\operatorname{read}"
+"(\\tau)=\\varnothing, \\\\qquad \\\\operatorname{write}(\\tau)"
+"\\cap\\operatorname{read}(\\sigma)=\\varnothing. $$"
+msgstr ""
+"$$ \\\\operatorname{write}(\\sigma)\\cap\\operatorname{read}"
+"(\\tau)=\\varnothing, \\\\qquad \\\\operatorname{write}(\\tau)"
+"\\cap\\operatorname{read}(\\sigma)=\\varnothing. $$"
+
+#: src/simulation/definitions.md:139
+msgid ""
+"If each stage keeps its note, both orders of the two stages lead to the same "
+"state in exact arithmetic, and the rest of the run is the same."
+msgstr ""
+"各段階が自分の摘要を保つなら, 2 つの段階をどちらの順序で実行しても, 誤差のな"
+"い計算では同じ状態になり, それ以降の実行も同じになります."
+
+#: src/simulation/definitions.md:141
+msgid ""
+"To see why, let $\\mu\\_\\\\sigma$ be the sum of the accounting entries that "
+"$\\sigma$ adds when it runs first, and let $\\mu\\_\\\\tau$ be the "
+"corresponding sum for $\\tau$. The entries of $\\sigma$ change no balance "
+"that $\\tau$ reads, so $\\tau$ adds $\\mu\\_\\\\tau$ in either order. The "
+"same holds for $\\sigma$. The stages add their entries under different "
+"notes, so both orders give the journal $J+(\\mu\\_\\\\sigma\\mid n\\_\\"
+"\\sigma)+(\\mu\\_\\\\tau\\mid n\\_\\\\tau)$. The same argument applies to "
+"$K$."
+msgstr ""
+"理由は次のとおりです. $\\sigma$ を先に実行したときに $\\sigma$ が加える会計の"
+"仕訳の和を $\\mu\\_\\\\sigma$ とし, $\\tau$ についても同様に $\\mu\\_\\"
+"\\tau$ とします. $\\sigma$ の仕訳は $\\tau$ が読み取る残高を変えないため, $"
+"\\tau$ はどちらの順序でも $\\mu\\_\\\\tau$ を加えます. $\\sigma$ についても同"
+"じです. 2 つの段階は異なる摘要の下に仕訳を加えるので, どちらの順序でも仕訳帳"
+"は $J+(\\mu\\_\\\\sigma\\mid n\\_\\\\sigma)+(\\mu\\_\\\\tau\\mid n\\_\\\\tau)"
+"$ になります. $K$ についても同じ議論が成り立ちます."
+
+#: src/simulation/definitions.md:143
+msgid ""
+"The two stages can write the same base. Entries are added to the journal, "
+"and neither stage replaces the entries of the other. An agent state is "
+"different. It is a record with named fields (Definition 21), and writing a "
+"field replaces its value. To exchange stages that use agent states, extend "
+"both sets. Add to the read set every base whose balance, and every field "
+"whose value, can affect the entries, the values written to fields, or "
+"whether a field is written. Add to the write set every field that the stage "
+"can replace. Also require that the stages write no common field."
+msgstr "2 つの段階が同じ基底に書き込んでもかまいません. 仕訳は仕訳帳に加えられ, 一方の段階が他方の仕訳を置き換えることはないためです. エージェントの状態は事情が異なります. エージェントの状態は名前付きのフィールドを持つレコードで (定義 21), フィールドに書き込むと値が置き換わります. エージェントの状態を使う段階を入れ替えるには, 2 つの集合を広げてください. 読み取り集合には, その残高や値が, 仕訳, フィールドに書き込む値, フィールドに書き込むかどうかのいずれかに影響しうる基底とフィールドを, すべて加えます. 書き込み集合には, 段階が置き換えうるフィールドをすべて加えます. さらに, 2 つの段階が同じフィールドに書き込まないことも条件に加えてください."
+
+#: src/simulation/definitions.md:145
+msgid ""
+"These conditions are sufficient but not necessary. Two limitations apply in "
+"the library:"
+msgstr ""
+"以上の条件は十分条件であり, 必要条件ではありません. ライブラリで使うときは次"
+"の 2 点に注意してください:"
+
+#: src/simulation/definitions.md:147
+msgid ""
+"The two orders can round a stored balance differently. An action that "
+"compares balances can then choose another branch."
+msgstr ""
+"順序によって保持残高の丸めが異なることがあります. その場合, 残高を比較するア"
+"クションが別の分岐を選ぶことがあります."
+
+#: src/simulation/definitions.md:148
+msgid ""
+"The library does not derive or check the read and write sets. List them from "
+"the actions of the model."
+msgstr ""
+"ライブラリは読み取り集合と書き込み集合を導出も検査もしません. モデルのアク"
+"ションを読んで列挙してください."
+
+#: src/simulation/definitions.md:150
+msgid ""
+"**Example 5 (Three stages in six orders).** Add two stages to the withdrawal "
+"in turn of Example 4:"
+msgstr ""
+"**例 5 (3 つの段階と 6 通りの順序).** 例 4 の逐次更新の引き出しに, 2 つの段階"
+"を加えます:"
+
+#: src/simulation/definitions.md:167
+msgid "The read and write sets of the three stages are:"
+msgstr "3 つの段階の読み取り集合と書き込み集合は次のとおりです:"
+
+#: src/simulation/definitions.md:169
+msgid "Stage"
+msgstr "段階"
+
+#: src/simulation/definitions.md:169
+msgid "Reads"
+msgstr "読み取り"
+
+#: src/simulation/definitions.md:169
+msgid "Writes"
+msgstr "書き込み"
+
+#: src/simulation/definitions.md:171
+msgid "`WithdrawInTurn`"
+msgstr "`WithdrawInTurn`"
+
+#: src/simulation/definitions.md:171
+msgid "Cash of Bank A"
+msgstr "A 銀行の `Cash`"
+
+#: src/simulation/definitions.md:171
+msgid "Cash and Deposits of the businesses, Cash and DepositPayable of Bank A"
+msgstr "事業者の `Cash` と `Deposits`, A 銀行の `Cash` と `DepositPayable`"
+
+#: src/simulation/definitions.md:172
+msgid "`PayFee`"
+msgstr "`PayFee`"
+
+#: src/simulation/definitions.md:172 src/simulation/definitions.md:243
+msgid "None"
+msgstr "なし"
+
+#: src/simulation/definitions.md:172
+msgid ""
+"PaymentFees and Deposits of the businesses, DepositPayable and ReceiptFee of "
+"Bank A"
+msgstr ""
+"事業者の `PaymentFees` と `Deposits`, A 銀行の `DepositPayable` と "
+"`ReceiptFee`"
+
+#: src/simulation/definitions.md:173
+msgid "`PayWages`"
+msgstr "`PayWages`"
+
+#: src/simulation/definitions.md:173
+msgid "Cash of the businesses"
+msgstr "事業者の `Cash`"
+
+#: src/simulation/definitions.md:173
+msgid "WageExpenditure and Cash of the businesses"
+msgstr "事業者の `WageExpenditure` と `Cash`"
+
+#: src/simulation/definitions.md:175
+msgid ""
+"`PayFee` can be exchanged with either of the other stages when the two are "
+"adjacent, although it writes Deposits and DepositPayable, as "
+"`WithdrawInTurn` does. `WithdrawInTurn` writes the cash of the businesses, "
+"which `PayWages` reads, so Property 3 does not cover the exchange of these "
+"two stages. The final balances can therefore depend only on whether the "
+"withdrawal comes before the wages."
+msgstr ""
+"`PayFee` は `WithdrawInTurn` と同じく `Deposits` と `DepositPayable` に書き込"
+"みますが, 他のどちらの段階とも, 隣り合っていれば入れ替えられます. "
+"`WithdrawInTurn` は事業者の `Cash` に書き込み, `PayWages` はそれを読み取りま"
+"す. そのため, この 2 つの段階の入れ替えには性質 3 を適用できません. したがっ"
+"て, 期末の残高を左右しうるのは, 引き出しが賃金の支払いより前かどうかだけです."
+
+#: src/simulation/definitions.md:177
+msgid ""
+"For each of the six orders, the following output lists the cash of "
+"Businesses 1 to 3 and Bank A at the end of the period, then the wages in the "
+"same order:"
+msgstr ""
+"次の出力は, 6 通りの順序のそれぞれについて, 期末における事業者 1 から 3 と A "
+"銀行の現金を並べ, 続けて同じ順に賃金を並べたものです:"
+
+#: src/simulation/definitions.md:188
+msgid ""
+"The three orders in which the withdrawal precedes the wages give the same "
+"balances. In the other three, the businesses have no cash when `PayWages` "
+"runs. They pay no wages and keep the cash that they withdraw later."
+msgstr ""
+"引き出しが賃金の支払いより前にある 3 通りの順序では, 残高が同じになります. 残"
+"りの 3 通りでは, `PayWages` を実行する時点で事業者に現金がありません. そのた"
+"め, 事業者は賃金を支払わず, 後で引き出した現金をそのまま持ちます."
+
+#: src/simulation/definitions.md:190
+msgid ""
+"In this program, the notes identify each stage by its position, `First`, "
+"`Second`, or `Third`. An exchange therefore also changes the notes, and the "
+"output shows only the balances."
+msgstr ""
+"このプログラムの摘要は, 各段階を `First`, `Second`, `Third` という位置で識別"
+"します. そのため, 段階を入れ替えると摘要も変わります. 出力には残高だけを示し"
+"ています."
+
+#: src/simulation/definitions.md:192
+msgid ""
+"The complete program is [stages.hs](https://github.com/yakagika/"
+"ExchangeAlgebra/blob/master/site/code/stages.hs). It takes the order of the "
+"stages as a parameter of the model."
+msgstr ""
+"プログラムの全体は [stages.hs](https://github.com/yakagika/ExchangeAlgebra/"
+"blob/master/site/code/stages.hs) にあります. このプログラムは, 段階の順序をモ"
+"デルのパラメータとして受け取ります."
+
+#: src/simulation/definitions.md:194
+msgid ""
+"Tested with exchangealgebra-0.8.1.1 and exchangealgebra-simulation-0.1.1.0 "
+"on 2026-12-29."
+msgstr ""
+"2026-12-29 に exchangealgebra-0.8.1.1 と exchangealgebra-simulation-0.1.1.0 "
+"で検証しました."
+
+#: src/simulation/definitions.md:196
+msgid "Periods"
+msgstr "期"
+
+#: src/simulation/definitions.md:198
+msgid ""
+"**Definition 20 (Period).** A period takes the state at its start to the "
+"state at the start of the next period. The simulation performs these steps "
+"in order:"
+msgstr ""
+"**定義 20 (期).** 1 つの期は, その期が始まる時点の状態から, 次の期が始まる時"
+"点の状態を定めます. シミュレーションでは, 次の処理をこの順に行います:"
+
+#: src/simulation/definitions.md:200
+msgid ""
+"It clears the derived values and the period totals that remain from the "
+"preceding period. It then computes the fields of the agent state that are "
+"declared with `recompute AtTermStart`."
+msgstr ""
+"前の期の導出値と当期合計を消去します. 続いて, エージェントの状態のうち "
+"`recompute AtTermStart` で宣言したフィールドを計算します."
+
+#: src/simulation/definitions.md:201
+msgid ""
+"It runs the stages $\\sigma_1,\\ldots,\\sigma_m$. After a stage declared "
+"with `stageThen`, it replaces the derived values of each agent with values "
+"computed from the state after that stage. Later stages of the period read "
+"them with `env`."
+msgstr ""
+"段階 $\\sigma_1,\\ldots,\\sigma_m$ を実行します. `stageThen` で宣言した段階の"
+"後では, その段階が終わった後の状態から各エージェントの導出値を計算し, 以前の"
+"導出値と置き換えます. 同じ期の以降の段階では, 導出値を `env` で読み取ります."
+
+#: src/simulation/definitions.md:202
+msgid ""
+"It adds the closing entries that `settlement` selects. By default, there are "
+"none."
+msgstr "`settlement` で選んだ決算の仕訳を加えます. 既定では何も加えません."
+
+#: src/simulation/definitions.md:203
+msgid "It computes the fields that are declared with `recompute AtTermEnd`."
+msgstr "`recompute AtTermEnd` で宣言したフィールドを計算します."
+
+#: src/simulation/definitions.md:204
+msgid "It updates the shared state with `sharedUpdate`."
+msgstr "`sharedUpdate` で共有状態を更新します."
+
+#: src/simulation/definitions.md:205
+msgid ""
+"It updates or resets the fields of the agent state as Definition 21 "
+"describes."
+msgstr ""
+"定義 21 に従って, エージェントの状態のフィールドを更新または初期化します."
+
+#: src/simulation/definitions.md:206
+msgid ""
+"It shortens the journals if a carryover is due (Definition 22). By default, "
+"there is no carryover."
+msgstr ""
+"繰越を行う期であれば, 仕訳帳を短くします (定義 22). 既定では繰越を行いません."
+
+#: src/simulation/definitions.md:208
+msgid ""
+"An observation reads the state after a stage (`After`), after step 3 "
+"(`TermEnd`), or after step 7 (`NextBoundary`). An observation at `TermEnd` "
+"therefore does not see the values computed in step 4."
+msgstr ""
+"観測では, 段階の後 (`After`), 処理 3 の後 (`TermEnd`), 処理 7 の後 "
+"(`NextBoundary`) のいずれかの状態を読み取ります. したがって, `TermEnd` の観測"
+"では処理 4 で計算した値を読み取れません."
+
+#: src/simulation/definitions.md:210
+msgid ""
+"**Property 4 (Balances between periods).** Steps 1 and 4 to 7 preserve every "
+"balance. The balance at the start of a period is therefore the balance at "
+"the end of the preceding period, and the change over a period is the sum of "
+"the balances of the entries added in steps 2 and 3. The stored balances also "
+"stay the same in steps 1 and 4 to 7, but adding an entry in step 2 or 3 can "
+"round them."
+msgstr ""
+"**性質 4 (期をまたぐ残高).** 処理 1 と処理 4 から 7 は, すべての残高を保ちま"
+"す. したがって, 期が始まる時点の残高は前の期が終わった時点の残高に等しく, 1 "
+"つの期の間の変化は, 処理 2 と処理 3 で加えた仕訳の残高の和に等しくなります. "
+"保持残高も処理 1 と処理 4 から 7 では変わりませんが, 処理 2 と処理 3 で仕訳を"
+"加えるときに丸められることがあります."
+
+#: src/simulation/definitions.md:212
+msgid ""
+"**Property 5 (Debits and credits).** Suppose that all amounts are in one "
+"currency. If the opening entries and every entry added later each have equal "
+"debit and credit totals, the accounting journal has equal debit and credit "
+"totals after every stage. With `Double` amounts, rounding can leave a small "
+"difference between the two totals. The library does not check that the "
+"entries of a model are balanced. See [Check the journal](model.md#check-the-"
+"journal)."
+msgstr ""
+"**性質 5 (借方と貸方).** すべての金額が 1 つの通貨で表されているとします. 期"
+"首の仕訳と, その後に加えるすべての仕訳について, 借方合計と貸方合計がそれぞれ"
+"等しければ, 会計仕訳帳の借方合計と貸方合計はどの段階の後でも等しくなります. "
+"`Double` の金額では, 丸めによって 2 つの合計にわずかな差が残ることがありま"
+"す. ライブラリは, モデルの仕訳の貸借が一致するかを検査しません. [仕訳帳を検査"
+"する](model.md#check-the-journal)を参照してください."
+
+#: src/simulation/definitions.md:214
+msgid ""
+"**Definition 21 (Rules for the agent state).** An agent state is a record "
+"with named fields. Each field has one rule:"
+msgstr ""
+"**定義 21 (エージェントの状態の規則).** エージェントの状態は, 名前付きの"
+"フィールドを持つレコードです. 各フィールドに次の規則のいずれか 1 つを指定しま"
+"す:"
+
+#: src/simulation/definitions.md:216
+msgid "Rule"
+msgstr "規則"
+
+#: src/simulation/definitions.md:216
+msgid "Value during a period"
+msgstr "期の間の値"
+
+#: src/simulation/definitions.md:216
+msgid "Step 6"
+msgstr "処理 6"
+
+#: src/simulation/definitions.md:218
+msgid "`updateEach`"
+msgstr "`updateEach`"
+
+#: src/simulation/definitions.md:218
+msgid "Does not change."
+msgstr "変わりません."
+
+#: src/simulation/definitions.md:218
+msgid ""
+"Computes the next value from the agent state after step 4 and the shared "
+"state before step 5. All fields with this rule read the same state. "
+"`updateEach pure` keeps the value."
+msgstr ""
+"処理 4 の後のエージェントの状態と, 処理 5 の前の共有状態から, 次の値を計算し"
+"ます. この規則を指定したフィールドは, すべて同じ状態を読み取ります. "
+"`updateEach pure` と書くと値を保ちます."
+
+#: src/simulation/definitions.md:219
+msgid "`recompute`"
+msgstr "`recompute`"
+
+#: src/simulation/definitions.md:219
+msgid ""
+"Computed in step 1 or step 4, in the order of declaration. Each computation "
+"reads the results of the earlier ones."
+msgstr ""
+"処理 1 または処理 4 で, 宣言した順に計算します. 後の計算では, 先に計算した結"
+"果を読み取ります."
+
+#: src/simulation/definitions.md:219
+msgid "Resets the field to its blank value."
+msgstr "フィールドを空の値に戻します."
+
+#: src/simulation/definitions.md:220
+msgid "`stageWritten`"
+msgstr "`stageWritten`"
+
+#: src/simulation/definitions.md:220
+msgid "Replaced by the stages that write the field."
+msgstr "そのフィールドに書き込む段階が値を置き換えます."
+
+#: src/simulation/definitions.md:220
+msgid "Keeps the value with `Keep`, or resets the field with `Blank`."
+msgstr ""
+"`Keep` を指定すると値を保ち, `Blank` を指定するとフィールドを空の値に戻しま"
+"す."
+
+#: src/simulation/definitions.md:222
+msgid "Shorter journals"
+msgstr "仕訳帳を短くする"
+
+#: src/simulation/definitions.md:224
+msgid ""
+"**Definition 22 (Carryover).** Two journals are balance-equivalent if they "
+"have the same balance at every base. A carryover replaces all terms of the "
+"old periods together with at most one term at each base, so that the new "
+"journal is balance-equivalent to the original."
+msgstr ""
+"**定義 22 (繰越).** 2 つの仕訳帳は, すべての基底で残高が等しいとき, 残高同値"
+"であるといいます. 繰越は, 古い期の項全体を, 各基底につき高々 1 つの項に置き換"
+"える操作です. 新しい仕訳帳は元の仕訳帳と残高同値になります."
+
+#: src/simulation/definitions.md:226
+msgid ""
+"**Property 6 (Runs with a shorter journal).** If the actions, rules, and "
+"observations of a model read the journals only through balances and period "
+"totals, a carryover changes no later entry and no observation. The library "
+"keeps the stored balances and the period totals separately from the terms, "
+"and a carryover changes neither the stored balances nor the period totals. "
+"The property therefore also holds for a model that reads the journals only "
+"through these `Double` values."
+msgstr ""
+"**性質 6 (短くした仕訳帳での実行).** モデルのアクション, 規則, 観測が仕訳帳か"
+"ら残高と当期合計だけを読み取るなら, 繰越を行っても, それ以降の仕訳と観測は変"
+"わりません. ライブラリは保持残高と当期合計を項とは別に持ち, 繰越では保持残高"
+"も当期合計も変えません. そのため, 仕訳帳からこれらの `Double` の値だけを読み"
+"取るモデルでも, この性質が成り立ちます."
+
+#: src/simulation/definitions.md:228
+msgid ""
+"Other values can differ between a run with carryover and a run without it. "
+"Examples are the totals of the `Not` and `Hat` amounts at a base, lists that "
+"include bases with a zero balance, the journals themselves, and balances "
+"computed from the terms of the journals. The terms carried forward preserve "
+"the exact balances only up to rounding, because each term records the exact "
+"balance of the old terms at its base, rounded once to a `Double`. In the "
+"contract journal, a carryover removes the old terms without a replacement at "
+"a base that has a stored balance of zero and no entry in the periods kept, "
+"even if the exact balance of the old terms is not zero."
+msgstr ""
+"その他の値は, 繰越を行う実行と行わない実行とで異なることがあります. 例えば, "
+"ある基底での `Not` と `Hat` それぞれの金額の合計, 残高が 0 の基底を含む一覧, "
+"仕訳帳そのもの, 仕訳帳の項から計算した残高です. 繰り越した項が保つ残高は, 元"
+"の厳密な残高と丸めの分だけ異なることがあります. 各項には, その基底での古い項"
+"の厳密な残高を, `Double` に 1 回だけ丸めて記録するためです. 契約仕訳帳では, "
+"保持残高が 0 で, 残した期間に仕訳が無い基底について, 古い項の厳密な残高が 0 "
+"でなくても, 繰越の項を作らずに古い項を取り除きます."
+
+#: src/simulation/definitions.md:230
+msgid "Usage: [Keep a shorter history](model.md#keep-a-shorter-history)."
+msgstr "使い方: [仕訳を残す期間を短くする](model.md#keep-a-shorter-history)."
+
+#: src/simulation/definitions.md:232
+msgid "Corresponding functions"
+msgstr "対応する関数"
+
+#: src/simulation/definitions.md:234
+msgid ""
+"The following types and functions of the [exchangealgebra-simulation package]"
+"(https://hackage.haskell.org/package/exchangealgebra-simulation) correspond "
+"to the definitions:"
+msgstr ""
+"[exchangealgebra-simulation パッケージ](https://hackage.haskell.org/package/"
+"exchangealgebra-simulation)の次の型と関数が, それぞれの定義に対応します:"
+
+#: src/simulation/definitions.md:236
+msgid "Definition"
+msgstr "定義"
+
+#: src/simulation/definitions.md:236
+msgid "Types and functions"
+msgstr "型と関数"
+
+#: src/simulation/definitions.md:238
+msgid "14 (Periods, stages, and agents)"
+msgstr "14 (期, 段階, エージェント)"
+
+#: src/simulation/definitions.md:238
+msgid "`Run`, `EventT`, `KeyT`"
+msgstr "`Run`, `EventT`, `KeyT`"
+
+#: src/simulation/definitions.md:239
+msgid "15 (State)"
+msgstr "15 (状態)"
+
+#: src/simulation/definitions.md:239
+msgid "`Setup`, `CommonT`, `RecordT`, `EnvT`, `Journals`"
+msgstr "`Setup`, `CommonT`, `RecordT`, `EnvT`, `Journals`"
+
+#: src/simulation/definitions.md:240
+msgid "16 (Balance)"
+msgstr "16 (残高)"
+
+#: src/simulation/definitions.md:240
+msgid "`accounts`, `contracts`, `balance`"
+msgstr "`accounts`, `contracts`, `balance`"
+
+#: src/simulation/definitions.md:241
+msgid "17 (Simultaneous stage)"
+msgstr "17 (同時更新の段階)"
+
+#: src/simulation/definitions.md:241
+msgid "`stage`, `stageWith`, `post`, `postContract`, `draw`"
+msgstr "`stage`, `stageWith`, `post`, `postContract`, `draw`"
+
+#: src/simulation/definitions.md:242
+msgid "18 (Stage in turn)"
+msgstr "18 (逐次更新の段階)"
+
+#: src/simulation/definitions.md:242
+msgid "`stageInTurn`, `latest`, `latestContracts`, `turnsBy`, `shuffled`"
+msgstr "`stageInTurn`, `latest`, `latestContracts`, `turnsBy`, `shuffled`"
+
+#: src/simulation/definitions.md:243
+msgid "19 (Bases that a stage reads and writes)"
+msgstr "19 (段階が読み書きする基底)"
+
+#: src/simulation/definitions.md:244
+msgid "20 (Period)"
+msgstr "20 (期)"
+
+#: src/simulation/definitions.md:244
+msgid "`stageThen`, `env`, `settlement`, `sharedUpdate`, `When`"
+msgstr "`stageThen`, `env`, `settlement`, `sharedUpdate`, `When`"
+
+#: src/simulation/definitions.md:245
+msgid "21 (Rules for the agent state)"
+msgstr "21 (エージェントの状態の規則)"
+
+#: src/simulation/definitions.md:245
+msgid "`updateEach`, `recompute`, `stageWritten`"
+msgstr "`updateEach`, `recompute`, `stageWritten`"
+
+#: src/simulation/definitions.md:246
+msgid "22 (Carryover)"
+msgstr "22 (繰越)"
+
+#: src/simulation/definitions.md:246
+msgid "`withRetention`, `CarryoverAfter`, `CarryoverEvery`"
+msgstr "`withRetention`, `CarryoverAfter`, `CarryoverEvery`"
+
+#: src/simulation/definitions.md:248
+msgid ""
+"The API reference of the package cites a separate specification, for example "
+"as “Definition 4.5.” Its numbering differs from the numbering in this "
+"manual. Numbers that begin with 2 concern runs and stages, those that begin "
+"with 3 concern journals and balances, and those that begin with 4 concern "
+"agent states and the steps of a period. Numbers that begin with 6 mainly "
+"concern the input-output models, which this chapter does not cover."
+msgstr ""
+"パッケージの API リファレンスは, \"Definition 4.5\" のように, 別の仕様書の番"
+"号を引用しています. その番号はこのマニュアルの番号とは異なります. 2 で始まる"
+"番号は実行と段階, 3 で始まる番号は仕訳帳と残高, 4 で始まる番号はエージェント"
+"の状態と期の処理に関するものです. 6 で始まる番号は主に, この章で扱わない産業"
+"連関のモデルに関するものです."
+
+#: src/simulation/definitions.md:250
+msgid ""
+"Appendix B of [_Accounting State Space as a Foundation for Economic Agent-"
+"Based Modeling: An Input–Output Benchmark and Inventory Extension_](https://"
+"doi.org/10.21203/rs.3.rs-8485050/v2) describes each stage as a map from "
+"states to states and adds an update from each period to the next. The "
+"preprint adapts the division of a period into stages from the SOARS "
+"framework. Definitions 16 to 19 separate the balances that a stage reads "
+"from the entries that it adds."
+msgstr ""
+"[_Accounting State Space as a Foundation for Economic Agent-Based Modeling: "
+"An Input–Output Benchmark and Inventory Extension_](https://doi.org/10.21203/"
+"rs.3.rs-8485050/v2) の Appendix B は, 各段階を状態から状態への写像とし, 各期"
+"から次の期への更新を加えてモデルを記述しています. プレプリントは, 1 つの期を"
+"段階に分ける方法を SOARS の枠組みから取り入れています. 定義 16 から 19 では, "
+"段階が読み取る残高と, 段階が加える仕訳とを区別します."

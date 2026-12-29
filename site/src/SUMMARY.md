@@ -47,3 +47,4 @@
 # Simulation
 
 - [Simulating withdrawals over several periods](simulation/model.md)
+- [Definitions of stages and periods](simulation/definitions.md)

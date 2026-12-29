@@ -1,0 +1,8 @@
+WithdrawTogether: cash of the businesses and Bank A [3000.0,3000.0,3000.0,-4000.0]
+WithdrawInTurn: cash of the businesses and Bank A [3000.0,2000.0,0.0,0.0]
+[WithdrawInTurn,PayFee,PayWages]: cash [0.0,0.0,0.0,0.0], wages [3000.0,2000.0,0.0,0.0]
+[PayFee,WithdrawInTurn,PayWages]: cash [0.0,0.0,0.0,0.0], wages [3000.0,2000.0,0.0,0.0]
+[PayWages,PayFee,WithdrawInTurn]: cash [3000.0,2000.0,0.0,0.0], wages [0.0,0.0,0.0,0.0]
+[PayFee,PayWages,WithdrawInTurn]: cash [3000.0,2000.0,0.0,0.0], wages [0.0,0.0,0.0,0.0]
+[PayWages,WithdrawInTurn,PayFee]: cash [3000.0,2000.0,0.0,0.0], wages [0.0,0.0,0.0,0.0]
+[WithdrawInTurn,PayWages,PayFee]: cash [0.0,0.0,0.0,0.0], wages [3000.0,2000.0,0.0,0.0]

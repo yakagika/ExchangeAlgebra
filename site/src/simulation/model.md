@@ -204,4 +204,4 @@ Tested with exchangealgebra-0.8.1.1 and exchangealgebra-simulation-0.1.1.0 on 20
 | `runModel setup run observation` | Run the model and return a `Report`, or an error if the setup, the run, or an entry is rejected. |
 | `runModelWith change setup run observation` | Run the model after changing how it runs, for example with `withParallelAgents` or `withRetention policy`. |
 
-For models with contracts, trade networks, input-output tables, or output files, see the [exchangealgebra-simulation package](https://hackage.haskell.org/package/exchangealgebra-simulation).
+For the mathematical definitions of a stage and a period, see [Definitions of stages and periods](definitions.md). For models with contracts, trade networks, input-output tables, or output files, see the [exchangealgebra-simulation package](https://hackage.haskell.org/package/exchangealgebra-simulation).
