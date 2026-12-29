@@ -188,7 +188,21 @@ transferEntries :: (HatVal v, HatBaseClass b)
                 => TransferRules v b
                 -> Alg v b
                 -> Either (TransferApplyError v b) (Alg v b)
-transferEntries (TransferRules rules) = foldMapEntries step (Right Zero)
+{-# INLINE transferEntries #-}
+transferEntries = transferEntriesUsing matches
+
+-- | 'transferEntries' with the matching of a rule's source as an argument.
+-- The inlined entry point passes 'matches' from its own dictionary, so a
+-- caller with a known base type can specialize that one function while this
+-- body is compiled once. An empty ledger returns before the step is allocated.
+transferEntriesUsing :: (HatVal v, HatBaseClass b)
+                     => (b -> b -> Bool)
+                     -> TransferRules v b
+                     -> Alg v b
+                     -> Either (TransferApplyError v b) (Alg v b)
+transferEntriesUsing _ _ Zero = Right Zero
+transferEntriesUsing matching (TransferRules rules) ledger =
+    foldMapEntries step (Right Zero) ledger
   where
     step result value source = do
         entries <- result
@@ -196,7 +210,7 @@ transferEntries (TransferRules rules) = foldMapEntries step (Right Zero)
         pure (entries .+ additions)
     apply value source = case hat source of
         HatNot -> Right Zero
-        _ -> case find (\rule -> matches (ruleFrom rule) source) rules of
+        _ -> case find (\rule -> matching (ruleFrom rule) source) rules of
             Nothing -> Right Zero
             Just rule -> generate rule value source
     generate rule value source

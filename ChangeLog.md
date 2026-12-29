@@ -1,5 +1,24 @@
 # Changelog for ExchangeAlgebra
 
+## Unreleased
+
+### Changed
+
+- `ExchangeAlgebra.Algebra.Transfer.transferEntries` takes less time when it is
+  called at a concrete base type. With three rules and a ledger of 1,000 bases,
+  it took 38% of the time that 0.8.1.1 took with one term per base, and 25% with
+  20 terms per base. It allocated 37% and 24% of the memory. The result, the
+  order of its terms, and the public API are unchanged.
+  `ExchangeAlgebra.Accounting.Transfer.transferEntries` is a separate function,
+  and its speed is unchanged.
+
+- A module that calls `ExchangeAlgebra.Algebra.Transfer.transferEntries` at a
+  concrete base type now compiles its own copy of the function that matches a
+  rule to a base. In a test module with one call, the compiler executed 8% more
+  instructions at `-O1` and 20% more at `-O2`, and the object file grew by 8 KB
+  and 22 KB. GHC now warns that a `RULES` pragma that names `transferEntries`
+  might never fire (GHC-95396), because the function is inlined.
+
 ## 0.8.1.1 - 2026-12-28
 
 ### Changed
