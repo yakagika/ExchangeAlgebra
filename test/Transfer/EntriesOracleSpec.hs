@@ -19,7 +19,6 @@ import ExchangeAlgebra.Accounting.Account (AccountTitles(..), AccountVocabulary(
 import ExchangeAlgebra.Accounting.Exchange (ExBaseClass(..))
 import ExchangeAlgebra.Accounting.Transfer
 import ExchangeAlgebra.Algebra hiding (filter, map)
-import ExchangeAlgebra.Algebra.Element (matchesQuery)
 import qualified ExchangeAlgebra.Algebra.Internal as Internal
 import ExchangeAlgebra.Algebra.Value (MoneyDecimal)
 import qualified ExchangeAlgebra.Journal.Core as Journal
@@ -36,6 +35,11 @@ instance Hashable Owner where
 -- | The source and destination of a test row.
 type Part = (AccountTitles, Wild Owner)
 
+-- | Definition 1 written out for 'Part', apart from the library's matching.
+selects :: Part -> Part -> Bool
+selects (title, owner) (entryTitle, entryOwner) =
+    (title == AccountTitle || title == entryTitle) && (owner == Wild || owner == entryOwner)
+
 -- | A test account and owner with its Hat/Not side.
 type TestBase = HatBase Part
 
@@ -50,7 +54,7 @@ publicRow :: Row -> TransferRow TestBase
 publicRow (Row source target share) = source .-> target |% share
 
 -- | Copied from Accounting.Transfer at 0fdcae5, lines 332-477. The test-local
--- row exposes the fields used below. matchesQuery is the public one-way match.
+-- row exposes the fields used below. 'selects' replaces the library's matching.
 -- The flag records whether any Portion row emitted a term.
 referenceTransferEntriesWith :: forall v. HatVal v
                     => Rounding v
@@ -83,12 +87,12 @@ referenceTransferEntriesWith rounding rows ledger =
       where
         source = merge Not (base posting)
         isSelected :: Bool
-        isSelected = Map.findWithDefault (any selects rows) source selection
+        isSelected = Map.findWithDefault (any selectsPosting rows) source selection
         nextSelection :: Map.Map TestBase Bool
         nextSelection = Map.insert source isSelected selection
 
-        selects :: Row -> Bool
-        selects (Row patternBase _ _) = matchesQuery patternBase (base posting)
+        selectsPosting :: Row -> Bool
+        selectsPosting (Row patternBase _ _) = selects patternBase (base posting)
 
         nextWildcards :: Set.Set TestBase
         nextWildcards
@@ -132,7 +136,7 @@ referenceTransferEntriesWith rounding rows ledger =
         let selected :: [(TestBase, (Accum v, Accum v))]
             selected = [(source, amounts)
                        | (source, amounts) <- Map.toAscList totals
-                       , matchesQuery patternBase (base source)]
+                       , selects patternBase (base source)]
             (unclassified, failures, entries, nextTotals) =
                 foldl' move (Set.empty, [], Zero, totals) selected
             (laterUnclassified, laterFailures, laterEntries, laterPortion) = process remaining nextTotals
@@ -198,7 +202,7 @@ referenceTransferEntriesWith rounding rows ledger =
 
                 selectsDestination :: Row -> Bool
                 selectsDestination (Row nextPattern _ _) =
-                    matchesQuery nextPattern (base destination)
+                    selects nextPattern (base destination)
 
 -- | Observe raw terms as well as the structural Eq instance. Decimal scale
 -- survives in the printed scalar even though numeric equality ignores it.
@@ -308,13 +312,13 @@ propLedger _ = checkCoverage $
     let sides = foldEntries group Map.empty ledger
         group acc v (h :< key) = Map.insertWith (++) key [(h, v)] acc
         keys = Map.keys sides
-        selects key = any (\(Row source _ _) -> matchesQuery source key) rows
+        isSource key = any (\(Row source _ _) -> selects source key) rows
         sourceWild (Row source _ _) = haveWildcard source
         targetWild (Row _ target _) = haveWildcard target
         shares = [share | Row _ _ share <- rows]
-        chained = or [ matchesQuery later (ignoreWildcard key target)
+        chained = or [ selects later (ignoreWildcard key target)
                      | Row source target _ : rest <- tails rows
-                     , key <- keys, matchesQuery source key
+                     , key <- keys, selects source key
                      , Row later _ _ <- rest ]
         bothMany xs = all (\h -> length (filter ((== h) . fst) xs) >= 2) [Hat, Not]
         balanced xs = sumValues [v | (Hat, v) <- xs] == sumValues [v | (Not, v) <- xs]
@@ -345,7 +349,7 @@ propLedger _ = checkCoverage $
      $ cover 2 chained "reachable chain"
      $ cover 5 (null keys) "empty ledger"
      $ cover 5 single "Single"
-     $ cover 5 (any selects keys && any (not . selects) keys) "selected and missed"
+     $ cover 5 (any isSource keys && any (not . isSource) keys) "selected and missed"
      $ cover 5 (any bothMany (Map.elems sides)) "multiple terms on both sides"
      $ cover 5 (any balanced (Map.elems sides)) "zero balance"
      $ cover 5 (any haveWildcard keys) "ledger wildcard"
