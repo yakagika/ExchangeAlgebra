@@ -467,6 +467,13 @@ keyCases = do
     expect "wildcard then exact key label" [Number (n 7)] (tags [wild,exact] (mkInput k))
     let twoSides = 2 .@ Hat :< k .+ 1 .@ Not :< k :: Alg Double (HatBase Key)
     expect "HatNot selects both sides" [2,1] (vals (proj [HatNot :< wildcard] twoSides))
+    -- A concrete label on a wildcard query selects the representative path.
+    -- The amounts tell each side from the other and from the balance of both.
+    let labelled = key 1 1 9
+        bothSides = 4 .@ Hat :< labelled .+ 1 .@ Not :< labelled :: Alg Double (HatBase Key)
+        patternKey = Key (n 1) Wild (Number (n 9))
+    expect "representative selects Not" 1 (projNetNorm [Not :< patternKey] bothSides)
+    expect "representative selects Hat" 4 (projNetNorm [Hat :< patternKey] bothSides)
     let colliding = 1 .@ Not :< k .+ 2 .@ Not :< key 2 2 9 :: Alg Double (HatBase Key)
         groups = balanceMapBy (Just . Group . tag) (proj [HatNot :< wildcard] colliding)
     expect "collision group representative" [(Number (n 7),3)]

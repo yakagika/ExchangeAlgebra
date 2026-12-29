@@ -45,7 +45,12 @@ import ExchangeAlgebra.Accounting.Exchange (ExBaseClass, Exchange(decL, decR))
 import ExchangeAlgebra.Accounting.Transfer
     (TransferShare(Relabel, Portion), (.->), (|%), mkTransferTable, transferEntries, transferEntriesBy)
 import ExchangeAlgebra.Algebra.Base
-    (BaseClass, CountUnit(Dollar, Yen), Element(wildcard), Hat(Hat, Not), HatBase((:<)))
+    ( BaseClass
+    , CountUnit(Dollar, Yen)
+    , Element(wildcard)
+    , Hat(Hat, Not, HatNot)
+    , HatBase((:<))
+    )
 import ExchangeAlgebra.Algebra.Core ( Alg((:@))
                                     , Redundant((.+), (.*), (.^), bar, norm)
                                     , (.@)
@@ -55,6 +60,8 @@ import ExchangeAlgebra.Algebra.Core ( Alg((:@))
                                     , unionsMerge
                                     , fromList
                                     , mapBasePart
+                                    , proj
+                                    , projNetNorm
                                     , sigma
                                     , toList
                                     )
@@ -174,12 +181,29 @@ ledgerResults bits size build entries =
     , ("relabel", transfer Relabel Sales RetainedEarnings)
     , ("portion", transfer (Portion 1 2) RentExpense PrepaidExpenses)
     , ("closing", observe (checked "closing" (closingEntries ledger)))
-    ] <> [result | size == 500, result <- columnarResults]
+    ] <> concatMap project queries
+      <> [result | size == 500, result <- columnarResults]
       <> journalResults bits "journal-1" (ledger Journal..| (1 :: Int))
       <> journalResults bits "journal-300" manyNotes
   where
     ledger = build entries
     observe = ledgerBits bits
+    queries :: [(String, [HatBase Key])]
+    queries =
+        [ ("title", [title])
+        , ("owner-unit", [ownerUnit])
+        , ("overlap", [title, ownerUnit])
+        ]
+      where
+        title     = HatNot :< (Sales, wildcard, wildcard)
+        ownerUnit = HatNot :< (wildcard, Owner 1, Yen)
+
+    project :: (String, [HatBase Key]) -> [Result]
+    project (name, patterns) =
+        [ ("proj-" <> name, observe (proj patterns ledger))
+        , ("proj-net-" <> name, encode (bits (projNetNorm patterns ledger)))
+        ]
+
     changeUnit (title, owner, unit) = (title, owner, if unit == Yen then Dollar else Yen)
     byOwner = balanceMapBy (\(_, owner, _) -> Just owner) ledger
     columnarResults =

@@ -1001,6 +1001,14 @@ checkSupplementaryQuery = do
         [0,10] (sort expected)
     check "direct supplementary coordinate agrees with the map representative"
         expected (balances packed)
+    check "supplementary fixture has a short operand" True
+        (case short of Core.Small {} -> True; _ -> False)
+    -- One of the two labels represents all postings, so the pair selects their total.
+    forM_ [["red","blue"], ["blue","red"]] $ \colors ->
+        check ("supplementary coordinates in one query list: " ++ unwords colors)
+            [10,10,7] (map (balanceOf colors) [reference, packed, short])
+    check "supplementary coordinates that no posting has"
+        [0,0,0] (map (balanceOf ["green","amber"]) [reference, packed, short])
     let key = Tagged 1 "third"
         terms = [(7, Not :< Tagged 1 "red"), (2, Hat :< Tagged 1 "blue"),
                  (11, Not :< Tagged 2 "red"), (3, Not :< Tagged 1 "blue")]
@@ -1033,10 +1041,12 @@ checkSupplementaryQuery = do
     left = entries "red" [1,2]
     right = entries "blue" [3,4]
     build sumRows = sumRows left (uncurry (.@)) .+ sumRows right (uncurry (.@))
-    packed, reference :: Alg Double (HatBase Tagged)
+    packed, reference, short :: Alg Double (HatBase Tagged)
     packed = build EA.sigma
     reference = build Core.sigmaMap
+    short = 3 .@ Not :< Tagged 1 "red" .+ 4 .@ Not :< Tagged 1 "blue"
     balances a = [EA.projNetNorm [Not :< Tagged (-1) label] a | label <- ["red","blue"]]
+    balanceOf colors = EA.projNetNorm [Not :< Tagged (-1) color | color <- colors]
 
 checkDirectJournalReads :: IO ()
 checkDirectJournalReads = do

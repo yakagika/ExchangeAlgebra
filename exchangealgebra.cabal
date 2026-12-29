@@ -415,6 +415,8 @@ test-suite ExchangeAlgebra-test
       Algebra.ProjWildcardSpec
       Algebra.QueryIndexSpec
       Algebra.QueryOracleSpec
+      Algebra.ElementSpec
+      Algebra.UserElementSpec
       Algebra.DefinitionSpec
       Golden.WriteRows
       Golden.ReadoutBaseline
