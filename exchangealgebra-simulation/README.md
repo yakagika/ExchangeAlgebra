@@ -18,7 +18,7 @@ to `stack.yaml` under `extra-deps`.
 
 ```yaml
 extra-deps:
-- exchangealgebra-0.8.1.2
+- exchangealgebra-0.8.1.3
 - exchangealgebra-simulation-0.1.1.1
 ```
 
