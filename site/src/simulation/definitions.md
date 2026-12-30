@@ -163,7 +163,7 @@ In this program, the notes identify each stage by its position, `First`, `Second
 
 The complete program is [stages.hs](https://github.com/yakagika/ExchangeAlgebra/blob/master/site/code/stages.hs). It takes the order of the stages as a parameter of the model.
 
-Tested with exchangealgebra-0.8.1.1 and exchangealgebra-simulation-0.1.1.0 on 2026-12-29.
+Tested with exchangealgebra-0.8.1.2 and exchangealgebra-simulation-0.1.1.1 on 2026-12-30.
 
 ## Periods {#periods}
 
@@ -216,7 +216,5 @@ The following types and functions of the [exchangealgebra-simulation package](ht
 | 20 (Period) | `stageThen`, `env`, `settlement`, `sharedUpdate`, `When` |
 | 21 (Rules for the agent state) | `updateEach`, `recompute`, `stageWritten` |
 | 22 (Carryover) | `withRetention`, `CarryoverAfter`, `CarryoverEvery` |
-
-The API reference of the package cites a separate specification, for example as “Definition 4.5.” Its numbering differs from the numbering in this manual. Numbers that begin with 2 concern runs and stages, those that begin with 3 concern journals and balances, and those that begin with 4 concern agent states and the steps of a period. Numbers that begin with 6 mainly concern the input-output models, which this chapter does not cover.
 
 Appendix B of [*Accounting State Space as a Foundation for Economic Agent-Based Modeling: An Input–Output Benchmark and Inventory Extension*](https://doi.org/10.21203/rs.3.rs-8485050/v2) describes each stage as a map from states to states and adds an update from each period to the next. The preprint adapts the division of a period into stages from the SOARS framework. Definitions 16 to 19 separate the balances that a stage reads from the entries that it adds.

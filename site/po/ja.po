@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: ExchangeAlgebra Manual\n"
-"POT-Creation-Date: 2026-12-29T10:28:49+09:00\n"
+"POT-Creation-Date: 2026-12-30T17:28:35+09:00\n"
 "PO-Revision-Date: 2026-11-19 00:00+0900\n"
 "Last-Translator: ExchangeAlgebra contributors\n"
 "Language-Team: Japanese\n"
@@ -145,7 +145,7 @@ msgstr "はじめに"
 
 #: src/introduction.md:3
 msgid ""
-"This manual describes exchangealgebra-0.8.1.1. With ExchangeAlgebra, you "
+"This manual describes exchangealgebra-0.8.1.2. With ExchangeAlgebra, you "
 "record transactions in Haskell as sums of exchange algebra terms, keep "
 "journals, carry out bookkeeping procedures, and prepare financial "
 "statements. The manual covers four layers of the library: Algebra, Journal, "
@@ -156,7 +156,7 @@ msgid ""
 "API, see the [Haddock reference on Hackage](https://hackage.haskell.org/"
 "package/exchangealgebra)."
 msgstr ""
-"このマニュアルは exchangealgebra-0.8.1.1 を対象とします. ExchangeAlgebra を使"
+"このマニュアルは exchangealgebra-0.8.1.2 を対象とします. ExchangeAlgebra を使"
 "うと, Haskell で取引を交換代数の項の和として記録し, 仕訳帳を作り, 簿記の手続"
 "きを進めて財務諸表を作成できます. このマニュアルでは, ライブラリの Algebra, "
 "Journal, Accounting, IO の 4 層を扱います. 最後の章では, 別パッケージの "
@@ -1641,11 +1641,11 @@ msgstr ""
 
 #: src/usage/installation.md:3
 msgid ""
-"This manual uses **exchangealgebra-0.8.1.1** from Hackage. The examples "
+"This manual uses **exchangealgebra-0.8.1.2** from Hackage. The examples "
 "assume that you can write Haskell programs and have Stack installed. They "
 "use GHC 9.10.3 with the Stackage snapshot `lts-24.65`."
 msgstr ""
-"このマニュアルでは, Hackage の **exchangealgebra-0.8.1.1** を使います. 例は, "
+"このマニュアルでは, Hackage の **exchangealgebra-0.8.1.2** を使います. 例は, "
 "Haskell のプログラムを書けることと Stack の導入が済んでいることを前提としま"
 "す. GHC 9.10.3 と Stackage snapshot `lts-24.65` を使います."
 
@@ -1691,8 +1691,8 @@ msgid "extra-deps"
 msgstr "extra-deps"
 
 #: src/usage/installation.md:16 src/simulation/model.md:36
-msgid "exchangealgebra-0.8.1.1"
-msgstr "exchangealgebra-0.8.1.1"
+msgid "exchangealgebra-0.8.1.2"
+msgstr "exchangealgebra-0.8.1.2"
 
 #: src/usage/installation.md:19
 msgid ""
@@ -1711,22 +1711,22 @@ msgid "base"
 msgstr "base"
 
 #: src/usage/installation.md:24 src/simulation/model.md:48
-msgid "exchangealgebra == 0.8.1.1"
-msgstr "exchangealgebra == 0.8.1.1"
+msgid "exchangealgebra == 0.8.1.2"
+msgstr "exchangealgebra == 0.8.1.2"
 
 #: src/usage/installation.md:27
 msgid ""
 "`extra-deps` selects the package source for Stack; the dependency in "
 "`package.yaml` makes the library available to your program. Run `stack "
 "build` in the project directory to build the project and its dependencies. "
-"For a Cabal project, put `exchangealgebra == 0.8.1.1` in the component's "
+"For a Cabal project, put `exchangealgebra == 0.8.1.2` in the component's "
 "`build-depends` instead."
 msgstr ""
 "`extra-deps` は Stack が取得するパッケージのソースを選びます. `package.yaml` "
 "の依存指定は, プログラムからライブラリを使えるようにします. プロジェクトの"
 "ディレクトリで `stack build` を実行し, プロジェクトとその依存をビルドしてくだ"
 "さい. Cabal プロジェクトの場合は, 代わりにコンポーネントの `build-depends` "
-"に `exchangealgebra == 0.8.1.1` を指定してください."
+"に `exchangealgebra == 0.8.1.2` を指定してください."
 
 #: src/usage/installation.md:29
 msgid "Choose imports by layer"
@@ -2312,8 +2312,8 @@ msgstr ""
 #: src/bookkeeping/adjustment.md:243 src/bookkeeping/closing.md:259
 #: src/bookkeeping/statements.md:287 src/bookkeeping/consolidation.md:317
 #: src/io/input.md:144 src/io/output.md:364
-msgid "Tested with exchangealgebra-0.8.1.1 on 2026-12-28."
-msgstr "2026-12-28 に exchangealgebra-0.8.1.1 で検証しました."
+msgid "Tested with exchangealgebra-0.8.1.2 on 2026-12-30."
+msgstr "2026-12-30 に exchangealgebra-0.8.1.2 で検証しました."
 
 #: src/algebra/elements.md:3
 msgid ""
@@ -4261,14 +4261,14 @@ msgstr ""
 
 #: src/exchange/transfer.md:5
 msgid ""
-"Use exchangealgebra-0.8.1.1 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.1.2 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "The example extends [Record the withdrawal](../usage/withdrawal.md) with the "
 "rent payment and its transfer entry. It uses the accounting transfer API "
 "from `ExchangeAlgebra.Accounting.Transfer`, re-exported by `ExchangeAlgebra`."
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.1 "
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.2 "
 "を使います. [引き出しを記録する](../usage/withdrawal.md)の例に, 家賃の支払い"
 "とその振替の仕訳を加えます. 会計用の振替 API は "
 "`ExchangeAlgebra.Accounting.Transfer` が提供し, `ExchangeAlgebra` からも利用"
@@ -4621,7 +4621,7 @@ msgstr ""
 
 #: src/journal/journal.md:5
 msgid ""
-"Use exchangealgebra-0.8.1.1 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.1.2 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "The example attaches notes to the month's transactions from [Add the month's "
 "transactions](../algebra/redundant.md#add-the-months-transactions), adds a "
@@ -4630,7 +4630,7 @@ msgid ""
 "(../algebra/definitions.md#notes)."
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.1 "
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.2 "
 "を使います. [月内の取引を足す](../algebra/redundant.md#add-the-months-"
 "transactions)の取引に注記を付け, 2 月の購入を加えたうえで, 注記, 基底, 日付範"
 "囲で仕訳を抽出します. 注記の集合, 有限の仕訳帳, その演算は[定義 10〜12](../"
@@ -5180,7 +5180,7 @@ msgstr ""
 
 #: src/journal/agents.md:5
 msgid ""
-"Use exchangealgebra-0.8.1.1 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.1.2 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "The example extends [Record the withdrawal](../usage/withdrawal.md) from "
 "`HatBase (AccountTitles, Unit)` to `HatBase (AccountTitles, Owner, Unit)`. "
@@ -5188,7 +5188,7 @@ msgid ""
 "entity."
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.1 "
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.2 "
 "を使います. [引き出しを記録する](../usage/withdrawal.md)の `HatBase "
 "(AccountTitles, Unit)` を `HatBase (AccountTitles, Owner, Unit)` に拡張しま"
 "す. 会計主体を識別する基底でも同じ代数演算が使えます."
@@ -5912,13 +5912,13 @@ msgstr ""
 
 #: src/accounts/custom.md:5
 msgid ""
-"Use exchangealgebra-0.8.1.1 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.1.2 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "The example starts with an adjusted ledger for a shop and ends with a credit "
 "balance of 600 in owner's capital."
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.1 "
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.2 "
 "を使います. この例では店舗の決算整理後の元帳から決算仕訳を作成し, 元入金に "
 "600 の貸方残高があることを確かめます."
 
@@ -6492,11 +6492,11 @@ msgstr ""
 #: src/bookkeeping/admission.md:5 src/bookkeeping/trial-balance.md:5
 #: src/bookkeeping/adjustment.md:5 src/bookkeeping/closing.md:5
 msgid ""
-"Use exchangealgebra-0.8.1.1 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.1.2 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "Save the code blocks in their displayed order as `Main.hs`."
 msgstr ""
-"exchangealgebra-0.8.1.1 を, [Stack プロジェクトにパッケージを追加する](../"
+"exchangealgebra-0.8.1.2 を, [Stack プロジェクトにパッケージを追加する](../"
 "usage/installation.md#add-the-package-to-a-stack-project)で用意したプロジェク"
 "トで使ってください. コードブロックを表示順に並べ, `Main.hs` として保存してく"
 "ださい."
@@ -7489,12 +7489,12 @@ msgstr ""
 #: src/bookkeeping/statements.md:5 src/bookkeeping/consolidation.md:5
 #: src/io/input.md:5 src/io/output.md:5
 msgid ""
-"Use exchangealgebra-0.8.1.1 in the project prepared in [Add the package to a "
+"Use exchangealgebra-0.8.1.2 in the project prepared in [Add the package to a "
 "Stack project](../usage/installation.md#add-the-package-to-a-stack-project). "
 "Save the Haskell blocks in their displayed order as `Main.hs`."
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.1 "
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.2 "
 "を使います. Haskell のコードブロックを表示順に `Main.hs` に保存してください."
 
 #: src/bookkeeping/statements.md:7
@@ -8817,19 +8817,19 @@ msgstr "シミュレーション用のパッケージを追加する"
 
 #: src/simulation/model.md:32
 msgid ""
-"Use exchangealgebra-0.8.1.1 and exchangealgebra-simulation-0.1.1.0 in the "
+"Use exchangealgebra-0.8.1.2 and exchangealgebra-simulation-0.1.1.1 in the "
 "project prepared in [Add the package to a Stack project](../usage/"
 "installation.md#add-the-package-to-a-stack-project). In `stack.yaml`, list "
 "both packages under `extra-deps`:"
 msgstr ""
 "[Stack プロジェクトにパッケージを追加する](../usage/installation.md#add-the-"
-"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.1 "
-"と exchangealgebra-simulation-0.1.1.0 を使います. `stack.yaml` の `extra-"
+"package-to-a-stack-project)で用意したプロジェクトで exchangealgebra-0.8.1.2 "
+"と exchangealgebra-simulation-0.1.1.1 を使います. `stack.yaml` の `extra-"
 "deps` に両方のパッケージを列挙してください:"
 
 #: src/simulation/model.md:37
-msgid "exchangealgebra-simulation-0.1.1.0"
-msgstr "exchangealgebra-simulation-0.1.1.0"
+msgid "exchangealgebra-simulation-0.1.1.1"
+msgstr "exchangealgebra-simulation-0.1.1.1"
 
 #: src/simulation/model.md:40
 msgid ""
@@ -8852,8 +8852,8 @@ msgid "deepseq"
 msgstr "deepseq"
 
 #: src/simulation/model.md:49
-msgid "exchangealgebra-simulation == 0.1.1.0"
-msgstr "exchangealgebra-simulation == 0.1.1.0"
+msgid "exchangealgebra-simulation == 0.1.1.1"
+msgstr "exchangealgebra-simulation == 0.1.1.1"
 
 #: src/simulation/model.md:50
 msgid "random"
@@ -9391,12 +9391,12 @@ msgstr ""
 "実行後にこれらの仕訳を検査したり表示したりする必要がある場合は, 全期の仕訳を"
 "残してください."
 
-#: src/simulation/model.md:351
+#: src/simulation/model.md:351 src/simulation/definitions.md:194
 msgid ""
-"Tested with exchangealgebra-0.8.1.1 and exchangealgebra-simulation-0.1.1.0 "
-"on 2026-12-28."
+"Tested with exchangealgebra-0.8.1.2 and exchangealgebra-simulation-0.1.1.1 "
+"on 2026-12-30."
 msgstr ""
-"2026-12-28 に exchangealgebra-0.8.1.1 と exchangealgebra-simulation-0.1.1.0 "
+"2026-12-30 に exchangealgebra-0.8.1.2 と exchangealgebra-simulation-0.1.1.1 "
 "で検証しました."
 
 #: src/simulation/model.md:357
@@ -10012,7 +10012,16 @@ msgid ""
 "whose value, can affect the entries, the values written to fields, or "
 "whether a field is written. Add to the write set every field that the stage "
 "can replace. Also require that the stages write no common field."
-msgstr "2 つの段階が同じ基底に書き込んでもかまいません. 仕訳は仕訳帳に加えられ, 一方の段階が他方の仕訳を置き換えることはないためです. エージェントの状態は事情が異なります. エージェントの状態は名前付きのフィールドを持つレコードで (定義 21), フィールドに書き込むと値が置き換わります. エージェントの状態を使う段階を入れ替えるには, 2 つの集合を広げてください. 読み取り集合には, その残高や値が, 仕訳, フィールドに書き込む値, フィールドに書き込むかどうかのいずれかに影響しうる基底とフィールドを, すべて加えます. 書き込み集合には, 段階が置き換えうるフィールドをすべて加えます. さらに, 2 つの段階が同じフィールドに書き込まないことも条件に加えてください."
+msgstr ""
+"2 つの段階が同じ基底に書き込んでもかまいません. 仕訳は仕訳帳に加えられ, 一方"
+"の段階が他方の仕訳を置き換えることはないためです. エージェントの状態は事情が"
+"異なります. エージェントの状態は名前付きのフィールドを持つレコードで (定義 "
+"21), フィールドに書き込むと値が置き換わります. エージェントの状態を使う段階を"
+"入れ替えるには, 2 つの集合を広げてください. 読み取り集合には, その残高や値"
+"が, 仕訳, フィールドに書き込む値, フィールドに書き込むかどうかのいずれかに影"
+"響しうる基底とフィールドを, すべて加えます. 書き込み集合には, 段階が置き換え"
+"うるフィールドをすべて加えます. さらに, 2 つの段階が同じフィールドに書き込ま"
+"ないことも条件に加えてください."
 
 #: src/simulation/definitions.md:145
 msgid ""
@@ -10155,14 +10164,6 @@ msgstr ""
 "プログラムの全体は [stages.hs](https://github.com/yakagika/ExchangeAlgebra/"
 "blob/master/site/code/stages.hs) にあります. このプログラムは, 段階の順序をモ"
 "デルのパラメータとして受け取ります."
-
-#: src/simulation/definitions.md:194
-msgid ""
-"Tested with exchangealgebra-0.8.1.1 and exchangealgebra-simulation-0.1.1.0 "
-"on 2026-12-29."
-msgstr ""
-"2026-12-29 に exchangealgebra-0.8.1.1 と exchangealgebra-simulation-0.1.1.0 "
-"で検証しました."
 
 #: src/simulation/definitions.md:196
 msgid "Periods"
@@ -10481,21 +10482,6 @@ msgid "`withRetention`, `CarryoverAfter`, `CarryoverEvery`"
 msgstr "`withRetention`, `CarryoverAfter`, `CarryoverEvery`"
 
 #: src/simulation/definitions.md:248
-msgid ""
-"The API reference of the package cites a separate specification, for example "
-"as “Definition 4.5.” Its numbering differs from the numbering in this "
-"manual. Numbers that begin with 2 concern runs and stages, those that begin "
-"with 3 concern journals and balances, and those that begin with 4 concern "
-"agent states and the steps of a period. Numbers that begin with 6 mainly "
-"concern the input-output models, which this chapter does not cover."
-msgstr ""
-"パッケージの API リファレンスは, \"Definition 4.5\" のように, 別の仕様書の番"
-"号を引用しています. その番号はこのマニュアルの番号とは異なります. 2 で始まる"
-"番号は実行と段階, 3 で始まる番号は仕訳帳と残高, 4 で始まる番号はエージェント"
-"の状態と期の処理に関するものです. 6 で始まる番号は主に, この章で扱わない産業"
-"連関のモデルに関するものです."
-
-#: src/simulation/definitions.md:250
 msgid ""
 "Appendix B of [_Accounting State Space as a Foundation for Economic Agent-"
 "Based Modeling: An Input–Output Benchmark and Inventory Extension_](https://"

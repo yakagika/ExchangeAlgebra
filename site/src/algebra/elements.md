@@ -59,7 +59,7 @@ The program prints the results below.
 {{#include ../../code/elements.expected}}
 ```
 
-Tested with exchangealgebra-0.8.1.1 on 2026-12-28.
+Tested with exchangealgebra-0.8.1.2 on 2026-12-30.
 
 ## Query a date stored as an ordinary element {#query-a-date-stored-as-an-ordinary-element}
 
@@ -98,7 +98,7 @@ Add `time` to your project's dependencies. From the project directory, run `stac
 
 The `Wild` query selects the term. An `Exactly` query selects the term only when its date matches.
 
-Tested with exchangealgebra-0.8.1.1 on 2026-12-28.
+Tested with exchangealgebra-0.8.1.2 on 2026-12-30.
 
 ## Reference {#reference}
 
@@ -177,4 +177,4 @@ Complete program
 
 </details>
 
-Tested with exchangealgebra-0.8.1.1 on 2026-12-28.
+Tested with exchangealgebra-0.8.1.2 on 2026-12-30.

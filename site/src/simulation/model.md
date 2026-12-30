@@ -14,12 +14,12 @@ A *period* here is one step of simulated time. The simulation package calls it a
 
 ## Add the simulation package {#add-the-simulation-package}
 
-Use exchangealgebra-0.8.1.1 and exchangealgebra-simulation-0.1.1.0 in the project prepared in [Add the package to a Stack project](../usage/installation.md#add-the-package-to-a-stack-project). In `stack.yaml`, list both packages under `extra-deps`:
+Use exchangealgebra-0.8.1.2 and exchangealgebra-simulation-0.1.1.1 in the project prepared in [Add the package to a Stack project](../usage/installation.md#add-the-package-to-a-stack-project). In `stack.yaml`, list both packages under `extra-deps`:
 
 ```yaml
 extra-deps:
-- exchangealgebra-0.8.1.1
-- exchangealgebra-simulation-0.1.1.0
+- exchangealgebra-0.8.1.2
+- exchangealgebra-simulation-0.1.1.1
 ```
 
 In `package.yaml`, add the simulation package and the packages that the example imports:
@@ -30,8 +30,8 @@ dependencies:
 - binary
 - containers
 - deepseq
-- exchangealgebra == 0.8.1.1
-- exchangealgebra-simulation == 0.1.1.0
+- exchangealgebra == 0.8.1.2
+- exchangealgebra-simulation == 0.1.1.1
 - random
 ```
 
@@ -185,7 +185,7 @@ The program prints:
 
 The shorter journal no longer contains the entries of periods 1 to 3. Keep the full history when you need to check or print those entries after the run.
 
-Tested with exchangealgebra-0.8.1.1 and exchangealgebra-simulation-0.1.1.0 on 2026-12-28.
+Tested with exchangealgebra-0.8.1.2 and exchangealgebra-simulation-0.1.1.1 on 2026-12-30.
 
 ## Reference {#reference}
 
