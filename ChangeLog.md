@@ -1,23 +1,29 @@
 # Changelog for ExchangeAlgebra
 
-## Unreleased
+## 0.8.1.2 - 2026-12-30
 
 ### Fixed
 
 - `proj`, `projNetNorm`, `balanceBy`, and the journal functions that use them
-  could leave out postings that match a query with a wildcard, and return 0 or
-  another incorrect total without an error. This could happen, for example, when
-  a class method made a ledger and other code queried it, or when an existential
-  constructor hid the type of a base or of a part of it. For a type variable of
-  a class or instance declaration, and for a hidden type, GHC can select the
-  general instance of `HasElementKeys`, which does not divide a base into
-  components, although other code uses the instance of the type. The query then
-  looked for its components in an index that had been divided in another way.
-  A query now uses the index only if the index divides the queried base into the
-  same components. Otherwise it reads every base of the ledger. The
-  documentation of `HasElementKeys` states the condition on a user-defined
-  instance under which the result no longer depends on the selection. Every
-  release from 0.4.0.0 to 0.8.1.1 has this error.
+  could leave out terms that match a query with a wildcard, and return 0 or
+  another incorrect total without an error. Every release from 0.4.0.0 to
+  0.8.1.1 has this error. It could happen, for example, when a class method made
+  a ledger and other code queried it, or when an existential constructor hid the
+  type of a base or of a part of it. For a type variable of a class or instance
+  declaration, and for a hidden type, GHC can select the general instance of
+  `HasElementKeys`, which does not divide a base into components, although other
+  code uses the instance of the type. The query then looked for its components
+  in an index that had been divided in another way. A query now uses the index
+  only if the index divides the queried base into the same components. Otherwise
+  it reads every base of the ledger. The documentation of `HasElementKeys`
+  states the condition on a user-defined instance under which the result no
+  longer depends on the selection.
+
+  If a ledger and a query on it are in different modules, a query that uses the
+  index now takes longer by a constant time that does not depend on the size of
+  the ledger. In a benchmark, a query for an element that occurs in 20 terms
+  took 354 ns, up from 305 ns. The time of a query that reads every base grows
+  with the number of bases.
 
 ### Changed
 
