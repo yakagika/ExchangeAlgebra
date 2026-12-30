@@ -1,3 +1,9 @@
+{-# LANGUAGE CPP #-}
+#if defined(aarch64_HOST_ARCH)
+-- Without this option, GHC 9.10.3 fails to compile the copies of 'projWithNoteBaseNetNorm' at -O2.
+-- The top of src/ExchangeAlgebra/Algebra/Core/Representation.hs gives the reason.
+{-# OPTIONS_GHC -fno-spec-constr #-}
+#endif
 {-# LANGUAGE GADTs                      #-}
 {-# LANGUAGE TypeSynonymInstances       #-}
 {-# LANGUAGE FlexibleInstances          #-}

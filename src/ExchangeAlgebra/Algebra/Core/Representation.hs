@@ -1,3 +1,10 @@
+{-# LANGUAGE CPP #-}
+#if defined(aarch64_HOST_ARCH)
+-- Constructor specialization (-fspec-constr, which -O2 adds) enlarges the copies of 'balanceBy'
+-- until some of their conditional branches span more than 1 MiB, the limit on AArch64. GHC can
+-- then emit a branch that the assembler rejects (GHC issue 28213). -O1 does not use the option.
+{-# OPTIONS_GHC -fno-spec-constr #-}
+#endif
 {-# LANGUAGE ScopedTypeVariables        #-}
 {-# LANGUAGE MultiParamTypeClasses      #-}
 {-# LANGUAGE InstanceSigs               #-}

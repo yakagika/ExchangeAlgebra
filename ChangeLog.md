@@ -1,5 +1,25 @@
 # Changelog for ExchangeAlgebra
 
+## Unreleased
+
+### Fixed
+
+- The package compiles at `-O2` with GHC 9.10.3 on Apple silicon again. In
+  0.8.0.0 to 0.8.1.2, this build stopped with the assembler error
+  `fixup value out of range`, for example if `stack.yaml` set
+  `exchangealgebra: -O2` under `ghc-options`. Builds at the default, `-O1`, were
+  not affected, and 0.8.1.2 also compiles at `-O2` with GHC 9.8.4. Constructor
+  specialization, an optimization that `-O2` adds, made some functions of two
+  modules longer than a conditional branch can reach, and GHC did not rewrite all
+  of these branches
+  ([GHC issue 28213](https://gitlab.haskell.org/ghc/ghc/-/issues/28213)).
+  On AArch64, the two modules now turn off this optimization with
+  `-fno-spec-constr`. Other architectures keep the optimization. With GHC 9.10.3
+  on Apple silicon, the machine instructions of a build at `-O1` are unchanged.
+  With GHC 9.8.4 at `-O2` on Apple silicon, some operations execute more
+  instructions than in 0.8.1.2. Among the nine cases that we measured, `rnf` of an
+  evaluated journal with 40 notes increased the most, to 1.4 times as many.
+
 ## 0.8.1.2 - 2026-12-30
 
 ### Fixed
