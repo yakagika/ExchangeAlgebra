@@ -1,5 +1,24 @@
 # Changelog for exchangealgebra-simulation
 
+## 0.1.1.1 - 2026-12-30
+
+The code of the library is the same as in 0.1.1.0.
+
+### Changed
+
+- The API documentation no longer cites the numbers of definitions and laws in a
+  specification that is not public. The descriptions of 32 types and functions
+  now link to the
+  [definitions in the manual](https://yakagika.github.io/ExchangeAlgebra/en/simulation/definitions.html).
+
+- The installation instructions in the README now list `exchangealgebra-0.8.1.2`.
+  Earlier 0.8 releases of `exchangealgebra` can leave out terms that match a
+  query with a wildcard and return an incorrect total without an error. The
+  dependency bounds of this package have not changed, so update the version of
+  `exchangealgebra` in your project to get the fix. For the queries that are
+  affected, see the
+  [changelog of `exchangealgebra`](https://hackage.haskell.org/package/exchangealgebra-0.8.1.2/changelog).
+
 ## 0.1.1.0 - 2026-12-28
 
 ### Added

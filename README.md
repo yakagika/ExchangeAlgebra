@@ -44,7 +44,7 @@ Requirements:
 - GHC 9.8 or 9.10 (tested with Stackage `lts-23.28` and `lts-24.65`)
 - Cabal 3.0 or later
 
-To write simulation models, also add `exchangealgebra-simulation-0.1.1.0` to
+To write simulation models, also add `exchangealgebra-simulation-0.1.1.1` to
 `extra-deps`. For an unreleased revision, take both packages from the same
 commit. Add the following lines under `commit` at the same indentation as
 `commit`:

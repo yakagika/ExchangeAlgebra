@@ -5,7 +5,7 @@ cabal-version: 1.18
 -- see: https://github.com/sol/hpack
 
 name:           exchangealgebra-simulation
-version:        0.1.1.0
+version:        0.1.1.1
 synopsis:       Simulation toolkit for exchange algebra models
 description:    Define journal-based simulation models with stage schedules, per-agent state records, and end-of-term updates, and run them with a term evaluator. Use model templates for fixed-price input-output production and trade, with tools for trade networks, industrial flows, and journal summation. Limit how many past terms stay in memory, write completed terms to disk, and restore the accounting and contract journals later. Analyze input-output relationships, export results to CSV, and optimize objectives with simulated annealing or a genetic algorithm.
 category:       Accounting, Finance
