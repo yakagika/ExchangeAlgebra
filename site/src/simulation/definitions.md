@@ -163,7 +163,7 @@ In this program, the notes identify each stage by its position, `First`, `Second
 
 The complete program is [stages.hs](https://github.com/yakagika/ExchangeAlgebra/blob/master/site/code/stages.hs). It takes the order of the stages as a parameter of the model.
 
-Tested with exchangealgebra-0.8.1.2 and exchangealgebra-simulation-0.1.1.1 on 2026-12-30.
+Tested with exchangealgebra-0.8.1.3 and exchangealgebra-simulation-0.1.1.1 on 2027-01-02.
 
 ## Periods {#periods}
 

@@ -1,6 +1,6 @@
 # Introduction
 
-This manual describes exchangealgebra-0.8.1.2. With ExchangeAlgebra, you record transactions in Haskell as sums of exchange algebra terms, keep journals, carry out bookkeeping procedures, and prepare financial statements. The manual covers four layers of the library: Algebra, Journal, Accounting, and IO. The final chapter uses the separate exchangealgebra-simulation package to run a model over several periods. Start with [From journal entries to exchange algebra](overview.md) to see how a journal table corresponds to the algebraic notation. For module documentation and the full API, see the [Haddock reference on Hackage](https://hackage.haskell.org/package/exchangealgebra).
+This manual describes exchangealgebra-0.8.1.3. With ExchangeAlgebra, you record transactions in Haskell as sums of exchange algebra terms, keep journals, carry out bookkeeping procedures, and prepare financial statements. The manual covers four layers of the library: Algebra, Journal, Accounting, and IO. The final chapter uses the separate exchangealgebra-simulation package to run a model over several periods. Start with [From journal entries to exchange algebra](overview.md) to see how a journal table corresponds to the algebraic notation. For module documentation and the full API, see the [Haddock reference on Hackage](https://hackage.haskell.org/package/exchangealgebra).
 
 ## How this manual is organized {#how-this-manual-is-organized}
 

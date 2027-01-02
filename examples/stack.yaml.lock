@@ -5,12 +5,12 @@
 
 packages:
 - completed:
-    hackage: exchangealgebra-0.8.1.2@sha256:8c4b42f49e893e08463f135b42f6e406f1978a75684856490dc34df7cfe2a3f7,20141
+    hackage: exchangealgebra-0.8.1.3@sha256:13f573dc55336c5c11caa2efe88b75d7e1295cb29c90d77887d0fd01a45781be,20141
     pantry-tree:
-      sha256: 00aef5052ce562e7e7215159e639aec274d0a445e1d516df12d2be7054679e8c
+      sha256: b1d09271995c51c61d38a792d423835c3b81fd7e12f4afcf737735bc1b3e75cd
       size: 24933
   original:
-    hackage: exchangealgebra-0.8.1.2
+    hackage: exchangealgebra-0.8.1.3
 - completed:
     hackage: exchangealgebra-simulation-0.1.1.1@sha256:035bc462e76fe84e01101233e04b13152c6b99e3896a4456cea8abf78edeb58a,7746
     pantry-tree:
